@@ -13,7 +13,12 @@ import (
 	"zedlancer/backend/internal/infrastructure/security"
 	"zedlancer/backend/internal/infrastructure/sms"
 	"zedlancer/backend/internal/infrastructure/storage"
+	"zedlancer/backend/internal/presentation/controllers/v1/admin"
+	"zedlancer/backend/internal/presentation/controllers/v1/employer"
 	"zedlancer/backend/internal/presentation/controllers/v1/general"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
+	"zedlancer/backend/internal/presentation/controllers/v1/parent"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 
 	"github.com/google/wire"
 )
@@ -65,16 +70,19 @@ var ServiceProviderSet = wire.NewSet(
 )
 
 var GeneralControllersProviderSet = wire.NewSet(
-	general.NewAdminController,
-	general.NewParentController,
-	general.NewParentAccountController,
-	general.NewPasswordResetController,
-	general.NewIndividualEmployerController,
-	general.NewLegalEmployerController,
-	general.NewJobSeekerAuthController,
-	general.NewJobSeekerController,
+	admin.NewAdminController,
+	parent.NewParentController,
+	parent.NewParentAccountController,
+	shared.NewPasswordResetController,
+	employer.NewIndividualEmployerController,
+	employer.NewLegalEmployerController,
+	jobseeker.NewJobSeekerAuthController,
+	jobseeker.NewJobSeekerController,
+	jobseeker.NewParentApprovalController,
+	jobseeker.NewJobSeekerOpportunityController,
+	general.NewOpportunityController,
 	general.NewGeneralUserController,
-	general.NewEmployerJobPostingController,
+	employer.NewEmployerJobPostingController,
 	wire.Struct(new(GeneralControllers), "*"),
 )
 
@@ -90,16 +98,19 @@ var ProviderSet = wire.NewSet(
 )
 
 type GeneralControllers struct {
-	AdminController              *general.AdminController
-	ParentController             *general.ParentController
-	ParentAccountController      *general.ParentAccountController
-	PasswordResetController      *general.PasswordResetController
-	LegalEmployerController      *general.LegalEmployerController
-	IndividualEmployerController *general.IndividualEmployerController
-	JobSeekerAuthController      *general.JobSeekerAuthController
-	JobSeekerController          *general.JobSeekerController
-	GeneralUserController        *general.GeneralUserController
-	EmployerJobPostingController *general.EmployerJobPostingController
+	AdminController                *admin.AdminController
+	ParentController               *parent.ParentController
+	ParentAccountController        *parent.ParentAccountController
+	PasswordResetController        *shared.PasswordResetController
+	LegalEmployerController        *employer.LegalEmployerController
+	IndividualEmployerController   *employer.IndividualEmployerController
+	JobSeekerAuthController        *jobseeker.JobSeekerAuthController
+	JobSeekerController            *jobseeker.JobSeekerController
+	GeneralUserController          *general.GeneralUserController
+	EmployerJobPostingController   *employer.EmployerJobPostingController
+	ParentApprovalController       *jobseeker.ParentApprovalController
+	JobSeekerOpportunityController *jobseeker.JobSeekerOpportunityController
+	OpportunityController          *general.OpportunityController
 }
 
 type Controllers struct {

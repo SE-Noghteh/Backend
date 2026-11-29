@@ -7,18 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
-
-	"zedlancer/backend/internal/presentation/controllers/v1/general"
-	"zedlancer/backend/internal/presentation/routes"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
 	"zedlancer/backend/wire"
 )
 
-func TestSwaggerServesUIAndSignupContract(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	router := gin.New()
-	app := &wire.Application{Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{JobSeekerController: general.NewJobSeekerController(nil), JobSeekerAuthController: general.NewJobSeekerAuthController(nil)}}}
-	routes.SetUpRoutes(router, app)
+func TestSwaggerServesUIAndSignupEndpoints(t *testing.T) {
+	router := newTestRouter(wire.GeneralControllers{
+		JobSeekerController:     jobseeker.NewJobSeekerController(nil),
+		JobSeekerAuthController: jobseeker.NewJobSeekerAuthController(nil),
+	}, nil)
 	for _, path := range []string{"/swagger/index.html", "/swagger/swagger-initializer.js", "/swagger/swagger-ui-bundle.js", "/swagger/swagger-ui.css", "/swagger/doc.json", "/v1/job-seekers/signup-options", "/v1/legal-employers/signup-options"} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
@@ -28,24 +25,33 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 		if path == "/swagger/swagger-initializer.js" && !strings.Contains(response.Body.String(), "/swagger/doc.json") {
 			t.Fatal("Swagger UI must load the local specification")
 		}
-		if path != "/swagger/doc.json" {
-			continue
-		}
-		var spec struct {
-			BasePath    string                                `json:"basePath"`
-			Host        string                                `json:"host"`
-			Paths       map[string]map[string]json.RawMessage `json:"paths"`
-			Definitions map[string]struct {
-				Enum     []string `json:"enum"`
-				Required []string `json:"required"`
-			} `json:"definitions"`
-		}
-		if err := json.Unmarshal(response.Body.Bytes(), &spec); err != nil {
-			t.Fatal(err)
-		}
-		if spec.BasePath != "/v1" || spec.Host != "" {
-			t.Fatal("Swagger must use /v1 on the current host and port")
-		}
+	}
+}
+
+func TestSwaggerV1Contract(t *testing.T) {
+	router := newTestRouter(wire.GeneralControllers{}, nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/swagger/doc.json", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET /swagger/doc.json returned %d", response.Code)
+	}
+	var spec struct {
+		BasePath    string                                `json:"basePath"`
+		Host        string                                `json:"host"`
+		Paths       map[string]map[string]json.RawMessage `json:"paths"`
+		Definitions map[string]struct {
+			Enum     []string `json:"enum"`
+			Required []string `json:"required"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &spec); err != nil {
+		t.Fatal(err)
+	}
+	if spec.BasePath != "/v1" || spec.Host != "" {
+		t.Fatal("Swagger must use /v1 on the current host and port")
+	}
+
+	t.Run("public password reset", func(t *testing.T) {
 		groups := []string{"job-seekers", "parents", "individual-employers", "legal-employers"}
 		var resetPaths []string
 		for _, group := range groups {
@@ -64,6 +70,9 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 				t.Fatal("password reset endpoint must be public", path)
 			}
 		}
+	})
+
+	t.Run("operation tags", func(t *testing.T) {
 		for path, methods := range spec.Paths {
 			var expected string
 			switch {
@@ -94,6 +103,9 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 				}
 			}
 		}
+	})
+
+	t.Run("admin endpoints", func(t *testing.T) {
 		for path, method := range map[string]string{"/admin/login": "post", "/admin/job-seekers": "get", "/admin/job-seekers/{id}": "get", "/admin/job-seekers/{id}/documents/video": "get", "/admin/job-seekers/{id}/review": "post", "/admin/parents": "get", "/admin/parents/{id}": "get", "/admin/parents/{id}/documents/{kind}": "get", "/admin/parents/{id}/review": "post",
 			"/admin/employers": "get", "/admin/employers/{id}": "get",
 			"/admin/employers/{id}/documents/{kind}": "get", "/admin/employers/{id}/review": "post",
@@ -108,17 +120,9 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 				t.Fatalf("admin security missing: %s", path)
 			}
 		}
-		if spec.Paths["/job-seekers/parent-approval"] != nil {
-			t.Fatal("combined parent approval endpoint still documented")
-		}
-		phoneRequired := spec.Definitions["general.RegisteredParentRequest"].Required
-		if len(phoneRequired) != 1 || phoneRequired[0] != "phone" {
-			t.Fatal("registered parent should require only phone")
-		}
-		verificationRequired := spec.Definitions["general.ParentVerifyOTPRequest"].Required
-		if len(verificationRequired) != 2 || strings.Join(verificationRequired, ",") != "otp,phone" {
-			t.Fatal("parent verification must require phone and OTP")
-		}
+	})
+
+	t.Run("job seeker signup", func(t *testing.T) {
 		for path, method := range map[string]string{"/job-seekers/signup-options": "get", "/job-seekers/otp": "post", "/job-seekers/signup": "post", "/job-seekers/verify-otp": "post", "/job-seekers/login": "post", "/job-seekers/me": "get", "/job-seekers/logout": "post"} {
 			if spec.Paths[path][method] == nil {
 				t.Fatalf("missing documented endpoint %s %s", method, path)
@@ -157,6 +161,9 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 		if spec.Paths["/job-seekers/documents/video"]["get"] == nil {
 			t.Fatal("missing private job seeker video route")
 		}
+	})
+
+	t.Run("account security", func(t *testing.T) {
 		for path, method := range map[string]string{
 			"/job-seekers/phone-change": "post", "/job-seekers/phone-change/verify": "post", "/job-seekers/me": "delete",
 			"/job-seekers/parent-approval/request": "get", "/parents/me": "get", "/parents/children": "get",
@@ -171,6 +178,20 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 			if len(operation.Security) != 1 || operation.Security[0]["BearerAuth"] == nil {
 				t.Fatalf("missing bearer security for %s %s", method, path)
 			}
+		}
+	})
+
+	t.Run("parent onboarding", func(t *testing.T) {
+		if spec.Paths["/job-seekers/parent-approval"] != nil {
+			t.Fatal("combined parent approval endpoint still documented")
+		}
+		phoneRequired := spec.Definitions["general.RegisteredParentRequest"].Required
+		if len(phoneRequired) != 1 || phoneRequired[0] != "phone" {
+			t.Fatal("registered parent should require only phone")
+		}
+		verificationRequired := spec.Definitions["general.ParentVerifyOTPRequest"].Required
+		if len(verificationRequired) != 2 || strings.Join(verificationRequired, ",") != "otp,phone" {
+			t.Fatal("parent verification must require phone and OTP")
 		}
 		for _, path := range []string{
 			"/job-seekers/parent-approval/registered", "/job-seekers/parent-approval/invite", "/parents/invitations/validate",
@@ -197,6 +218,9 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 				t.Fatal("parent signup must use the saved identity and require all form fields")
 			}
 		}
+	})
+
+	t.Run("individual employers", func(t *testing.T) {
 		var employerSignup struct {
 			Consumes   []string `json:"consumes"`
 			Parameters []struct {
@@ -229,7 +253,9 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 				t.Fatalf("missing employer route %s", path)
 			}
 		}
+	})
 
+	t.Run("legal employers", func(t *testing.T) {
 		var legalSignup struct {
 			Consumes   []string `json:"consumes"`
 			Parameters []struct {
@@ -269,6 +295,5 @@ func TestSwaggerServesUIAndSignupContract(t *testing.T) {
 				t.Fatalf("missing legal route %s", path)
 			}
 		}
-
-	}
+	})
 }

@@ -48,13 +48,13 @@ Job seeker documents use random private keys under `job-seekers/` in the existin
 
 The shared location catalog uses the [end-of-1404 Iranian administrative divisions workbook](https://github.com/sajaddp/list-of-cities-in-Iran/blob/ace21bb251f96ced350bbc01541acffd71121feb/offical/list.xlsx). It contains 31 provinces and 1,458 province–city choices. Names come from province (`Coderec=1`) and city (`Coderec=5`) rows, with Persian ی and ک normalized. Numbered subdivisions are omitted when a single corresponding city exists in the same county. The API retains names shared by multiple provinces in each province's list.
 
-Use the applicant's own national code, which must pass the Iranian checksum. Passwords must be 8â€“72 bytes and are stored with bcrypt. All displayed profile fields are required, with at least one distinct interest. Birth dates must be real Jalali dates. Job seekers must be between 15 and 22 years old inclusive, based on their full birth date. Signup returns HTTP 400 before uploading files or sending an OTP when the applicant is outside this range: `{"message":"invalid signup: job seeker is under age: minimum age is 15 years"}` for applicants under 15, or `{"message":"invalid signup: job seeker is over age: maximum age is 22 years"}` for applicants over 22.
+Use the applicant's own national code, which must pass the Iranian checksum. Passwords must be 8–72 bytes and are stored with bcrypt. All displayed profile fields are required, with at least one distinct interest. Birth dates must be real Jalali dates. Job seekers must be between 15 and 22 years old inclusive, based on their full birth date. Signup returns HTTP 400 before uploading files or sending an OTP when the applicant is outside this range, with `{"statusCode":400,"message":"اطلاعات ثبت‌نام معتبر نیست.","data":null}`.
 
 OTP codes expire after five minutes and permit five failed verification attempts, including malformed codes. Pending registration expires after 30 minutes. To resend a code, `POST /v1/job-seekers/otp` with `{"phone":"09123456789"}`. Resend requires a pending validated registration and a 60-second wait. A new challenge replaces the old challenge. If the pending registration expires, submit signup again. Only salted OTP hashes are persisted. Phone-scoped PostgreSQL transaction locks serialize signup, resend, verification, and login requests.
 
 Login returns the same generic error for unknown accounts and incorrect passwords, and uses a dummy bcrypt comparison for unknown phone numbers. Five failed attempts per normalized phone within a 15-minute window block further login attempts until that window ends. Failed attempts are committed to PostgreSQL; successful login clears them. JWTs use HS256 and include the subject, job seeker role, issuer, audience, issued-at, not-before, expiration, and a random token ID. Verification checks signature, algorithm, issuer, audience, time claims, role, and identity; authentication also checks that the account still exists and is verified. Logout persists token IDs and their expiration in PostgreSQL so revocation survives application restarts and applies to all instances. JWTs are never stored in the revocation table. Expired revocation rows can be removed after their `expires_at` time. There is no refresh endpoint; login again after expiry.
 
-Error responses use `{"message":"..."}`: 400 for invalid input or missing pending registration, 401 for invalid OTP/credentials/access token, 409 for an existing phone or national code, 429 for resend cooldown or login throttling, and 503 for SMS delivery failure. Login token responses and `/me` use `Cache-Control: no-store`.
+API messages are in Persian regardless of the request language. Responses with localized messages include `Content-Language: fa`. Error responses contain `statusCode`, `data`, and either a Persian `message` or a `messages` object keyed by request field. Common error statuses are 400 for invalid input or missing pending registration, 401 for invalid OTP/credentials/access token, 409 for an existing phone or national code, 429 for resend cooldown or login throttling, and 503 for SMS delivery failure. Login token responses and `/me` use `Cache-Control: no-store`.
 
 Run checks with `go test ./...` and `go vet ./...`. Unit tests use an in-memory repository and fake SMS sender; they send no real messages.
 
@@ -207,23 +207,26 @@ Use an admin JWT with these endpoints. Use the ID from the employer list for eit
 
 A review records the decision, message, reviewer, and time. Employer `/me` returns the current `review_status`, decision message, and review time. Approved employers can manage job postings. Phone-verified employers can still sign in and check their status while pending or rejected.
 
-### Employer job posting drafts
+### Pay and publish an employer posting
 
-Approved employers use `/v1/employer/job-postings` for work and `/v1/employer/internship-postings` for internships. In each group, `POST` creates a draft, and `GET`, `PUT`, and `DELETE` on `/{id}` review, replace, and delete a draft of that type. A draft accessed through the other type's route returns 404. Dates use Gregorian `YYYY-MM-DD`, and monetary amounts use whole toman.
+An approved, phone-verified employer submits the complete posting with their bearer token in one request. Use `POST /v1/employer/job-postings` for work or `POST /v1/employer/internship-postings` for internships. The server deducts the fixed fee of 150,000 toman, creates the published posting, and records the receipt in one transaction. HTTP `201` returns `id`, `status: published`, `published_at`, `fee_toman`, and `balance_after_toman`. Insufficient funds return `402` without creating a posting. An expired application deadline returns `409`.
 
-- Work drafts require `description`, `details.delivery_deadline`, and a positive `details.budget_toman`.
-- Internship drafts require `details.internship` with learning outcomes, responsibilities, and scheduling fields. The description defaults to the responsibilities. Set `has_monthly_stipend=true` with a positive `monthly_stipend_toman` for paid internships. For unpaid internships, set the flag to false and omit the amount. Previously saved internship drafts are available at their existing IDs under `/v1/employer/internship-postings`.
-- For work drafts, `PUT /v1/employer/job-postings/{id}/attachments` replaces the attachment set. Send each PDF, PNG, or JPEG in a multipart file field named `attachments`. Each file can be up to 10 MiB, with up to five files per draft. An empty multipart form clears the set. The review response includes five-minute download links. Grant the backend PutObject, GetObject, and DeleteObject on the private S3 `job-postings/*` prefix.
+The optional `GET /v1/employer/posting-publication` returns the fee and wallet balance for either posting type. The fee is separate from the work budget or internship stipend. Send a new `Idempotency-Key` of up to 128 printable ASCII characters without spaces for each intended posting. A retry with the same key and posting data returns the original receipt. Reusing the key with different data returns `409`.
 
-The route sets `details.opportunity_type`. Clients may omit it on writes and can read it in the review response. If supplied, it must match the route.
+Dates use Gregorian `YYYY-MM-DD`. Monetary amounts use whole toman. The route sets `details.opportunity_type`. If supplied, it must match the route.
 
-These endpoints save drafts and support review. Payment and publication require a separate workflow.
+- Work postings require `description`, `details.delivery_deadline`, and a positive `details.budget_toman`.
+- Internship postings require `details.internship` with learning outcomes, responsibilities, and scheduling fields. The description defaults to the responsibilities. Set `has_monthly_stipend=true` with a positive `monthly_stipend_toman` for paid internships. For unpaid internships, set the flag to false and omit the amount.
+- To publish a work posting with attachments, send its JSON in the `posting` text field of a `multipart/form-data` request. Repeat the `attachments` file field for up to five PDF, PNG, or JPEG files of up to 10 MiB each. The initial files are included in the published posting.
+- Use `GET`, `PUT`, or `DELETE` on `/{id}` in either group to manage an owned posting. For work postings, `PUT /v1/employer/job-postings/{id}/attachments` replaces the attachment set. An empty multipart form clears the set. The review response includes five-minute download links. Grant the backend PutObject, GetObject, and DeleteObject on the private S3 `job-postings/*` prefix.
+
+PostgreSQL stores balances in `employer_wallets` and receipts in `job_posting_publications`. A wallet without funding has a zero balance. Wallet top-ups require a trusted funding workflow.
 
 ### Search opportunities
 
 `GET /v1/opportunities` returns public work and internship postings whose status is `published` and whose application deadline is today or later in Iran. Search with `q` for a literal substring of the title. Persian and Arabic forms of ی and ک are equivalent, and a half-space matches a space.
 
-`GET /v1/opportunities/{id}` returns the public detail for a published posting. It includes the description, employer display name and approval status, skills, work or internship terms, and five-minute signed attachment links. Work drafts can specify `details.deliverables` and `details.delivery_formats`. Expired published postings remain readable with `accepting_applications=false`. The response includes `published_at` when a publication timestamp was recorded. Drafts return 404 on the public route.
+`GET /v1/opportunities/{id}` returns the public detail for a published posting. It includes the description, employer display name and approval status, skills, work or internship terms, and five-minute signed attachment links. Work postings can specify `details.deliverables` and `details.delivery_formats`. Expired published postings remain readable with `accepting_applications=false`. The response includes `published_at` when a publication timestamp was recorded. The public route returns 404 for unpublished postings.
 
 - Sort with `newest` (default), `closest_deadline`, or `highest_amount`. Amount means the project budget for work or the monthly stipend for internships. Unpaid internships count as zero toman.
 - Repeat `category`, `work_mode`, `age_group`, `opportunity_type`, `skill_level`, `duration`, or `city` to match any selected value within that filter. Different filters are combined. The city comes from the employer profile. The age groups `under_18` and `18_to_23` match overlapping posting age ranges, and the under-18 group also requires parental approval.
@@ -231,6 +234,8 @@ These endpoints save drafts and support review. Payment and publication require 
 - Use `limit` and `offset` to paginate. The response includes `total` for all matching postings before pagination. Posting data without a skill level remains searchable and appears when no skill level filter is selected.
 
 ### Job seeker opportunity dashboard
+
+`GET /v1/skills` returns the full public catalog of 100 Persian skill names as a `skills` array of strings.
 
 `GET /v1/job-seekers/opportunities` requires a job seeker JWT. The dashboard accepts one `tab` per request. Use `all` (default), `for_me`, `work`, `internship`, or `saved`. It uses the public title search, amount filters, pagination, and sorting options. The tab replaces the `opportunity_type` filter.
 

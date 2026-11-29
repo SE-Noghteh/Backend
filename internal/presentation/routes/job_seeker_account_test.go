@@ -8,30 +8,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/entities"
 	domainerrors "zedlancer/backend/internal/domain/errors"
-	"zedlancer/backend/internal/presentation/controllers/v1/general"
-	"zedlancer/backend/internal/presentation/routes"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
 	"zedlancer/backend/wire"
 )
 
 type accountAPI struct {
 	usecase.JobSeekerService
-	usecase.JobSeekerAuthService
+	jobSeekerAuthStub
 	id                    uint64
 	phone, code, password string
 	calls                 int
 	err                   error
 }
 
-func (*accountAPI) Authenticate(_ context.Context, token string) (*entities.JobSeeker, error) {
-	if token != "test-token" {
-		return nil, domainerrors.ErrUnauthenticated
-	}
-	return &entities.JobSeeker{ID: 7}, nil
-}
 func (s *accountAPI) RequestPhoneChange(_ context.Context, id uint64, phone string) error {
 	s.calls++
 	s.id, s.phone = id, phone
@@ -49,7 +41,6 @@ func (s *accountAPI) DeleteAccount(_ context.Context, id uint64, password string
 }
 
 func TestJobSeekerAccountRoutes(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	for _, endpoint := range []struct {
 		method, path, body string
 		status             int
@@ -61,9 +52,10 @@ func TestJobSeekerAccountRoutes(t *testing.T) {
 		for _, scenario := range []string{"success", "anonymous", "invalid token", "missing field", "invalid JSON", "oversized", "service error"} {
 			t.Run(endpoint.method+endpoint.path+scenario, func(t *testing.T) {
 				s := &accountAPI{}
-				app := &wire.Application{JobSeekerAuthService: s, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{JobSeekerController: general.NewJobSeekerController(s), JobSeekerAuthController: general.NewJobSeekerAuthController(s)}}}
-				router := gin.New()
-				routes.SetUpRoutes(router, app)
+				router := newTestRouter(wire.GeneralControllers{
+					JobSeekerController:     jobseeker.NewJobSeekerController(s),
+					JobSeekerAuthController: jobseeker.NewJobSeekerAuthController(s),
+				}, s)
 				body, token, want := endpoint.body, "Bearer test-token", endpoint.status
 				switch scenario {
 				case "anonymous":
@@ -89,8 +81,8 @@ func TestJobSeekerAccountRoutes(t *testing.T) {
 				}
 				if scenario == "success" || scenario == "service error" {
 					if scenario == "success" && endpoint.method == http.MethodDelete {
-						var result general.DeleteJobSeekerResponse
-						if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Message != "Account deleted successfully" {
+						var result jobseeker.DeleteJobSeekerResponse
+						if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Message != "حساب با موفقیت حذف شد." {
 							t.Fatalf("missing deletion success message: %s", response.Body.String())
 						}
 					}

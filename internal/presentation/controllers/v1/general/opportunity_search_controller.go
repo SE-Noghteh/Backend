@@ -1,30 +1,22 @@
 package general
 
 import (
-	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
+	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/entities"
-	domainerrors "zedlancer/backend/internal/domain/errors"
+	"zedlancer/backend/internal/presentation/controllers"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 )
 
-type opportunityQuery struct {
-	Title          string                         `form:"q"`
-	Sort           entities.OpportunitySort       `form:"sort"`
-	Categories     []string                       `form:"category"`
-	WorkModes      []string                       `form:"work_mode"`
-	AgeGroups      []entities.OpportunityAgeGroup `form:"age_group"`
-	Types          []entities.JobPostingType      `form:"opportunity_type"`
-	SkillLevels    []entities.PostingSkillLevel   `form:"skill_level"`
-	MinAmountToman *int64                         `form:"min_amount_toman"`
-	MaxAmountToman *int64                         `form:"max_amount_toman"`
-	Durations      []entities.OpportunityDuration `form:"duration"`
-	Cities         []string                       `form:"city"`
-	Limit          int                            `form:"limit,default=20" binding:"min=1,max=100"`
-	Offset         int                            `form:"offset" binding:"min=0"`
+type OpportunityController struct {
+	service usecase.EmployerJobPostingService
+}
+
+func NewOpportunityController(service usecase.EmployerJobPostingService) *OpportunityController {
+	return &OpportunityController{service: service}
 }
 
 // GetOpportunity godoc
@@ -35,25 +27,25 @@ type opportunityQuery struct {
 // @Produce json
 // @Param id path int true "Opportunity ID from the public listing" minimum(1)
 // @Success 200 {object} usecase.OpportunityDetail
-// @Failure 400 {object} ErrorResponse "Invalid opportunity ID"
-// @Failure 404 {object} ErrorResponse "Published opportunity not found"
-// @Failure 500 {object} ErrorResponse "Internal server error"
-// @Failure 503 {object} ErrorResponse "Attachment storage unavailable"
+// @Failure 400 {object} controllers.ErrorResponse "Invalid opportunity ID"
+// @Failure 404 {object} controllers.ErrorResponse "Published opportunity not found"
+// @Failure 500 {object} controllers.ErrorResponse "Internal server error"
+// @Failure 503 {object} controllers.ErrorResponse "Attachment storage unavailable"
 // @Header 200 {string} Cache-Control "no-store"
 // @Router /opportunities/{id} [get]
-func (c *EmployerJobPostingController) GetOpportunity(ctx *gin.Context) {
-	id, err := strconv.ParseUint(ctx.Param("id"), 10, 63)
+func (c *OpportunityController) GetOpportunity(ctx *gin.Context) {
+	id, err := controllers.ReceiveUintParam(ctx, "id", 63)
 	if err != nil || id == 0 {
-		ctx.JSON(http.StatusBadRequest, ErrorResponse{Message: "invalid opportunity id"})
+		controllers.RespondErrorMessage(ctx, http.StatusBadRequest, "errors.invalidOpportunityID")
 		return
 	}
 	posting, err := c.service.GetOpportunity(ctx.Request.Context(), id)
 	if err != nil {
-		respondJobPostingError(ctx, err)
+		controllers.RespondError(ctx, err)
 		return
 	}
 	ctx.Header("Cache-Control", "no-store")
-	ctx.JSON(http.StatusOK, posting)
+	controllers.RespondJSON(ctx, http.StatusOK, posting)
 }
 
 // ListOpportunities godoc
@@ -76,26 +68,15 @@ func (c *EmployerJobPostingController) GetOpportunity(ctx *gin.Context) {
 // @Param limit query int false "Page size" minimum(1) maximum(100) default(20)
 // @Param offset query int false "Number of matching results to skip" minimum(0) default(0)
 // @Success 200 {object} entities.OpportunityPage
-// @Failure 400 {object} ErrorResponse "Invalid query or filter values"
-// @Failure 500 {object} ErrorResponse "Internal server error"
+// @Failure 400 {object} controllers.ErrorResponse "Invalid query or filter values"
+// @Failure 500 {object} controllers.ErrorResponse "Internal server error"
 // @Router /opportunities [get]
-func (c *EmployerJobPostingController) ListOpportunities(ctx *gin.Context) {
-	var query opportunityQuery
-	if err := ctx.ShouldBindQuery(&query); err != nil {
-		ctx.JSON(http.StatusBadRequest, ErrorResponse{Message: "invalid opportunity query"})
+func (c *OpportunityController) ListOpportunities(ctx *gin.Context) {
+	var query shared.OpportunityQuery
+	if err := controllers.ReceiveQuery(ctx, &query); err != nil {
+		controllers.RespondErrorMessage(ctx, http.StatusBadRequest, "errors.invalidOpportunityQuery")
 		return
 	}
 	page, err := c.service.ListOpportunities(ctx.Request.Context(), entities.OpportunityFilters(query))
-	respondOpportunityPage(ctx, page, err)
-}
-
-func respondOpportunityPage(ctx *gin.Context, page *entities.OpportunityPage, err error) {
-	switch {
-	case errors.Is(err, domainerrors.ErrInvalidOpportunityFilters):
-		ctx.JSON(http.StatusBadRequest, ErrorResponse{Message: err.Error()})
-	case err != nil:
-		ctx.JSON(http.StatusInternalServerError, ErrorResponse{Message: "internal server error"})
-	default:
-		ctx.JSON(http.StatusOK, page)
-	}
+	shared.RespondOpportunityPage(ctx, page, err)
 }

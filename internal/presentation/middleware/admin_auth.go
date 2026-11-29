@@ -1,11 +1,9 @@
 package middleware
 
 import (
-	"errors"
 	"github.com/gin-gonic/gin"
-	"net/http"
 	"zedlancer/backend/internal/application/usecase"
-	domainerrors "zedlancer/backend/internal/domain/errors"
+	"zedlancer/backend/internal/presentation/controllers"
 )
 
 const adminContextKey = "authenticated_admin"
@@ -20,12 +18,8 @@ func (m *AdminAuth) Require(ctx *gin.Context) {
 		return
 	}
 	username, err := m.service.Authenticate(ctx.Request.Context(), token)
-	if errors.Is(err, domainerrors.ErrUnauthenticated) {
-		unauthorized(ctx)
-		return
-	}
 	if err != nil {
-		ctx.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "internal server error"})
+		controllers.RespondError(ctx, err)
 		return
 	}
 	ctx.Set(adminContextKey, username)

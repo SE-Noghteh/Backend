@@ -18,7 +18,8 @@ func normalizedOpportunityColumn(expression string) string {
 	return "btrim(regexp_replace(translate(lower(" + expression + "), 'يك‌', 'یک '), '[[:space:]]+', ' ', 'g'))"
 }
 
-const openOpportunityDeadline = "details->>'apply_deadline' >= to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD')"
+const currentTehranDate = "to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD')"
+const openOpportunityDeadline = "details->>'apply_deadline' >= " + currentTehranDate
 
 const opportunitySummaryColumns = `
 			job_postings.id, job_postings.title, job_postings.created_at,

@@ -8,16 +8,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gin-gonic/gin"
-
 	"zedlancer/backend/internal/domain/enums"
-	"zedlancer/backend/internal/presentation/routes"
 	"zedlancer/backend/wire"
 )
 
 func TestLocationEndpoints(t *testing.T) {
-	router := gin.New()
-	routes.SetUpRoutes(router, &wire.Application{Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{}}})
+	router := newTestRouter(wire.GeneralControllers{}, nil)
 
 	for _, tt := range []struct {
 		name   string

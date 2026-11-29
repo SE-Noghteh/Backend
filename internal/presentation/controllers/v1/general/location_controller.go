@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/presentation/controllers"
 )
 
 type ProvincesResponse struct {
@@ -23,7 +24,7 @@ type CitiesResponse struct {
 // @Success 200 {object} ProvincesResponse
 // @Router /provinces [get]
 func ListProvinces(ctx *gin.Context) {
-	ctx.JSON(http.StatusOK, ProvincesResponse{Provinces: enums.Provinces()})
+	controllers.RespondJSON(ctx, http.StatusOK, ProvincesResponse{Provinces: enums.Provinces()})
 }
 
 // ListCities godoc
@@ -33,17 +34,17 @@ func ListProvinces(ctx *gin.Context) {
 // @Produce json
 // @Param province query string false "Persian province name returned by GET /v1/provinces"
 // @Success 200 {object} CitiesResponse
-// @Failure 400 {object} ErrorResponse
+// @Failure 400 {object} controllers.ErrorResponse
 // @Router /cities [get]
 func ListCities(ctx *gin.Context) {
 	province := enums.Province(ctx.Query("province"))
 	cities := enums.Cities()
 	if province != "" {
 		if !province.Valid() {
-			ctx.JSON(http.StatusBadRequest, ErrorResponse{Message: "invalid province"})
+			controllers.RespondErrorMessage(ctx, http.StatusBadRequest, "errors.invalidProvince")
 			return
 		}
 		cities = enums.CitiesInProvince(province)
 	}
-	ctx.JSON(http.StatusOK, CitiesResponse{Cities: cities})
+	controllers.RespondJSON(ctx, http.StatusOK, CitiesResponse{Cities: cities})
 }

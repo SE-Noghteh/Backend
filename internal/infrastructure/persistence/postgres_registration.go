@@ -57,6 +57,8 @@ func NewPostgresDatabase() *gorm.DB {
 			&models.LegalEmployerSignupOTPModel{},
 			&models.EmployerLoginAttemptModel{},
 			&models.JobPostingModel{},
+			&models.EmployerWalletModel{},
+			&models.JobPostingPublicationModel{},
 			&models.SavedJobPostingModel{},
 		); err != nil {
 			panic(err)
