@@ -19,7 +19,9 @@ import (
 	"zedlancer/backend/internal/domain/valueobjects"
 	"zedlancer/backend/internal/infrastructure/persistence"
 	"zedlancer/backend/internal/infrastructure/security"
-	"zedlancer/backend/internal/presentation/controllers/v1/general"
+	employerapi "zedlancer/backend/internal/presentation/controllers/v1/employer"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/internal/presentation/routes"
 	"zedlancer/backend/wire"
 )
@@ -60,7 +62,7 @@ func TestPostgresJobSeekerPasswordReset(t *testing.T) {
 		auth := service.NewJobSeekerAuthService(uow, hasher, tokens)
 		gin.SetMode(gin.TestMode)
 		router := gin.New()
-		routes.SetUpRoutes(router, &wire.Application{JobSeekerAuthService: auth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{PasswordResetController: general.NewPasswordResetController(resetService), JobSeekerAuthController: general.NewJobSeekerAuthController(auth)}}})
+		routes.SetUpRoutes(router, &wire.Application{JobSeekerAuthService: auth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{PasswordResetController: shared.NewPasswordResetController(resetService), JobSeekerAuthController: jobseeker.NewJobSeekerAuthController(auth)}}})
 		phone, national, err := fixtureIdentity()
 		if err != nil {
 			return err
@@ -124,7 +126,7 @@ func TestPostgresJobSeekerPasswordReset(t *testing.T) {
 		}
 		verifyBody := fmt.Sprintf(`{"phone":%q,"otp":%q}`, phone, sms.code)
 		verified := callAPI(router, "POST", "/v1/job-seekers/verify-reset-otp", verifyBody, "")
-		var grant general.PasswordResetTokenResponse
+		var grant shared.PasswordResetTokenResponse
 		if verified.Code != 200 || json.Unmarshal(verified.Body.Bytes(), &grant) != nil || grant.ResetToken == "" {
 			t.Fatalf("verify reset: %d %s", verified.Code, verified.Body.String())
 		}
@@ -132,7 +134,7 @@ func TestPostgresJobSeekerPasswordReset(t *testing.T) {
 			t.Fatal("verified OTP could be reused")
 		}
 		resetBody := fmt.Sprintf(`{"reset_token":%q,"new_password":"new-password"}`, grant.ResetToken)
-		if r := callAPI(router, "POST", "/v1/job-seekers/reset-password", resetBody, ""); r.Code != 200 || !strings.Contains(r.Body.String(), "Password reset successfully") {
+		if r := callAPI(router, "POST", "/v1/job-seekers/reset-password", resetBody, ""); r.Code != 200 || !strings.Contains(r.Body.String(), "رمز عبور با موفقیت تغییر کرد.") {
 			t.Fatalf("reset failed: %d %s", r.Code, r.Body.String())
 		}
 		persisted, err := repo.FindByID(ctx, seeker.ID)
@@ -166,7 +168,7 @@ func TestPostgresJobSeekerPasswordReset(t *testing.T) {
 		if loginResponse.Code != 200 {
 			t.Fatalf("new password login failed: %s", loginResponse.Body.String())
 		}
-		var login general.LoginResponse
+		var login jobseeker.LoginResponse
 		if err := json.Unmarshal(loginResponse.Body.Bytes(), &login); err != nil {
 			return err
 		}
@@ -232,14 +234,14 @@ func TestPostgresEmployerPasswordReset(t *testing.T) {
 		sms := &resetTestSMS{}
 		router := gin.New()
 		routes.SetUpRoutes(router, &wire.Application{Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
-			PasswordResetController:      general.NewPasswordResetController(service.NewPasswordResetService(uow, hasher, sms)),
-			IndividualEmployerController: general.NewIndividualEmployerController(service.NewIndividualEmployerService(uow, nil, hasher, tokens, nil, nil)),
-			LegalEmployerController:      general.NewLegalEmployerController(service.NewLegalEmployerService(uow, nil, hasher, tokens, nil, nil)),
+			PasswordResetController:      shared.NewPasswordResetController(service.NewPasswordResetService(uow, hasher, sms)),
+			IndividualEmployerController: employerapi.NewIndividualEmployerController(service.NewIndividualEmployerService(uow, nil, hasher, tokens, nil, nil)),
+			LegalEmployerController:      employerapi.NewLegalEmployerController(service.NewLegalEmployerService(uow, nil, hasher, tokens, nil, nil)),
 		}}})
 		login := func(group, password string) (string, int) {
 			body := fmt.Sprintf(`{"phone":%q,"password":%q}`, phone, password)
 			r := callAPI(router, "POST", "/v1/"+group+"/login", body, "")
-			var result general.AccessTokenResponse
+			var result shared.AccessTokenResponse
 			if r.Code == 200 && json.Unmarshal(r.Body.Bytes(), &result) != nil {
 				t.Fatalf("invalid login response for %s", group)
 			}
@@ -256,7 +258,7 @@ func TestPostgresEmployerPasswordReset(t *testing.T) {
 				t.Fatalf("forgot password for %s: %d %s", group, r.Code, r.Body)
 			}
 			r := callAPI(router, "POST", path+"/verify-reset-otp", fmt.Sprintf(`{"phone":%q,"otp":%q}`, phone, sms.code), "")
-			var grant general.PasswordResetTokenResponse
+			var grant shared.PasswordResetTokenResponse
 			if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &grant) != nil || grant.ResetToken == "" {
 				t.Fatalf("verify reset for %s: %d %s", group, r.Code, r.Body)
 			}

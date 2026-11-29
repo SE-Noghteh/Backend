@@ -32,7 +32,8 @@ import (
 	"zedlancer/backend/internal/infrastructure/media"
 	"zedlancer/backend/internal/infrastructure/persistence"
 	"zedlancer/backend/internal/infrastructure/security"
-	"zedlancer/backend/internal/presentation/controllers/v1/general"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/internal/presentation/routes"
 	"zedlancer/backend/wire"
 )
@@ -83,8 +84,8 @@ func TestPostgresSignupVerificationAndLogin(t *testing.T) {
 		gin.SetMode(gin.TestMode)
 		router := gin.New()
 		controllers := &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
-			JobSeekerController:     general.NewJobSeekerController(signup),
-			JobSeekerAuthController: general.NewJobSeekerAuthController(auth),
+			JobSeekerController:     jobseeker.NewJobSeekerController(signup),
+			JobSeekerAuthController: jobseeker.NewJobSeekerAuthController(auth),
 		}}
 		routes.SetUpRoutes(router, &wire.Application{Controllers: controllers, JobSeekerAuthService: auth})
 		ctx := context.Background()
@@ -151,7 +152,7 @@ func TestPostgresSignupVerificationAndLogin(t *testing.T) {
 			t.Fatal("failed OTP attempt rolled back")
 		}
 		verify := usecase.VerifySignupOTP{Phone: in.Phone, OTP: sms.code}
-		verificationBody, err := json.Marshal(general.VerifyOTPRequest{Phone: in.Phone, OTP: sms.code})
+		verificationBody, err := json.Marshal(shared.VerifyOTPRequest{Phone: in.Phone, OTP: sms.code})
 		if err != nil {
 			return err
 		}
@@ -194,7 +195,7 @@ func TestPostgresSignupVerificationAndLogin(t *testing.T) {
 		if r := callAPI(router, http.MethodGet, "/v1/job-seekers/documents/video", "", ""); r.Code != 401 {
 			t.Fatal("anonymous video download accepted")
 		}
-		loginBody, err := json.Marshal(general.LoginRequest{Phone: in.Phone, Password: in.Password})
+		loginBody, err := json.Marshal(shared.LoginRequest{Phone: in.Phone, Password: in.Password})
 		if err != nil {
 			return err
 		}

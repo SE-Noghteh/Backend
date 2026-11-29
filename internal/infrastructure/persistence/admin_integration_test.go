@@ -20,7 +20,8 @@ import (
 	"zedlancer/backend/internal/infrastructure/persistence"
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 	"zedlancer/backend/internal/infrastructure/security"
-	"zedlancer/backend/internal/presentation/controllers/v1/general"
+	adminapi "zedlancer/backend/internal/presentation/controllers/v1/admin"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
 	"zedlancer/backend/internal/presentation/routes"
 	"zedlancer/backend/wire"
 )
@@ -73,7 +74,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 		seekerService := service.NewJobSeekerService(uow, sms, hasher, storage, parentIntegrationMedia{})
 		router := gin.New()
 		gin.SetMode(gin.TestMode)
-		routes.SetUpRoutes(router, &wire.Application{AdminService: adminService, JobSeekerAuthService: seekerAuth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{AdminController: general.NewAdminController(adminService), JobSeekerController: general.NewJobSeekerController(seekerService), JobSeekerAuthController: general.NewJobSeekerAuthController(seekerAuth)}}})
+		routes.SetUpRoutes(router, &wire.Application{AdminService: adminService, JobSeekerAuthService: seekerAuth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{AdminController: adminapi.NewAdminController(adminService), JobSeekerController: jobseeker.NewJobSeekerController(seekerService), JobSeekerAuthController: jobseeker.NewJobSeekerAuthController(seekerAuth)}}})
 		hash, err := hasher.Hash("child-password")
 		if err != nil {
 			return err
@@ -110,7 +111,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 		if response.Code != 200 {
 			t.Fatalf("documented SQL credentials cannot log in: %d %s", response.Code, response.Body.String())
 		}
-		var login general.AdminLoginResponse
+		var login adminapi.AdminLoginResponse
 		if err := json.Unmarshal(response.Body.Bytes(), &login); err != nil {
 			return err
 		}
@@ -138,9 +139,9 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 			if r.Code != 200 {
 				t.Fatalf("parent response failed: %d %s", r.Code, r.Body.String())
 			}
-			var result general.AdminParentResponse
+			var result adminapi.AdminParentResponse
 			if path == "/v1/admin/parents" {
-				var list general.AdminParentsResponse
+				var list adminapi.AdminParentsResponse
 				if err := json.Unmarshal(r.Body.Bytes(), &list); err != nil {
 					return err
 				}
@@ -225,7 +226,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 		if parentReview.Code != 200 {
 			t.Fatal("parent approval failed")
 		}
-		var reviewedParent general.AdminParentReviewResponse
+		var reviewedParent adminapi.AdminParentReviewResponse
 		if err := json.Unmarshal(parentReview.Body.Bytes(), &reviewedParent); err != nil {
 			return err
 		}
@@ -263,7 +264,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 			t.Fatal("rejected user login was blocked")
 		}
 		parentPath := fmt.Sprintf("/v1/admin/parents/%d/review", parent.ID)
-		if r := callAPI(router, "POST", parentPath, `{"approved":false}`, bearer); r.Code != 200 || !strings.Contains(r.Body.String(), "Parent was not approved") {
+		if r := callAPI(router, "POST", parentPath, `{"approved":false}`, bearer); r.Code != 200 || !strings.Contains(r.Body.String(), "حساب والد تأیید نشد.") {
 			t.Fatal("optional rejection message failed")
 		}
 		for _, suffix := range []string{"", "?status=pending"} {

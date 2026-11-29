@@ -24,7 +24,9 @@ import (
 	"zedlancer/backend/internal/domain/valueobjects"
 	"zedlancer/backend/internal/infrastructure/persistence"
 	"zedlancer/backend/internal/infrastructure/security"
-	"zedlancer/backend/internal/presentation/controllers/v1/general"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
+	parentapi "zedlancer/backend/internal/presentation/controllers/v1/parent"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/internal/presentation/routes"
 	"zedlancer/backend/wire"
 )
@@ -94,7 +96,7 @@ func TestPostgresParentSignupAndSharedParent(t *testing.T) {
 		auth := service.NewJobSeekerAuthService(uow, hasher, tokens)
 		gin.SetMode(gin.TestMode)
 		router := gin.New()
-		routes.SetUpRoutes(router, &wire.Application{JobSeekerAuthService: auth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{ParentController: general.NewParentController(parentService), ParentAccountController: general.NewParentAccountController(accountService), PasswordResetController: general.NewPasswordResetController(service.NewPasswordResetService(uow, hasher, sms)), JobSeekerController: general.NewJobSeekerController(seekerService), JobSeekerAuthController: general.NewJobSeekerAuthController(auth)}}})
+		routes.SetUpRoutes(router, &wire.Application{JobSeekerAuthService: auth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{ParentController: parentapi.NewParentController(parentService), ParentApprovalController: jobseeker.NewParentApprovalController(parentService), ParentAccountController: parentapi.NewParentAccountController(accountService), PasswordResetController: shared.NewPasswordResetController(service.NewPasswordResetService(uow, hasher, sms)), JobSeekerController: jobseeker.NewJobSeekerController(seekerService), JobSeekerAuthController: jobseeker.NewJobSeekerAuthController(auth)}}})
 		newChild := func() (*entities.JobSeeker, string, error) {
 			phone, national, err := fixtureIdentity()
 			if err != nil {
@@ -216,7 +218,7 @@ func TestPostgresParentSignupAndSharedParent(t *testing.T) {
 		}
 		loginBody := fmt.Sprintf(`{"phone":%q,"password":"parent-password"}`, parentPhone)
 		login := callAPI(router, "POST", "/v1/parents/login", loginBody, "")
-		var signedIn general.ParentLoginResponse
+		var signedIn parentapi.ParentLoginResponse
 		if login.Code != 200 || json.Unmarshal(login.Body.Bytes(), &signedIn) != nil || signedIn.AccessToken == "" {
 			t.Fatalf("parent login failed: %d %s", login.Code, login.Body.String())
 		}
@@ -258,7 +260,7 @@ func TestPostgresParentSignupAndSharedParent(t *testing.T) {
 		}
 		resetVerifyBody := fmt.Sprintf(`{"phone":%q,"otp":%q}`, parentPhone, sms.code)
 		verifiedReset := callAPI(router, "POST", "/v1/parents/verify-reset-otp", resetVerifyBody, "")
-		var grant general.PasswordResetTokenResponse
+		var grant shared.PasswordResetTokenResponse
 		if verifiedReset.Code != 200 || json.Unmarshal(verifiedReset.Body.Bytes(), &grant) != nil || grant.ResetToken == "" {
 			t.Fatalf("verify parent reset OTP: %d %s", verifiedReset.Code, verifiedReset.Body.String())
 		}

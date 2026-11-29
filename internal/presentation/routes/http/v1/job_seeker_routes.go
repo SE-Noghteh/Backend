@@ -1,0 +1,42 @@
+package httpv1
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/presentation/middleware"
+	"zedlancer/backend/wire"
+)
+
+func SetUpJobSeekerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
+	controllers := app.Controllers.GeneralControllers
+	jobSeekers := v1.Group("/job-seekers")
+	controller := controllers.JobSeekerController
+	jobSeekers.GET("/signup-options", controller.Options)
+	jobSeekers.POST("/otp", controller.RequestOTP)
+	jobSeekers.POST("/signup", controller.Signup)
+	jobSeekers.POST("/verify-otp", controller.VerifyOTP)
+
+	authController := controllers.JobSeekerAuthController
+	jobSeekers.POST("/login", authController.Login)
+	jobSeekers.POST("/logout", authController.Logout)
+
+	auth := middleware.NewJobSeekerAuth(app.JobSeekerAuthService)
+	opportunityController := controllers.JobSeekerOpportunityController
+	jobSeekers.GET("/opportunities", auth.Require, opportunityController.ListJobSeekerOpportunities)
+	jobSeekers.PUT("/opportunities/:id/saved", auth.Require, opportunityController.SaveOpportunity)
+	jobSeekers.DELETE("/opportunities/:id/saved", auth.Require, opportunityController.UnsaveOpportunity)
+	jobSeekers.GET("/me/skills", auth.Require, opportunityController.GetJobSeekerSkills)
+	jobSeekers.PUT("/me/skills", auth.Require, opportunityController.UpdateJobSeekerSkills)
+	jobSeekers.GET("/me", auth.Require, authController.Me)
+	jobSeekers.GET("/documents/video", auth.Require, controller.VideoURL)
+	jobSeekers.POST("/phone-change", auth.Require, controller.RequestPhoneChange)
+	jobSeekers.POST("/phone-change/verify", auth.Require, controller.VerifyPhoneChange)
+	jobSeekers.DELETE("/me", auth.Require, controller.DeleteAccount)
+
+	parentApprovalController := controllers.ParentApprovalController
+	jobSeekers.GET("/parent-approval/request", auth.Require, parentApprovalController.ConnectionStatus)
+	jobSeekers.POST("/parent-approval/registered", auth.Require, parentApprovalController.LinkRegisteredParent)
+	jobSeekers.POST("/parent-approval/invite", auth.Require, parentApprovalController.InviteParent)
+	setUpPasswordResetRoutes(jobSeekers, controllers.PasswordResetController, enums.RoleJobSeeker)
+}

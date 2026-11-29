@@ -2,65 +2,53 @@ package translation
 
 import (
 	"fmt"
+	"sync"
 
-	"github.com/go-playground/locales/en"
 	"github.com/go-playground/locales/fa_IR"
 	ut "github.com/go-playground/universal-translator"
 )
 
 type Translator struct {
+	catalog *ut.UniversalTranslator
 }
+
+// The catalog is immutable after registration and shared by all requests.
+var defaultTranslator = sync.OnceValue(func() *Translator {
+	catalog := ut.New(fa_IR.New())
+	persian := catalog.GetFallback()
+	addTranslations(persian, "", Persian)
+
+	for key, message := range apiMessages {
+		addMessage(persian, key, message)
+	}
+
+	return &Translator{catalog: catalog}
+})
 
 func NewTranslator() *Translator {
-	return &Translator{}
+	return defaultTranslator()
 }
 
-var translationMap map[string]map[string]string
-
-func (t *Translator) GetTranslator(locale string) ut.Translator {
-	uniTrans := ut.New(fa_IR.New(), en.New(), fa_IR.New())
-
-	addTranslations("fa_IR", Persian, uniTrans)
-
-	trans, found := uniTrans.GetTranslator(locale)
-	if !found {
-		return uniTrans.GetFallback()
-	}
-	return trans
+func (t *Translator) GetTranslator() ut.Translator {
+	return t.catalog.GetFallback()
 }
 
-func addTranslations(key string, translations map[string]interface{}, universalTranslator *ut.UniversalTranslator) {
-	translator, found := universalTranslator.GetTranslator(key)
-	if !found {
-		panic(fmt.Errorf("translator not found"))
-	}
-	flattenedTranslations := loadTranslation(key, translations)
-
-	for key, translation := range flattenedTranslations {
-		translator.Add(key, translation, true)
-	}
-}
-
-func loadTranslation(key string, translations map[string]interface{}) map[string]string {
-	if translations, found := translationMap[key]; found {
-		return translations
-	}
-	flattenedTranslations := make(map[string]string)
-	flattenMap("", translations, flattenedTranslations)
-	return flattenedTranslations
-}
-
-func flattenMap(prefix string, input map[string]interface{}, output map[string]string) {
-	for key, value := range input {
-		fullKey := key
+func addTranslations(translator ut.Translator, prefix string, messages map[string]interface{}) {
+	for key, message := range messages {
 		if prefix != "" {
-			fullKey = prefix + "." + key
+			key = prefix + "." + key
 		}
-		switch v := value.(type) {
+		switch value := message.(type) {
 		case map[string]interface{}:
-			flattenMap(fullKey, v, output)
+			addTranslations(translator, key, value)
 		case string:
-			output[fullKey] = v
+			addMessage(translator, key, value)
 		}
+	}
+}
+
+func addMessage(translator ut.Translator, key, message string) {
+	if err := translator.Add(key, message, false); err != nil {
+		panic(fmt.Errorf("register translation %s for %s: %w", key, translator.Locale(), err))
 	}
 }

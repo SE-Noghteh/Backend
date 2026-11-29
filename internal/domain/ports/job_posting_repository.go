@@ -2,17 +2,23 @@ package ports
 
 import (
 	"context"
+	"time"
 
 	"zedlancer/backend/internal/domain/entities"
 )
 
 type JobPostingRepository interface {
+	WalletBalance(ctx context.Context, employerID uint64, lock bool) (int64, error)
+	DebitWallet(context.Context, uint64, int64) (int64, error)
+	FindPublication(context.Context, uint64, string, string) (*entities.JobPostingPublication, error)
+	RecordPublication(context.Context, uint64, string, string, *entities.JobPostingPublication) error
+	PublicationTime(context.Context, string) (time.Time, error)
 	ListPublished(context.Context, entities.OpportunityFilters) (*entities.OpportunityPage, error)
 	ListPublishedForJobSeeker(context.Context, entities.OpportunityFilters, entities.OpportunityDashboard) (*entities.OpportunityPage, error)
 	SaveForJobSeeker(context.Context, uint64, uint64) error
 	UnsaveForJobSeeker(context.Context, uint64, uint64) error
 	FindPublishedOpportunity(context.Context, uint64) (*entities.PublishedOpportunity, error)
-	Create(context.Context, *entities.JobPosting) error
+	CreatePublished(context.Context, *entities.JobPosting, time.Time) error
 	FindOwned(context.Context, uint64, uint64, entities.JobPostingType, bool) (*entities.JobPosting, error)
 	UpdateOwned(context.Context, *entities.JobPosting) error
 	DeleteOwned(context.Context, uint64, uint64) (bool, error)

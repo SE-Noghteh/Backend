@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/entities"
 	domainerrors "zedlancer/backend/internal/domain/errors"
+	"zedlancer/backend/internal/presentation/controllers"
 )
 
 const jobSeekerContextKey = "authenticated_job_seeker"
@@ -24,16 +24,12 @@ func (m *JobSeekerAuth) Require(ctx *gin.Context) {
 	token, ok := BearerToken(ctx)
 	if !ok {
 		ctx.Header("WWW-Authenticate", "Bearer")
-		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Authorization header required: Bearer <access_token>"})
+		controllers.RespondErrorMessage(ctx, http.StatusUnauthorized, "errors.bearerRequired")
 		return
 	}
 	seeker, err := m.service.Authenticate(ctx.Request.Context(), token)
-	if errors.Is(err, domainerrors.ErrUnauthenticated) {
-		unauthorized(ctx)
-		return
-	}
 	if err != nil {
-		ctx.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "internal server error"})
+		controllers.RespondError(ctx, err)
 		return
 	}
 	ctx.Set(jobSeekerContextKey, seeker)
@@ -49,8 +45,7 @@ func BearerToken(ctx *gin.Context) (string, bool) {
 }
 
 func unauthorized(ctx *gin.Context) {
-	ctx.Header("WWW-Authenticate", "Bearer")
-	ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": domainerrors.ErrUnauthenticated.Error()})
+	controllers.RespondError(ctx, domainerrors.ErrUnauthenticated)
 }
 
 func CurrentJobSeeker(ctx *gin.Context) (*entities.JobSeeker, bool) {

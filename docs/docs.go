@@ -1018,7 +1018,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates an employer-owned draft for a paid or unpaid internship. The route supplies opportunity_type=internship. Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities. The example shows a paid internship. For an unpaid internship, set has_monthly_stipend to false and omit monthly_stipend_toman or set it to zero. Requires a valid token for a phone-verified individual or legal employer with current admin approval. The response status is draft.",
+                "description": "Debits the publication fee in whole toman and creates a published internship posting in one transaction. Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities. For an unpaid internship, set has_monthly_stipend to false and omit monthly_stipend_toman or set it to zero.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1028,24 +1028,31 @@ const docTemplate = `{
                 "tags": [
                     "Internship postings"
                 ],
-                "summary": "Create an internship draft",
+                "summary": "Pay and publish an internship posting",
                 "operationId": "createInternshipPosting",
                 "parameters": [
                     {
-                        "description": "Internship draft",
+                        "description": "Internship posting",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/general.saveInternshipPostingRequest"
                         }
+                    },
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Reuse the same key to retry the same request",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Draft created",
+                        "description": "Posting published",
                         "schema": {
-                            "$ref": "#/definitions/general.JobPostingCreatedResponse"
+                            "$ref": "#/definitions/entities.JobPostingPublication"
                         }
                     },
                     "400": {
@@ -1066,8 +1073,20 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "402": {
+                        "description": "Insufficient wallet balance",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
                     "403": {
                         "description": "Employer review is pending or rejected",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Expired application deadline or idempotency key reused with different data",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -1088,14 +1107,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns your internship draft, including its scheduling and stipend terms. The attachments array is empty. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Returns your internship posting, including its scheduling and stipend terms. The attachments array is empty. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Internship postings"
                 ],
-                "summary": "Review your internship draft",
+                "summary": "Review your internship posting",
                 "operationId": "getInternshipPosting",
                 "parameters": [
                     {
@@ -1176,7 +1195,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces the internship draft's title, description, and details. Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities. The example shows a paid internship. For an unpaid internship, set has_monthly_stipend to false and omit monthly_stipend_toman or set it to zero. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Replaces the internship posting's title, description, and details. Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities. The example shows a paid internship. For an unpaid internship, set has_monthly_stipend to false and omit monthly_stipend_toman or set it to zero. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1186,7 +1205,7 @@ const docTemplate = `{
                 "tags": [
                     "Internship postings"
                 ],
-                "summary": "Edit your internship draft",
+                "summary": "Edit your internship posting",
                 "operationId": "updateInternshipPosting",
                 "parameters": [
                     {
@@ -1198,7 +1217,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Internship draft",
+                        "description": "Internship posting",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -1255,14 +1274,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes your internship draft. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Deletes your internship posting. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Internship postings"
                 ],
-                "summary": "Delete your internship draft",
+                "summary": "Delete your internship posting",
                 "operationId": "deleteInternshipPosting",
                 "parameters": [
                     {
@@ -1324,7 +1343,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates an employer-owned draft with a budget in whole toman and a delivery deadline after the application deadline. The route supplies opportunity_type=work. Dates are Gregorian YYYY-MM-DD. Requires a valid token for a phone-verified individual or legal employer with current admin approval. The response status is draft.",
+                "description": "Debits the publication fee in whole toman and creates a published work posting in one transaction. Dates are Gregorian YYYY-MM-DD. With an HTTP client, multipart/form-data can include the same JSON in the posting text field and up to five files in repeated attachments fields (10 MiB each).",
                 "consumes": [
                     "application/json"
                 ],
@@ -1334,24 +1353,31 @@ const docTemplate = `{
                 "tags": [
                     "Work postings"
                 ],
-                "summary": "Create a work draft",
+                "summary": "Pay and publish a work posting",
                 "operationId": "createWorkPosting",
                 "parameters": [
                     {
-                        "description": "Work draft",
+                        "description": "Work posting",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/general.saveWorkPostingRequest"
                         }
+                    },
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Reuse the same key to retry the same request",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Draft created",
+                        "description": "Posting published",
                         "schema": {
-                            "$ref": "#/definitions/general.JobPostingCreatedResponse"
+                            "$ref": "#/definitions/entities.JobPostingPublication"
                         }
                     },
                     "400": {
@@ -1372,14 +1398,38 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "402": {
+                        "description": "Insufficient wallet balance",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
                     "403": {
                         "description": "Employer review is pending or rejected",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Expired application deadline or idempotency key reused with different data",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Multipart request exceeds the upload limit",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Attachment storage unavailable",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -1394,14 +1444,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns your work draft and private attachment download URLs valid for five minutes. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Returns your work posting and private attachment download URLs valid for five minutes. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Work postings"
                 ],
-                "summary": "Review your work draft",
+                "summary": "Review your work posting",
                 "operationId": "getWorkPosting",
                 "parameters": [
                     {
@@ -1488,7 +1538,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces the work draft's title, description, and details. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Replaces the work posting's title, description, and details. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1498,7 +1548,7 @@ const docTemplate = `{
                 "tags": [
                     "Work postings"
                 ],
-                "summary": "Edit your work draft",
+                "summary": "Edit your work posting",
                 "operationId": "updateWorkPosting",
                 "parameters": [
                     {
@@ -1510,7 +1560,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Work draft",
+                        "description": "Work posting",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -1567,14 +1617,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes your work draft and removes its attachments. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Deletes your work posting and removes its attachments. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Work postings"
                 ],
-                "summary": "Delete your work draft",
+                "summary": "Delete your work posting",
                 "operationId": "deleteWorkPosting",
                 "parameters": [
                     {
@@ -1636,7 +1686,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces all attachments on your work draft. Send up to five PDF, PNG, or JPEG files by repeating the attachments multipart field. Each file may be up to 10 MiB. Swagger UI provides one file picker. Use an HTTP client that can repeat multipart fields to upload multiple files together. An empty multipart form clears the attachments. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Replaces all attachments on your work posting. Send up to five PDF, PNG, or JPEG files by repeating the attachments multipart field. Each file may be up to 10 MiB. Swagger UI provides one file picker. Use an HTTP client that can repeat multipart fields to upload multiple files together. An empty multipart form clears the attachments. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -1712,6 +1762,49 @@ const docTemplate = `{
                     },
                     "503": {
                         "description": "Attachment storage unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/posting-publication": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Applies to work and internship postings. Amounts are in whole toman. Balance after payment is null when funds are insufficient.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work postings"
+                ],
+                "summary": "Preview the publication fee and employer wallet balance",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.JobPostingPublicationQuote"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -5526,6 +5619,26 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/skills": {
+            "get": {
+                "description": "Returns the full catalog of 100 Persian skill names in catalog order.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Skills"
+                ],
+                "summary": "List skills",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/general.SkillsResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -5662,6 +5775,51 @@ const docTemplate = `{
                         "onsite",
                         "hybrid"
                     ]
+                }
+            }
+        },
+        "entities.JobPostingPublication": {
+            "type": "object",
+            "properties": {
+                "balance_after_toman": {
+                    "type": "integer",
+                    "example": 4050000
+                },
+                "fee_toman": {
+                    "type": "integer",
+                    "example": 150000
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "published"
+                }
+            }
+        },
+        "entities.JobPostingPublicationQuote": {
+            "type": "object",
+            "properties": {
+                "balance_after_toman": {
+                    "type": "integer",
+                    "example": 4050000
+                },
+                "can_pay": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "fee_toman": {
+                    "type": "integer",
+                    "example": 150000
+                },
+                "wallet_balance_toman": {
+                    "type": "integer",
+                    "example": 4200000
                 }
             }
         },
@@ -6333,9 +6491,20 @@ const docTemplate = `{
         "general.ErrorResponse": {
             "type": "object",
             "properties": {
+                "data": {},
                 "message": {
                     "type": "string",
-                    "example": "invalid or expired OTP"
+                    "example": "فرمت ورودی نادرست است."
+                },
+                "messages": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "statusCode": {
+                    "type": "integer",
+                    "example": 400
                 }
             }
         },
@@ -6410,19 +6579,6 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/general.IndividualEmployerIdentity"
-                }
-            }
-        },
-        "general.JobPostingCreatedResponse": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "integer",
-                    "example": 42
-                },
-                "status": {
-                    "type": "string",
-                    "example": "draft"
                 }
             }
         },
@@ -6937,6 +7093,17 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/general.JobSeekerIdentity"
+                }
+            }
+        },
+        "general.SkillsResponse": {
+            "type": "object",
+            "properties": {
+                "skills": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -7499,7 +7666,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/v1",
 	Schemes:          []string{},
 	Title:            "Zedlancer Backend API",
-	Description:      "Submit signup information and password to automatically receive an SMS OTP, verify the code, then login to obtain a JWT. Birth dates use the Jalali calendar. Signup and OTP resend send real SMS messages.",
+	Description:      "Submit signup information and password to automatically receive an SMS OTP, verify the code, then login to obtain a JWT. Birth dates use the Jalali calendar. Signup and OTP resend send real SMS messages.\nAPI messages are in Persian. Error responses contain statusCode, data, and either message or field-specific messages.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 }

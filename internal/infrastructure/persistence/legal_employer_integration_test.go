@@ -26,7 +26,9 @@ import (
 	"zedlancer/backend/internal/infrastructure/persistence"
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 	"zedlancer/backend/internal/infrastructure/security"
-	"zedlancer/backend/internal/presentation/controllers/v1/general"
+	employerapi "zedlancer/backend/internal/presentation/controllers/v1/employer"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/internal/presentation/routes"
 	"zedlancer/backend/wire"
 )
@@ -70,15 +72,15 @@ func TestPostgresLegalEmployerSingleSubmission(t *testing.T) {
 		gin.SetMode(gin.TestMode)
 		router := gin.New()
 		routes.SetUpRoutes(router, &wire.Application{JobSeekerAuthService: jobAuth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
-			LegalEmployerController:      general.NewLegalEmployerController(employers),
-			IndividualEmployerController: general.NewIndividualEmployerController(service.NewIndividualEmployerService(uow, sms, passwords, tokens, storage, media.NewValidator())),
-			JobSeekerController:          general.NewJobSeekerController(nil), JobSeekerAuthController: general.NewJobSeekerAuthController(jobAuth),
+			LegalEmployerController:      employerapi.NewLegalEmployerController(employers),
+			IndividualEmployerController: employerapi.NewIndividualEmployerController(service.NewIndividualEmployerService(uow, sms, passwords, tokens, storage, media.NewValidator())),
+			JobSeekerController:          jobseeker.NewJobSeekerController(nil), JobSeekerAuthController: jobseeker.NewJobSeekerAuthController(jobAuth),
 		}}})
 		phone, national, err := fixtureIdentity()
 		if err != nil {
 			return err
 		}
-		body, _ := json.Marshal(general.ResendOTPRequest{Phone: phone})
+		body, _ := json.Marshal(shared.ResendOTPRequest{Phone: phone})
 		if response := callAPI(router, http.MethodPost, "/v1/legal-employers/otp", string(body), ""); response.Code != 400 {
 			t.Fatalf("OTP before signup returned %d", response.Code)
 		}
@@ -137,11 +139,11 @@ func TestPostgresLegalEmployerSingleSubmission(t *testing.T) {
 		if account, err := uow.Factory().EmployerRepository().FindLegalByPhone(context.Background(), phone); err != nil || account != nil {
 			t.Fatal("employer account created before verification")
 		}
-		loginBefore, _ := json.Marshal(general.LoginRequest{Phone: phone, Password: fields["password"]})
+		loginBefore, _ := json.Marshal(shared.LoginRequest{Phone: phone, Password: fields["password"]})
 		if response := callAPI(router, http.MethodPost, "/v1/legal-employers/login", string(loginBefore), ""); response.Code != 401 {
 			t.Fatal("pending employer could login")
 		}
-		wrongBody, _ := json.Marshal(general.VerifyOTPRequest{Phone: phone, OTP: "wrong"})
+		wrongBody, _ := json.Marshal(shared.VerifyOTPRequest{Phone: phone, OTP: "wrong"})
 		if response := callAPI(router, http.MethodPost, "/v1/legal-employers/verify-otp", string(wrongBody), ""); response.Code != 401 {
 			t.Fatal("wrong code accepted")
 		}
@@ -152,7 +154,7 @@ func TestPostgresLegalEmployerSingleSubmission(t *testing.T) {
 		if pending.Challenge.Attempts != 1 {
 			t.Fatal("failed verification attempt not persisted")
 		}
-		verifyBody, _ := json.Marshal(general.VerifyOTPRequest{Phone: phone, OTP: sms.code})
+		verifyBody, _ := json.Marshal(shared.VerifyOTPRequest{Phone: phone, OTP: sms.code})
 		if response := callAPI(router, http.MethodPost, "/v1/legal-employers/verify-otp", string(verifyBody), ""); response.Code != 201 {
 			t.Fatalf("verification returned %d: %s", response.Code, response.Body.String())
 		}
@@ -187,7 +189,7 @@ func TestPostgresLegalEmployerSingleSubmission(t *testing.T) {
 		if otp, err := uow.Factory().LegalEmployerSignupRepository().GetSignup(context.Background(), phone); err != nil || otp != nil {
 			t.Fatal("OTP not consumed")
 		}
-		loginBody, _ := json.Marshal(general.LoginRequest{Phone: phone, Password: fields["password"]})
+		loginBody, _ := json.Marshal(shared.LoginRequest{Phone: phone, Password: fields["password"]})
 		login := callAPI(router, http.MethodPost, "/v1/legal-employers/login", string(loginBody), "")
 		if login.Code != 200 {
 			t.Fatalf("login returned %d", login.Code)

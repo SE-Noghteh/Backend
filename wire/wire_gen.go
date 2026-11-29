@@ -17,7 +17,12 @@ import (
 	"zedlancer/backend/internal/infrastructure/security"
 	"zedlancer/backend/internal/infrastructure/sms"
 	"zedlancer/backend/internal/infrastructure/storage"
+	"zedlancer/backend/internal/presentation/controllers/v1/admin"
+	"zedlancer/backend/internal/presentation/controllers/v1/employer"
 	"zedlancer/backend/internal/presentation/controllers/v1/general"
+	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
+	"zedlancer/backend/internal/presentation/controllers/v1/parent"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 )
 
 // Injectors from wire.go:
@@ -38,38 +43,44 @@ func InitializeApplication(container *bootstrap.Config) (*Application, error) {
 		return nil, err
 	}
 	adminService := service.NewAdminService(unitOfWork, bcryptPasswordHasher, jwtManager, s3Storage)
-	adminController := general.NewAdminController(adminService)
+	adminController := admin.NewAdminController(adminService)
 	ferzzSender := sms.NewFerzzSender()
 	validator := media.NewValidator()
 	parentService := service.NewParentService(unitOfWork, ferzzSender, bcryptPasswordHasher, s3Storage, validator)
-	parentController := general.NewParentController(parentService)
+	parentController := parent.NewParentController(parentService)
 	parentAccountService := service.NewParentAccountService(unitOfWork, bcryptPasswordHasher, jwtManager)
-	parentAccountController := general.NewParentAccountController(parentAccountService)
+	parentAccountController := parent.NewParentAccountController(parentAccountService)
 	passwordResetService := service.NewPasswordResetService(unitOfWork, bcryptPasswordHasher, ferzzSender)
-	passwordResetController := general.NewPasswordResetController(passwordResetService)
+	passwordResetController := shared.NewPasswordResetController(passwordResetService)
 	legalEmployerService := service.NewLegalEmployerService(unitOfWork, ferzzSender, bcryptPasswordHasher, jwtManager, s3Storage, validator)
-	legalEmployerController := general.NewLegalEmployerController(legalEmployerService)
+	legalEmployerController := employer.NewLegalEmployerController(legalEmployerService)
 	individualEmployerService := service.NewIndividualEmployerService(unitOfWork, ferzzSender, bcryptPasswordHasher, jwtManager, s3Storage, validator)
-	individualEmployerController := general.NewIndividualEmployerController(individualEmployerService)
+	individualEmployerController := employer.NewIndividualEmployerController(individualEmployerService)
 	jobSeekerAuthService := service.NewJobSeekerAuthService(unitOfWork, bcryptPasswordHasher, jwtManager)
-	jobSeekerAuthController := general.NewJobSeekerAuthController(jobSeekerAuthService)
+	jobSeekerAuthController := jobseeker.NewJobSeekerAuthController(jobSeekerAuthService)
 	jobSeekerService := service.NewJobSeekerService(unitOfWork, ferzzSender, bcryptPasswordHasher, s3Storage, validator)
-	jobSeekerController := general.NewJobSeekerController(jobSeekerService)
+	jobSeekerController := jobseeker.NewJobSeekerController(jobSeekerService)
 	userService := service.NewUserService(unitOfWork)
 	generalUserController := general.NewGeneralUserController(userService)
 	employerJobPostingService := service.NewEmployerJobPostingService(unitOfWork, individualEmployerService, legalEmployerService, s3Storage, validator)
-	employerJobPostingController := general.NewEmployerJobPostingController(employerJobPostingService)
+	employerJobPostingController := employer.NewEmployerJobPostingController(employerJobPostingService)
+	parentApprovalController := jobseeker.NewParentApprovalController(parentService)
+	jobSeekerOpportunityController := jobseeker.NewJobSeekerOpportunityController(employerJobPostingService)
+	opportunityController := general.NewOpportunityController(employerJobPostingService)
 	generalControllers := &GeneralControllers{
-		AdminController:              adminController,
-		ParentController:             parentController,
-		ParentAccountController:      parentAccountController,
-		PasswordResetController:      passwordResetController,
-		LegalEmployerController:      legalEmployerController,
-		IndividualEmployerController: individualEmployerController,
-		JobSeekerAuthController:      jobSeekerAuthController,
-		JobSeekerController:          jobSeekerController,
-		GeneralUserController:        generalUserController,
-		EmployerJobPostingController: employerJobPostingController,
+		AdminController:                adminController,
+		ParentController:               parentController,
+		ParentAccountController:        parentAccountController,
+		PasswordResetController:        passwordResetController,
+		LegalEmployerController:        legalEmployerController,
+		IndividualEmployerController:   individualEmployerController,
+		JobSeekerAuthController:        jobSeekerAuthController,
+		JobSeekerController:            jobSeekerController,
+		GeneralUserController:          generalUserController,
+		EmployerJobPostingController:   employerJobPostingController,
+		ParentApprovalController:       parentApprovalController,
+		JobSeekerOpportunityController: jobSeekerOpportunityController,
+		OpportunityController:          opportunityController,
 	}
 	controllers := &Controllers{
 		GeneralControllers: generalControllers,
@@ -84,7 +95,7 @@ var RepositoryProviderSet = wire.NewSet(persistence.NewRepositoryFactory, persis
 
 var ServiceProviderSet = wire.NewSet(service.NewAdminService, wire.Bind(new(usecase.AdminService), new(*service.AdminService)), wire.Bind(new(ports.AdminTokenManager), new(*security.JWTManager)), service.NewParentService, service.NewParentAccountService, service.NewPasswordResetService, wire.Bind(new(usecase.PasswordResetService), new(*service.PasswordResetService)), wire.Bind(new(ports.PasswordResetSender), new(*sms.FerzzSender)), wire.Bind(new(ports.EmployerTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.ParentAccountService), new(*service.ParentAccountService)), wire.Bind(new(ports.ParentTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.ParentService), new(*service.ParentService)), storage.NewS3Storage, media.NewValidator, service.NewIndividualEmployerService, service.NewLegalEmployerService, wire.Bind(new(usecase.LegalEmployerService), new(*service.LegalEmployerService)), wire.Bind(new(ports.Storage), new(*storage.S3Storage)), wire.Bind(new(ports.MediaValidator), new(*media.Validator)), wire.Bind(new(usecase.IndividualEmployerService), new(*service.IndividualEmployerService)), security.NewBcryptPasswordHasher, security.ProvideJWTManager, service.NewJobSeekerAuthService, wire.Bind(new(ports.PasswordHasher), new(*security.BcryptPasswordHasher)), wire.Bind(new(ports.TokenManager), new(*security.JWTManager)), wire.Bind(new(ports.JobSeekerTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.JobSeekerAuthService), new(*service.JobSeekerAuthService)), service.NewJobSeekerService, sms.NewFerzzSender, wire.Bind(new(ports.OTPSender), new(*sms.FerzzSender)), wire.Bind(new(usecase.JobSeekerService), new(*service.JobSeekerService)), service.NewUserService, service.NewEmployerJobPostingService, wire.Bind(new(ports.JobPostingAttachmentValidator), new(*media.Validator)), wire.Bind(new(usecase.UserService), new(*service.UserService)), wire.Bind(new(usecase.EmployerJobPostingService), new(*service.EmployerJobPostingService)))
 
-var GeneralControllersProviderSet = wire.NewSet(general.NewAdminController, general.NewParentController, general.NewParentAccountController, general.NewPasswordResetController, general.NewIndividualEmployerController, general.NewLegalEmployerController, general.NewJobSeekerAuthController, general.NewJobSeekerController, general.NewGeneralUserController, general.NewEmployerJobPostingController, wire.Struct(new(GeneralControllers), "*"))
+var GeneralControllersProviderSet = wire.NewSet(admin.NewAdminController, parent.NewParentController, parent.NewParentAccountController, shared.NewPasswordResetController, employer.NewIndividualEmployerController, employer.NewLegalEmployerController, jobseeker.NewJobSeekerAuthController, jobseeker.NewJobSeekerController, jobseeker.NewParentApprovalController, jobseeker.NewJobSeekerOpportunityController, general.NewOpportunityController, general.NewGeneralUserController, employer.NewEmployerJobPostingController, wire.Struct(new(GeneralControllers), "*"))
 
 var ControllersProviderSet = wire.NewSet(wire.Struct(new(Controllers), "*"))
 
@@ -96,16 +107,19 @@ var ProviderSet = wire.NewSet(
 )
 
 type GeneralControllers struct {
-	AdminController              *general.AdminController
-	ParentController             *general.ParentController
-	ParentAccountController      *general.ParentAccountController
-	PasswordResetController      *general.PasswordResetController
-	LegalEmployerController      *general.LegalEmployerController
-	IndividualEmployerController *general.IndividualEmployerController
-	JobSeekerAuthController      *general.JobSeekerAuthController
-	JobSeekerController          *general.JobSeekerController
-	GeneralUserController        *general.GeneralUserController
-	EmployerJobPostingController *general.EmployerJobPostingController
+	AdminController                *admin.AdminController
+	ParentController               *parent.ParentController
+	ParentAccountController        *parent.ParentAccountController
+	PasswordResetController        *shared.PasswordResetController
+	LegalEmployerController        *employer.LegalEmployerController
+	IndividualEmployerController   *employer.IndividualEmployerController
+	JobSeekerAuthController        *jobseeker.JobSeekerAuthController
+	JobSeekerController            *jobseeker.JobSeekerController
+	GeneralUserController          *general.GeneralUserController
+	EmployerJobPostingController   *employer.EmployerJobPostingController
+	ParentApprovalController       *jobseeker.ParentApprovalController
+	JobSeekerOpportunityController *jobseeker.JobSeekerOpportunityController
+	OpportunityController          *general.OpportunityController
 }
 
 type Controllers struct {
@@ -118,9 +132,9 @@ type Application struct {
 	JobSeekerAuthService usecase.JobSeekerAuthService
 }
 
-func NewApplication(controllers *Controllers, auth usecase.JobSeekerAuthService, admin usecase.AdminService) *Application {
+func NewApplication(controllers *Controllers, auth usecase.JobSeekerAuthService, admin2 usecase.AdminService) *Application {
 	return &Application{
-		AdminService:         admin,
+		AdminService:         admin2,
 		Controllers:          controllers,
 		JobSeekerAuthService: auth,
 	}

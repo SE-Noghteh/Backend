@@ -14,13 +14,14 @@ type SaveJobPosting struct {
 }
 
 type EmployerJobPostingService interface {
+	QuotePublication(context.Context, string) (*entities.JobPostingPublicationQuote, error)
 	ListOpportunities(context.Context, entities.OpportunityFilters) (*entities.OpportunityPage, error)
 	ListJobSeekerOpportunities(context.Context, *entities.JobSeeker, entities.OpportunityTab, entities.OpportunityFilters) (*entities.OpportunityPage, error)
 	UpdateJobSeekerSkills(context.Context, uint64, []string) error
 	SaveOpportunity(context.Context, uint64, uint64) error
 	UnsaveOpportunity(context.Context, uint64, uint64) error
 	GetOpportunity(context.Context, uint64) (*OpportunityDetail, error)
-	Create(context.Context, string, SaveJobPosting) (uint64, error)
+	Create(context.Context, string, string, SaveJobPosting, []ports.UploadFile) (*entities.JobPostingPublication, error)
 	Get(context.Context, string, uint64, entities.JobPostingType) (*JobPostingReview, error)
 	Update(context.Context, string, uint64, SaveJobPosting) error
 	Delete(context.Context, string, uint64, entities.JobPostingType) error

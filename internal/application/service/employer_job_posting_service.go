@@ -167,25 +167,6 @@ func jobPostingDescription(in usecase.SaveJobPosting) string {
 	return description
 }
 
-func (s *EmployerJobPostingService) Create(ctx context.Context, token string, in usecase.SaveJobPosting) (uint64, error) {
-	if err := validateJobPosting(in); err != nil {
-		return 0, err
-	}
-	employerID, err := s.verifiedEmployerID(ctx, token)
-	if err != nil {
-		return 0, err
-	}
-	details, err := json.Marshal(in.Details)
-	if err != nil {
-		return 0, err
-	}
-	posting := &entities.JobPosting{EmployerID: employerID, Title: strings.TrimSpace(in.Title), Description: jobPostingDescription(in), Details: details}
-	if err := s.uow.Factory().JobPostingRepository().Create(ctx, posting); err != nil {
-		return 0, err
-	}
-	return posting.ID, nil
-}
-
 func (s *EmployerJobPostingService) Get(ctx context.Context, token string, id uint64, kind entities.JobPostingType) (*usecase.JobPostingReview, error) {
 	employerID, err := s.verifiedEmployerID(ctx, token)
 	if err != nil {
@@ -256,34 +237,16 @@ func (s *EmployerJobPostingService) ReplaceAttachments(ctx context.Context, toke
 	if err != nil {
 		return err
 	}
-	if len(files) > usecase.MaxJobPostingAttachments {
-		return fmt.Errorf("%w: maximum %d attachments", domainerrors.ErrInvalidUpload, usecase.MaxJobPostingAttachments)
+	validated, err := s.validatePostingAttachments(files)
+	if err != nil {
+		return err
 	}
-	validated := make([]*ports.ValidatedFile, 0, len(files))
-	for _, file := range files {
-		result, err := s.media.JobPostingAttachment(file, usecase.MaxJobPostingAttachmentBytes)
-		if err != nil {
-			return err
-		}
-		validated = append(validated, result)
-	}
-	uploaded := make([]string, 0, len(validated))
+	var uploaded []string
 	err = s.modifyOwned(ctx, id, employerID, entities.WorkPosting, func(repo ports.JobPostingRepository, posting *entities.JobPosting) ([]entities.JobPostingAttachment, error) {
-		attachments := make([]entities.JobPostingAttachment, 0, len(validated))
-		for _, file := range validated {
-			var nonce [16]byte
-			if _, err := rand.Read(nonce[:]); err != nil {
-				return nil, err
-			}
-			key := "job-postings/" + hex.EncodeToString(nonce[:]) + file.Extension
-			uploaded = append(uploaded, key)
-			object, err := s.storage.Put(ctx, key, file.Body, file.ContentType, file.Size)
-			if err != nil {
-				return nil, domainerrors.ErrStorageUnavailable
-			}
-			attachments = append(attachments, entities.JobPostingAttachment{
-				Name: filepath.Base(file.Name), Key: object.Key, ContentType: object.ContentType, Size: object.Size,
-			})
+		attachments, keys, err := s.uploadPostingAttachments(ctx, validated)
+		uploaded = keys
+		if err != nil {
+			return nil, err
 		}
 		removed := posting.Attachments
 		posting.Attachments = attachments
@@ -293,6 +256,42 @@ func (s *EmployerJobPostingService) ReplaceAttachments(ctx context.Context, toke
 		cleanupEmployerUploads(ctx, s.storage, uploaded)
 	}
 	return err
+}
+
+func (s *EmployerJobPostingService) validatePostingAttachments(files []ports.UploadFile) ([]*ports.ValidatedFile, error) {
+	if len(files) > usecase.MaxJobPostingAttachments {
+		return nil, fmt.Errorf("%w: maximum %d attachments", domainerrors.ErrInvalidUpload, usecase.MaxJobPostingAttachments)
+	}
+	validated := make([]*ports.ValidatedFile, 0, len(files))
+	for _, file := range files {
+		result, err := s.media.JobPostingAttachment(file, usecase.MaxJobPostingAttachmentBytes)
+		if err != nil {
+			return nil, err
+		}
+		validated = append(validated, result)
+	}
+	return validated, nil
+}
+
+func (s *EmployerJobPostingService) uploadPostingAttachments(ctx context.Context, files []*ports.ValidatedFile) ([]entities.JobPostingAttachment, []string, error) {
+	attachments := make([]entities.JobPostingAttachment, 0, len(files))
+	keys := make([]string, 0, len(files))
+	for _, file := range files {
+		var nonce [16]byte
+		if _, err := rand.Read(nonce[:]); err != nil {
+			return nil, keys, err
+		}
+		key := "job-postings/" + hex.EncodeToString(nonce[:]) + file.Extension
+		keys = append(keys, key)
+		object, err := s.storage.Put(ctx, key, file.Body, file.ContentType, file.Size)
+		if err != nil {
+			return nil, keys, domainerrors.ErrStorageUnavailable
+		}
+		attachments = append(attachments, entities.JobPostingAttachment{
+			Name: filepath.Base(file.Name), Key: object.Key, ContentType: object.ContentType, Size: file.Size,
+		})
+	}
+	return attachments, keys, nil
 }
 
 func (s *EmployerJobPostingService) modifyOwned(ctx context.Context, id, employerID uint64, kind entities.JobPostingType, modify func(ports.JobPostingRepository, *entities.JobPosting) ([]entities.JobPostingAttachment, error)) error {

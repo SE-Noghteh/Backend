@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -18,10 +19,11 @@ func NewJobPostingRepository(db *gorm.DB) *JobPostingRepository {
 	return &JobPostingRepository{db: db}
 }
 
-func (r *JobPostingRepository) Create(ctx context.Context, posting *entities.JobPosting) error {
+func (r *JobPostingRepository) CreatePublished(ctx context.Context, posting *entities.JobPosting, publishedAt time.Time) error {
 	model := models.JobPostingModel{
 		EmployerID: posting.EmployerID, Title: posting.Title,
-		Description: posting.Description, Details: posting.Details, Status: "draft",
+		Description: posting.Description, Details: posting.Details, Attachments: posting.Attachments,
+		Status: "published", PublishedAt: &publishedAt, CreatedAt: publishedAt, UpdatedAt: publishedAt,
 	}
 	if err := r.db.WithContext(ctx).Create(&model).Error; err != nil {
 		return err
