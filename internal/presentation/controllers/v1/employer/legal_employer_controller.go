@@ -148,7 +148,7 @@ func (c *LegalEmployerController) Signup(ctx *gin.Context) {
 // @Router /legal-employers/verify-otp [post]
 func (c *LegalEmployerController) VerifyOTP(ctx *gin.Context) {
 	var in shared.VerifyOTPRequest
-	if !shared.ReceiveJSON(ctx, &in) {
+	if !shared.ReceiveAccountJSON(ctx, &in) {
 		return
 	}
 	employer, err := c.service.VerifyOTP(ctx.Request.Context(), in.Input())
@@ -157,7 +157,7 @@ func (c *LegalEmployerController) VerifyOTP(ctx *gin.Context) {
 		return
 	}
 	ctx.Header("Cache-Control", "no-store")
-	controllers.RespondJSON(ctx, http.StatusCreated, LegalEmployerResponse{Data: IdentityFromLegalEmployer(employer)})
+	controllers.RespondJSON(ctx, http.StatusCreated, LegalEmployerResponse{TrackingCode: employer.TrackingCode, Data: IdentityFromLegalEmployer(employer)})
 }
 
 // Login godoc

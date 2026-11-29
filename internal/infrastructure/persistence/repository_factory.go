@@ -70,3 +70,11 @@ func (f *RepositoryFactory) LegalEmployerSignupRepository() ports.LegalEmployerS
 func (f *RepositoryFactory) PasswordResetRepository() ports.PasswordResetRepository {
 	return postgres.NewPasswordResetRepository(f.db)
 }
+
+func (f *RepositoryFactory) SignupReviewRepository() ports.SignupReviewRepository {
+	return postgres.NewAdminReviewRepository(f.db)
+}
+
+func (f *RepositoryFactory) AccountDeletionRepository() ports.AccountDeletionRepository {
+	return postgres.NewAccountDeletionRepository(f.db)
+}

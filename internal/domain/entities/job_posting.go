@@ -25,3 +25,27 @@ type JobPostingAttachment struct {
 	ContentType string
 	Size        int64
 }
+
+type EmployerPostingFilters struct {
+	OpportunityType JobPostingType `form:"opportunity_type"`
+	Limit           int            `form:"limit,default=20"`
+	Offset          int            `form:"offset"`
+}
+
+type EmployerPostingSummary struct {
+	ID              uint64         `json:"id"`
+	Title           string         `json:"title"`
+	OpportunityType JobPostingType `json:"opportunity_type,omitempty"`
+	Status          string         `json:"status"`
+	ApplyDeadline   string         `json:"apply_deadline,omitempty"`
+	PublishedAt     *time.Time     `json:"published_at,omitempty"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
+type EmployerPostingPage struct {
+	Data   []EmployerPostingSummary `json:"data"`
+	Total  int64                    `json:"total"`
+	Limit  int                      `json:"limit"`
+	Offset int                      `json:"offset"`
+}

@@ -38,6 +38,7 @@ func NewPostgresDatabase() *gorm.DB {
 
 		if err := db.AutoMigrate(
 			&models.AdminModel{},
+			&models.CancelledSignupModel{},
 			&models.AdminLoginAttemptModel{},
 			&models.JobSeekerModel{},
 			&models.SignupOTPModel{},

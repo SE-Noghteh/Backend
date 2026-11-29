@@ -383,3 +383,35 @@ func jobPostingAccess(ctx *gin.Context) (string, uint64, bool) {
 	}
 	return token, id, true
 }
+
+// ListOwnedPostings godoc
+// @Summary List the signed-in employer's postings
+// @ID listEmployerPostings
+// @Description Lists the employer's work and internship postings in all statuses, newest first. Accepts individual and legal employer tokens.
+// @Tags Employer postings
+// @Security BearerAuth
+// @Produce json
+// @Param opportunity_type query string false "Posting type" Enums(work, internship)
+// @Param limit query int false "Page size" minimum(1) maximum(100) default(20)
+// @Param offset query int false "Number of postings to skip" minimum(0) default(0)
+// @Success 200 {object} entities.EmployerPostingPage
+// @Failure 400,401,500 {object} controllers.ErrorResponse
+// @Router /employer/postings [get]
+func (c *EmployerJobPostingController) ListOwnedPostings(ctx *gin.Context) {
+	ctx.Header("Cache-Control", "no-store")
+	token, ok := jobPostingToken(ctx)
+	if !ok {
+		return
+	}
+	var filters entities.EmployerPostingFilters
+	if err := ctx.ShouldBindQuery(&filters); err != nil {
+		controllers.RespondErrorMessage(ctx, http.StatusBadRequest, "errors.invalidJobPosting")
+		return
+	}
+	page, err := c.service.ListOwned(ctx.Request.Context(), token, filters)
+	if err != nil {
+		controllers.RespondError(ctx, err)
+		return
+	}
+	controllers.RespondJSON(ctx, http.StatusOK, page)
+}

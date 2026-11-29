@@ -200,7 +200,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 			checkPostingAccess := func(authorization string, status int) {
 				t.Helper()
 				for _, posting := range []struct{ path, body string }{
-					{postingPath, postingBody}, {internshipPath, internshipPostingBody},
+					{postingPath, postingBody}, {internshipPath, internshipPostingBody}, {"/v1/employer/wallet/top-up", ""},
 				} {
 					if r := callAPI(router, "POST", posting.path, posting.body, authorization); r.Code != status {
 						t.Fatalf("POST %s returned %d, want %d: %s", posting.path, r.Code, status, r.Body.String())
@@ -258,9 +258,9 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	const workRoute = "/v1/employer/job-postings"
 	const internshipRoute = "/v1/employer/internship-postings"
 	fee := entities.JobPostingPublicationFeeToman
-	quote := func(balance int64) {
+	checkBalance := func(method, path string, balance int64) {
 		t.Helper()
-		r := callAPI(router, "GET", "/v1/employer/posting-publication", "", authorization)
+		r := callAPI(router, method, path, "", authorization)
 		var quote entities.JobPostingPublicationQuote
 		canPay := balance >= fee
 		if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &quote) != nil ||
@@ -268,6 +268,14 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 			(quote.BalanceAfterToman != nil) != canPay || (canPay && *quote.BalanceAfterToman != balance-fee) {
 			t.Fatalf("publication quote: %d %s", r.Code, r.Body.String())
 		}
+	}
+	quote := func(balance int64) {
+		t.Helper()
+		checkBalance(http.MethodGet, "/v1/employer/posting-publication", balance)
+	}
+	topUp := func(balance int64) {
+		t.Helper()
+		checkBalance(http.MethodPost, "/v1/employer/wallet/top-up", balance)
 	}
 	countPostings := func() int64 {
 		t.Helper()
@@ -283,9 +291,19 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	if r := callAPI(router, "POST", workRoute, workBody, authorization); r.Code != http.StatusPaymentRequired || countPostings() != before {
 		t.Fatalf("unfunded publication: %d %s", r.Code, r.Body.String())
 	}
-	if err := tx.Create(&models.EmployerWalletModel{EmployerID: employerID, BalanceToman: 2 * fee}).Error; err != nil {
-		t.Fatal(err)
+	topUp(fee)
+	topUp(fee)
+	setBalance := func(balance int64) {
+		t.Helper()
+		if err := tx.Model(&models.EmployerWalletModel{}).Where("employer_id = ?", employerID).
+			Update("balance_toman", balance).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
+	setBalance(2 * fee)
+	topUp(2 * fee)
+	setBalance(fee - 1)
+	topUp(fee)
 	expired := strings.Replace(workBody, "2028-02-01", "2000-01-01", 1)
 	if r := callAPI(router, "POST", workRoute, expired, authorization); r.Code != http.StatusConflict || countPostings() != before {
 		t.Fatalf("expired publication: %d %s", r.Code, r.Body.String())
@@ -328,7 +346,7 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	if err := tx.Exec("ALTER TABLE job_posting_publications DROP CONSTRAINT " + receiptConstraint).Error; err != nil {
 		t.Fatal(err)
 	}
-	quote(2 * fee)
+	quote(fee)
 
 	checkReceipt := func(r *httptest.ResponseRecorder, remaining int64) uint64 {
 		t.Helper()
@@ -347,11 +365,13 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	}
 
 	work := workRequest(pdf)
-	workID := checkReceipt(work, fee)
+	workID := checkReceipt(work, 0)
 	workPublic := callAPI(router, "GET", fmt.Sprintf("/v1/opportunities/%d", workID), "", "")
 	if !strings.Contains(workPublic.Body.String(), `"name":"initial.pdf"`) || len(storage.objects) != initialObjects+1 {
 		t.Fatalf("initial attachment missing: %s", workPublic.Body.String())
 	}
+	quote(0)
+	topUp(fee)
 	internshipID := checkReceipt(callAPI(router, "POST", internshipRoute, internshipPostingBody, authorization), 0)
 	if retry := workRequest(pdf); retry.Code != http.StatusCreated || retry.Body.String() != work.Body.String() ||
 		countPostings() != before+2 || len(storage.objects) != initialObjects+1 {
@@ -401,6 +421,7 @@ func checkOpportunitySearch(t *testing.T, tx *gorm.DB, router http.Handler, stor
 	workID := seed(individualID, marker+" طراحي‌گرافیک", "Work summary", "published", now.Add(-time.Hour), work)
 	internshipID := seed(legalID, marker+" کارآموزی", "Internship summary", "published", now, internship)
 	draftID := seed(individualID, marker+" Draft", "", "draft", now, work)
+	checkEmployerPostingDashboard(t, router, tokens, individualID, legalID, workID, internshipID, draftID)
 	checkJobSeekerOpportunityDashboard(t, tx, router, tokens, marker, workID, internshipID, draftID)
 	seed(individualID, "Different title", marker, "published", now, work)
 	expired := work
@@ -495,6 +516,58 @@ func checkOpportunitySearch(t *testing.T, tx *gorm.DB, router http.Handler, stor
 	for _, query := range []string{"sort=invalid", "duration=invalid", "limit=0", "min_amount_toman=2&max_amount_toman=1"} {
 		if r := callAPI(router, "GET", "/v1/opportunities?"+query, "", ""); r.Code != 400 {
 			t.Fatalf("invalid query %q returned %d", query, r.Code)
+		}
+	}
+}
+
+func checkEmployerPostingDashboard(t *testing.T, router http.Handler, tokens *security.JWTManager, individualID, legalID, workID, internshipID, draftID uint64) {
+	t.Helper()
+	const path = "/v1/employer/postings"
+	bearer := func(id uint64, role enums.AccountRole) string {
+		t.Helper()
+		token, err := tokens.IssueAccessToken(id, role)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "Bearer " + token.Value
+	}
+	individual := bearer(individualID, enums.RoleIndividualEmployer)
+	legal := bearer(legalID, enums.RoleLegalEmployer)
+	for _, auth := range []string{"", bearer(individualID, enums.RoleJobSeeker)} {
+		if r := callAPI(router, http.MethodGet, path, "", auth); r.Code != http.StatusUnauthorized {
+			t.Fatalf("employer posting access: %d %s", r.Code, r.Body)
+		}
+	}
+	readPage := func(query, auth string) entities.EmployerPostingPage {
+		t.Helper()
+		r := callAPI(router, http.MethodGet, path+query, "", auth)
+		var page entities.EmployerPostingPage
+		if r.Code != http.StatusOK || json.Unmarshal(r.Body.Bytes(), &page) != nil || page.Data == nil {
+			t.Fatalf("employer posting list: %d %s", r.Code, r.Body)
+		}
+		return page
+	}
+	page := readPage("", individual)
+	if page.Total != 2 || page.Limit != 20 || page.Offset != 0 || len(page.Data) != 2 ||
+		page.Data[0].ID != draftID || page.Data[0].Status != "draft" || page.Data[1].ID != workID {
+		t.Fatalf("individual employer postings: %+v", page)
+	}
+	page = readPage("?opportunity_type=work&limit=1&offset=1", individual)
+	if page.Total != 2 || page.Limit != 1 || page.Offset != 1 || len(page.Data) != 1 ||
+		page.Data[0].ID != workID || page.Data[0].OpportunityType != entities.WorkPosting {
+		t.Fatalf("filtered employer postings: %+v", page)
+	}
+	page = readPage("?opportunity_type=internship", legal)
+	if page.Total != 1 || len(page.Data) != 1 || page.Data[0].ID != internshipID {
+		t.Fatalf("legal employer postings: %+v", page)
+	}
+	page = readPage("?opportunity_type=internship", individual)
+	if page.Total != 0 || len(page.Data) != 0 {
+		t.Fatalf("another employer's posting was visible: %+v", page)
+	}
+	for _, query := range []string{"?opportunity_type=unknown", "?limit=101", "?offset=-1"} {
+		if r := callAPI(router, http.MethodGet, path+query, "", legal); r.Code != http.StatusBadRequest {
+			t.Fatalf("invalid employer posting filters %s: %d %s", query, r.Code, r.Body)
 		}
 	}
 }

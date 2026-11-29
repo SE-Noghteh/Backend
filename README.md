@@ -21,6 +21,8 @@ go run ./cmd/app
 
 Migration creates `job_seekers`, `job_seeker_signup_otps`, `job_seeker_login_attempts`, and `revoked_access_tokens`. Startup also runs GORM AutoMigrate. Phone and national code have unique database indexes. Jalali birth dates are stored as `YYYY/MM/DD` text; they are validated against Jalali month lengths and leap years before persistence. Interests use a PostgreSQL JSONB array. Pending registrations are stored in JSONB alongside their OTP challenge and contain only the password hash.
 
+By default, the API accepts CORS requests from any origin with browser credentials disabled. To restrict CORS to your frontends and enable browser credentials for those origins, set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins, such as `http://localhost:3000,https://app.example.com`. The same setting applies to Docker Compose.
+
 API flow:
 
 1. `GET /v1/job-seekers/signup-options` returns the Persian city names, ten interests, and allowed genders (`female`, `male`). Use `GET /v1/provinces` for all 31 provinces and `GET /v1/cities?province=...` to list cities for the selected province. Send the exact names returned by the location endpoints.
@@ -79,10 +81,36 @@ Swagger sends requests to the current server and port automatically. The specifi
 
 Swagger authentication interceptor tests use Node built-in testing: `node --test internal/presentation/swagger/initializer.test.cjs`. The PostgreSQL integration test also checks HTTP login, authenticated requests, logout, replay rejection, and session isolation.
 
+## Account deletion
+
+Call `DELETE /v1/{role}/me` with the account bearer token and `{"password":"current-password"}`. Supported roles are `job-seekers`, `parents`, `individual-employers`, and `legal-employers`.
+
+A successful request returns `200` and invalidates the account's access tokens. Deleting a parent disconnects linked job seekers. Deleting an employer removes its postings and attachments and keeps financial receipts. A positive employer wallet balance returns `409`.
+
+## Signup review and corrections
+
+The API supports job seekers, parents, individual employers and legal employers. Replace `{role}` with `job-seekers`, `parents`, `individual-employers`, or `legal-employers`.
+
+| Endpoint | Access and response |
+|---|---|
+| `GET /v1/{role}/signup/status` | Send the `tracking_code` from `verify-otp` in `X-Signup-Tracking-Code`, or send the account bearer token. Returns `pending`, `needs_correction`, `approved`, or `cancelled`, plus submission dates, field issues and correction counts. Existing accounts can get their tracking code from this endpoint using their bearer token. |
+| `GET /v1/{role}/signup` | Requires the account bearer token. Returns current form data and temporary URLs for uploaded documents. |
+| `PUT /v1/{role}/signup` | Requires the account bearer token and `needs_correction` status. Submit multipart form data with the current `correction_attempts`, a `data` part containing a JSON object of changed fields, and any replacement files under their original signup field names. Returns the updated status. |
+
+For example, send `correction_attempts=0` and `data={"last_name":"Ahmadi"}` for the first correction. Omitted fields and documents retain their values. Set optional fields or documents to JSON `null` to clear them. The verified phone is read-only in this form. Password changes require a new login.
+
+The admin review routes accept `field_issues` with a field name and message for each rejected field. Send the `correction_attempts` from the admin detail response when reviewing an updated submission. For example:
+
+```json
+{"approved":false,"correction_attempts":0,"field_issues":[{"field":"identity_document","message":"تصویر واضح‌تری بارگذاری کنید."}]}
+```
+
+The original submission uses zero correction opportunities. A successful PUT consumes one opportunity and returns the signup to `pending`. The fifth corrected submission can still be approved. If the admin rejects it, the account is deleted and the old tracking code continues to show `cancelled` and the final field issues. A new signup receives a new tracking code and starts with five opportunities. A parent starts a new signup with a fresh invitation from a job seeker.
+
 ## Job seeker parent approval
 
 After signup OTP verification, `signup_status` remains `pending` until the required approvals are complete. Parent connection alone controls the parent-approval flow: `parent_connected` is derived from the stored `parent_id`, with no internal stage or completion marker. Once a parent is connected, both parent approval APIs reject further requests with HTTP 409 and `{"message":"parent already connected"}`. Ages 15-17 must connect a parent; ages 18-22 can leave it disconnected. Verified job seekers can log in while pending.
-1. For an already registered parent, call `POST /v1/job-seekers/parent-approval/registered` with `{"phone":"09129876543"}`. This creates a seven-day request with `connection_status: "pending"`. The signed-in parent must approve it before the connection takes effect. Check the result through `GET /v1/job-seekers/parent-approval/request`. For a new parent, call `POST /v1/job-seekers/parent-approval/invite` with `first_name`, `last_name`, and `phone`. This attempts to text a seven-day invitation code. The response includes `invitation_sms_sent` and the code for manual sharing if delivery fails. Wait 60 seconds before issuing another invitation to the same phone. An existing verified parent can approve requests from multiple children.
+1. For an already registered parent, call `POST /v1/job-seekers/parent-approval/registered` with `{"phone":"09129876543"}`. This creates a seven-day request with `connection_status: "pending"`. The signed-in parent must approve it before the connection takes effect. Check the result through `GET /v1/job-seekers/parent-approval/request`. For a new parent, call `POST /v1/job-seekers/parent-approval/invite` with `first_name`, `last_name`, and `phone`. This attempts to text a seven-day invitation code. The authenticated `GET /v1/job-seekers/parent-approval/request` returns `invitation_code` and `expires_at` for newly issued, active invitations. Invitations saved before this change can still be used with their original code. The invite response includes `invitation_sms_sent` and the code for manual sharing if delivery fails. Wait 60 seconds before issuing another invitation to the same phone. An existing verified parent can approve requests from multiple children.
 2. The parent first calls `POST /v1/parents/invitations/validate` with `{"code":"RETURNED_INVITATION_CODE"}`. It returns the saved first/last name, phone, child's first name and expiry. Invalid, replaced, expired or consumed codes return HTTP 400. Code validation does not consume it; the same code is required for signup. OTP verification uses the saved phone number and OTP instead.
 3. Submit `POST /v1/parents/signup` as multipart form data: `code`, `relationship` (`father`, `mother`, or `guardian`), `password` (8-72 bytes), `consent_accepted=true`, `identity_document` (PNG/JPEG, up to 5 MiB) and `consent_video` (MP4/MOV/WebM, 1-20 seconds, up to 50 MiB). The complete request is limited to 56 MiB. Name and phone come only from the invitation and cannot be changed through this form. The documents are private. The API returns HTTP 202 after sending an OTP to the saved parent's phone. No parent account exists yet.
 4. Call `POST /v1/parents/verify-otp` with `{"phone":"09129876543","otp":"123456"}`, using the OTP actually received by SMS. The invitation saved with the pending signup is checked internally for validity. It atomically creates the parent, links the job seeker, consumes the invitation and pending signup, and completes the child's parent-connection step. Returns HTTP 201 with public parent identity. Passwords and document keys are not returned.
@@ -206,6 +234,14 @@ Use an admin JWT with these endpoints. Use the ID from the employer list for eit
 | `POST /v1/admin/employers/{id}/review` | Submit `{"approved":true}` to approve or `{"approved":false,"message":"Please submit a clearer document"}` to reject. The message is optional. |
 
 A review records the decision, message, reviewer, and time. Employer `/me` returns the current `review_status`, decision message, and review time. Approved employers can manage job postings. Phone-verified employers can still sign in and check their status while pending or rejected.
+
+### Employer dashboard postings
+
+`GET /v1/employer/postings` lists the signed-in individual or legal employer’s own work and internship postings, newest first, in all statuses. Send the employer bearer token. You can filter with `opportunity_type=work` or `opportunity_type=internship` and paginate with `limit` (default 20, maximum 100) and `offset`. The response includes `data`, `total`, `limit`, and `offset`.
+
+### Temporary wallet top-up
+
+Call `POST /v1/employer/wallet/top-up` with the approved individual or legal employer’s bearer token and an empty body. This temporary endpoint credits the difference between the current balance and the fee for one posting. It returns the updated publication quote, including `wallet_balance_toman` and `can_pay`. Repeating the request while the balance covers the fee leaves the balance unchanged. This endpoint does not process a payment.
 
 ### Pay and publish an employer posting
 

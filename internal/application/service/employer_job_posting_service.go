@@ -32,28 +32,49 @@ func NewEmployerJobPostingService(uow ports.UnitOfWork, individual usecase.Indiv
 	return &EmployerJobPostingService{uow: uow, individual: individual, legal: legal, storage: storage, media: media}
 }
 
-func (s *EmployerJobPostingService) verifiedEmployerID(ctx context.Context, token string) (uint64, error) {
+func (s *EmployerJobPostingService) authenticatedEmployer(ctx context.Context, token string) (uint64, enums.EmployerReviewStatus, error) {
 	employer, err := s.individual.Authenticate(ctx, token)
 	if err == nil && employer != nil {
-		if employer.ReviewStatus != enums.EmployerApproved {
-			return 0, domainerrors.ErrEmployerNotApproved
-		}
-		return employer.Employer.ID, nil
+		return employer.Employer.ID, employer.ReviewStatus, nil
 	}
 	if err != nil && !errors.Is(err, domainerrors.ErrUnauthenticated) {
-		return 0, err
+		return 0, "", err
 	}
 	legalEmployer, err := s.legal.Authenticate(ctx, token)
 	if err == nil && legalEmployer != nil {
-		if legalEmployer.ReviewStatus != enums.EmployerApproved {
-			return 0, domainerrors.ErrEmployerNotApproved
-		}
-		return legalEmployer.Employer.ID, nil
+		return legalEmployer.Employer.ID, legalEmployer.ReviewStatus, nil
 	}
 	if err != nil && !errors.Is(err, domainerrors.ErrUnauthenticated) {
+		return 0, "", err
+	}
+	return 0, "", domainerrors.ErrUnauthenticated
+}
+
+func (s *EmployerJobPostingService) verifiedEmployerID(ctx context.Context, token string) (uint64, error) {
+	id, status, err := s.authenticatedEmployer(ctx, token)
+	if err != nil {
 		return 0, err
 	}
-	return 0, domainerrors.ErrUnauthenticated
+	if status != enums.EmployerApproved {
+		return 0, domainerrors.ErrEmployerNotApproved
+	}
+	return id, nil
+}
+
+func (s *EmployerJobPostingService) ListOwned(ctx context.Context, token string, filters entities.EmployerPostingFilters) (*entities.EmployerPostingPage, error) {
+	employerID, _, err := s.authenticatedEmployer(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	switch filters.OpportunityType {
+	case "", entities.WorkPosting, entities.InternshipPosting:
+	default:
+		return nil, fmt.Errorf("%w: opportunity_type must be work or internship", domainerrors.ErrInvalidJobPosting)
+	}
+	if filters.Limit < 1 || filters.Limit > 100 || filters.Offset < 0 {
+		return nil, fmt.Errorf("%w: limit must be 1–100 and offset nonnegative", domainerrors.ErrInvalidJobPosting)
+	}
+	return s.uow.Factory().JobPostingRepository().ListOwned(ctx, employerID, filters)
 }
 
 func validateJobPosting(in usecase.SaveJobPosting) error {

@@ -197,9 +197,9 @@ func (c *AdminController) EmployerDocument(ctx *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param id path int true "Employer ID"
-// @Param request body AdminReviewRequest true "Approval decision and optional message"
+// @Param request body AdminReviewRequest true "Approval decision, field issues for rejection and the current correction count"
 // @Success 200 {object} AdminEmployerReviewResponse
-// @Failure 400,401,404,500 {object} controllers.ErrorResponse
+// @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
 // @Router /admin/employers/{id}/review [post]
 func (c *AdminController) ReviewEmployer(ctx *gin.Context) {
 	id, ok := adminAccountID(ctx)
@@ -211,10 +211,14 @@ func (c *AdminController) ReviewEmployer(ctx *gin.Context) {
 		return
 	}
 	profile, err := c.service.ReviewEmployer(ctx.Request.Context(), id, usecase.AdminReviewDecision{
-		Approved: *in.Approved, Message: in.Message, Reviewer: middleware.CurrentAdmin(ctx),
+		Approved: *in.Approved, Message: in.Message, FieldIssues: in.FieldIssues, ExpectedCorrectionAttempt: in.CorrectionAttempts, Reviewer: middleware.CurrentAdmin(ctx),
 	})
 	if err != nil {
 		controllers.RespondError(ctx, err)
+		return
+	}
+	if (profile.Individual != nil && profile.Individual.SignupCancelled) || (profile.Legal != nil && profile.Legal.SignupCancelled) {
+		controllers.RespondJSON(ctx, http.StatusOK, AdminSignupCancellationResponse{Status: "cancelled"})
 		return
 	}
 	message := controllers.Translate(ctx, "successMessage.employerApproved")

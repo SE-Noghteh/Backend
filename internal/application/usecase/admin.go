@@ -22,9 +22,11 @@ type AdminEmployerListFilter struct {
 }
 
 type AdminReviewDecision struct {
-	Approved bool
-	Message  string
-	Reviewer string
+	Approved                  bool
+	Message                   string
+	Reviewer                  string
+	FieldIssues               []valueobjects.SignupFieldIssue
+	ExpectedCorrectionAttempt *int
 }
 type AdminService interface {
 	Employers(context.Context, AdminEmployerListFilter) ([]entities.EmployerReviewSummary, int64, error)

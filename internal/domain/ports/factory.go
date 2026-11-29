@@ -8,6 +8,8 @@ type RepositoryFactory interface {
 	PasswordResetRepository() PasswordResetRepository
 	AdminRepository() AdminRepository
 	AdminReviewRepository() AdminReviewRepository
+	SignupReviewRepository() SignupReviewRepository
+	AccountDeletionRepository() AccountDeletionRepository
 	ParentRepository() ParentRepository
 	UserRepository() domainpostgres.UserRepository
 	JobSeekerRepository() JobSeekerRepository

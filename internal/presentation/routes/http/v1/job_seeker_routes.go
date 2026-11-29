@@ -15,6 +15,7 @@ func SetUpJobSeekerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	jobSeekers.GET("/signup-options", controller.Options)
 	jobSeekers.POST("/otp", controller.RequestOTP)
 	jobSeekers.POST("/signup", controller.Signup)
+	setUpSignupReviewRoutes(jobSeekers, controllers.SignupReviewController, enums.RoleJobSeeker, 56*1024*1024)
 	jobSeekers.POST("/verify-otp", controller.VerifyOTP)
 
 	authController := controllers.JobSeekerAuthController

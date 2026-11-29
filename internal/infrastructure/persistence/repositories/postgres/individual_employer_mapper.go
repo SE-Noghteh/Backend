@@ -11,7 +11,7 @@ import (
 
 func individualEmployerToModel(e *entities.IndividualEmployer) *models.IndividualEmployerModel {
 	return &models.IndividualEmployerModel{
-		EmployerReviewMetadataModel: models.EmployerReviewMetadataModel(e.EmployerReviewMetadata),
+		EmployerReviewMetadataModel: models.EmployerReviewMetadataModel{Message: e.Message, ReviewedAt: e.ReviewedAt, ReviewedBy: e.ReviewedBy},
 		EmployerID:                  e.Employer.ID, FirstName: e.FirstName, LastName: e.LastName, FatherName: e.FatherName, NationalCode: e.NationalCode,
 		Gender: e.Gender, BirthDate: e.BirthDate.String(), Province: e.Province, City: e.City, Address: e.Address, PostalCode: e.PostalCode,
 		BusinessName: e.BusinessName, BusinessActivity: e.BusinessActivity, Website: e.Website, HasLegalGuardian: e.HasLegalGuardian,
@@ -26,7 +26,7 @@ func individualEmployerFromModel(m *models.IndividualEmployerModel) (*entities.I
 		return nil, fmt.Errorf("invalid persisted birth date")
 	}
 	return &entities.IndividualEmployer{
-		EmployerReviewMetadata: valueobjects.EmployerReviewMetadata(m.EmployerReviewMetadataModel),
+		EmployerReviewMetadata: valueobjects.EmployerReviewMetadata{SignupReviewMetadata: signupMetadata(m.SignupReviewModel), Message: m.Message, ReviewedAt: m.ReviewedAt, ReviewedBy: m.ReviewedBy},
 		Employer:               entities.Employer{ID: m.EmployerID, Type: enums.EmployerIndividual}, FirstName: m.FirstName, LastName: m.LastName, FatherName: m.FatherName, NationalCode: m.NationalCode,
 		Gender: m.Gender, BirthDate: birth, Province: m.Province, City: m.City, Address: m.Address, PostalCode: m.PostalCode,
 		BusinessName: m.BusinessName, BusinessActivity: m.BusinessActivity, Website: m.Website, HasLegalGuardian: m.HasLegalGuardian,

@@ -30,8 +30,10 @@ type AdminLoginResponse struct {
 	Username string `json:"username"`
 } // @name general.AdminLoginResponse
 type AdminReviewRequest struct {
-	Approved *bool  `json:"approved" binding:"required"`
-	Message  string `json:"message" example:"Please submit a clearer video"`
+	FieldIssues        []valueobjects.SignupFieldIssue `json:"field_issues" binding:"max=30,dive"`
+	CorrectionAttempts *int                            `json:"correction_attempts" minimum:"0" maximum:"5"`
+	Approved           *bool                           `json:"approved" binding:"required"`
+	Message            string                          `json:"message" example:"Please submit a clearer video"`
 } // @name general.AdminReviewRequest
 type AdminJobSeekerResponse struct {
 	jobseeker.JobSeekerIdentity
@@ -62,6 +64,9 @@ type AdminParentsResponse struct {
 	Data  []AdminParentResponse `json:"data"`
 	Total int64                 `json:"total"`
 } // @name general.AdminParentsResponse
+type AdminSignupCancellationResponse struct {
+	Status string `json:"status" example:"cancelled"`
+}
 type AdminJobSeekerReviewResponse struct {
 	Message string                 `json:"message"`
 	Data    AdminJobSeekerResponse `json:"data"`
@@ -237,7 +242,7 @@ func (c *AdminController) JobSeekerIdentityDocument(ctx *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param id path int true "Job seeker ID"
-// @Param request body AdminReviewRequest true "Approval decision and optional message"
+// @Param request body AdminReviewRequest true "Approval decision, field issues for rejection and the current correction count"
 // @Success 200 {object} AdminJobSeekerReviewResponse
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
 // @Router /admin/job-seekers/{id}/review [post]
@@ -250,9 +255,13 @@ func (c *AdminController) ReviewJobSeeker(ctx *gin.Context) {
 	if !shared.ReceiveAccountJSON(ctx, &in) {
 		return
 	}
-	row, err := c.service.ReviewJobSeeker(ctx.Request.Context(), id, usecase.AdminReviewDecision{Approved: *in.Approved, Message: in.Message, Reviewer: middleware.CurrentAdmin(ctx)})
+	row, err := c.service.ReviewJobSeeker(ctx.Request.Context(), id, usecase.AdminReviewDecision{Approved: *in.Approved, Message: in.Message, FieldIssues: in.FieldIssues, ExpectedCorrectionAttempt: in.CorrectionAttempts, Reviewer: middleware.CurrentAdmin(ctx)})
 	if err != nil {
 		controllers.RespondError(ctx, err)
+		return
+	}
+	if row.SignupCancelled {
+		controllers.RespondJSON(ctx, http.StatusOK, AdminSignupCancellationResponse{Status: "cancelled"})
 		return
 	}
 	message := controllers.Translate(ctx, "successMessage.jobSeekerApproved")
@@ -345,9 +354,9 @@ func (c *AdminController) ParentDocument(ctx *gin.Context) {
 // @Accept json
 // @Produce json
 // @Param id path int true "Parent ID"
-// @Param request body AdminReviewRequest true "Approval decision and optional message"
+// @Param request body AdminReviewRequest true "Approval decision, field issues for rejection and the current correction count"
 // @Success 200 {object} AdminParentReviewResponse
-// @Failure 400,401,404,500 {object} controllers.ErrorResponse
+// @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
 // @Router /admin/parents/{id}/review [post]
 func (c *AdminController) ReviewParent(ctx *gin.Context) {
 	id, ok := adminAccountID(ctx)
@@ -358,9 +367,13 @@ func (c *AdminController) ReviewParent(ctx *gin.Context) {
 	if !shared.ReceiveAccountJSON(ctx, &in) {
 		return
 	}
-	row, err := c.service.ReviewParent(ctx.Request.Context(), id, usecase.AdminReviewDecision{Approved: *in.Approved, Message: in.Message, Reviewer: middleware.CurrentAdmin(ctx)})
+	row, err := c.service.ReviewParent(ctx.Request.Context(), id, usecase.AdminReviewDecision{Approved: *in.Approved, Message: in.Message, FieldIssues: in.FieldIssues, ExpectedCorrectionAttempt: in.CorrectionAttempts, Reviewer: middleware.CurrentAdmin(ctx)})
 	if err != nil {
 		controllers.RespondError(ctx, err)
+		return
+	}
+	if row.SignupCancelled {
+		controllers.RespondJSON(ctx, http.StatusOK, AdminSignupCancellationResponse{Status: "cancelled"})
 		return
 	}
 	message := controllers.Translate(ctx, "successMessage.parentApproved")

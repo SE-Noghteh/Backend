@@ -16,6 +16,13 @@ func validateSignup(in *usecase.SignupJobSeeker) error {
 }
 
 func validateSignupAt(in *usecase.SignupJobSeeker, now time.Time) error {
+	if len(in.Password) < 8 || len(in.Password) > 72 {
+		return fmt.Errorf("%w: password must contain 8 to 72 bytes", domainerrors.ErrInvalidSignup)
+	}
+	return validateJobSeekerProfile(in, now)
+}
+
+func validateJobSeekerProfile(in *usecase.SignupJobSeeker, now time.Time) error {
 	in.FirstName, in.LastName, in.Address = strings.TrimSpace(in.FirstName), strings.TrimSpace(in.LastName), strings.TrimSpace(in.Address)
 	invalid := func(field string) error { return fmt.Errorf("%w: %s", domainerrors.ErrInvalidSignup, field) }
 	if in.FirstName == "" || utf8.RuneCountInString(in.FirstName) > 100 {
@@ -29,9 +36,6 @@ func validateSignupAt(in *usecase.SignupJobSeeker, now time.Time) error {
 	}
 	if !validNationalCode(in.NationalCode) {
 		return invalid("national_code")
-	}
-	if len(in.Password) < 8 || len(in.Password) > 72 {
-		return invalid("password must contain 8 to 72 bytes")
 	}
 	if !in.City.Valid() {
 		return invalid("city")

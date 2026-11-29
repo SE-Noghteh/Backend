@@ -9,6 +9,7 @@ import (
 
 type JobPostingRepository interface {
 	WalletBalance(ctx context.Context, employerID uint64, lock bool) (int64, error)
+	TopUpWalletToPublicationFee(context.Context, uint64) (int64, error)
 	DebitWallet(context.Context, uint64, int64) (int64, error)
 	FindPublication(context.Context, uint64, string, string) (*entities.JobPostingPublication, error)
 	RecordPublication(context.Context, uint64, string, string, *entities.JobPostingPublication) error
@@ -19,6 +20,7 @@ type JobPostingRepository interface {
 	UnsaveForJobSeeker(context.Context, uint64, uint64) error
 	FindPublishedOpportunity(context.Context, uint64) (*entities.PublishedOpportunity, error)
 	CreatePublished(context.Context, *entities.JobPosting, time.Time) error
+	ListOwned(context.Context, uint64, entities.EmployerPostingFilters) (*entities.EmployerPostingPage, error)
 	FindOwned(context.Context, uint64, uint64, entities.JobPostingType, bool) (*entities.JobPosting, error)
 	UpdateOwned(context.Context, *entities.JobPosting) error
 	DeleteOwned(context.Context, uint64, uint64) (bool, error)

@@ -16,6 +16,13 @@ var registrationNumberPattern = regexp.MustCompile(`^[0-9]{1,30}$`)
 var economicCodePattern = regexp.MustCompile(`^[0-9]{12}$`)
 
 func validateLegalEmployer(in *usecase.SignupLegalEmployer) error {
+	if err := validateEmployerPassword(in.Password); err != nil {
+		return err
+	}
+	return validateLegalEmployerProfile(in, in.ActivityLicense != nil, in.AuthorizationDocument != nil)
+}
+
+func validateLegalEmployerProfile(in *usecase.SignupLegalEmployer, hasActivityLicense, hasAuthorizationDocument bool) error {
 	invalid := func(field string) error { return fmt.Errorf("%w: %s", domainerrors.ErrInvalidSignup, field) }
 	for _, field := range []struct {
 		name     string
@@ -71,11 +78,11 @@ func validateLegalEmployer(in *usecase.SignupLegalEmployer) error {
 		}
 		seen[activity] = true
 	}
-	if in.RequiresActivityLicense && in.ActivityLicense == nil {
+	if in.RequiresActivityLicense && !hasActivityLicense {
 		return invalid("activity_license is required for licensed activities")
 	}
-	if in.RepresentativePosition == enums.RepresentativeAttorney && in.AuthorizationDocument == nil {
+	if in.RepresentativePosition == enums.RepresentativeAttorney && !hasAuthorizationDocument {
 		return invalid("authorization_document is required for an attorney")
 	}
-	return validateEmployerContact(in.Password, in.Email, in.Website)
+	return validateEmployerContact(in.Email, in.Website)
 }

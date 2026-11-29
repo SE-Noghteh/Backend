@@ -2,6 +2,38 @@ basePath: /v1
 consumes:
 - application/json
 definitions:
+  entities.EmployerPostingPage:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/entities.EmployerPostingSummary'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
+  entities.EmployerPostingSummary:
+    properties:
+      apply_deadline:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: integer
+      opportunity_type:
+        $ref: '#/definitions/entities.JobPostingType'
+      published_at:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
   entities.InternshipTerms:
     properties:
       duration_months:
@@ -372,6 +404,8 @@ definitions:
         type: string
       city:
         type: string
+      correction_attempts:
+        type: integer
       created_at:
         type: string
       email:
@@ -380,6 +414,10 @@ definitions:
         $ref: '#/definitions/enums.EmployerType'
       father_name:
         type: string
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
       first_name:
         example: علی
         type: string
@@ -425,8 +463,14 @@ definitions:
         type: string
       city:
         type: string
+      correction_attempts:
+        type: integer
       created_at:
         type: string
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
       first_name:
         example: علی
         type: string
@@ -522,8 +566,14 @@ definitions:
         items:
           type: integer
         type: array
+      correction_attempts:
+        type: integer
       created_at:
         type: string
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
       first_name:
         example: علی
         type: string
@@ -563,6 +613,15 @@ definitions:
     properties:
       approved:
         type: boolean
+      correction_attempts:
+        maximum: 5
+        minimum: 0
+        type: integer
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        maxItems: 30
+        type: array
       message:
         example: Please submit a clearer video
         type: string
@@ -626,10 +685,16 @@ definitions:
         type: string
       admin_reviewed_at:
         type: string
+      correction_attempts:
+        type: integer
       created_at:
         type: string
       employer_type:
         $ref: '#/definitions/enums.EmployerType'
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
       first_name:
         example: علی
         type: string
@@ -661,6 +726,8 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/general.IndividualEmployerIdentity'
+      tracking_code:
+        type: string
     type: object
   general.JobSeekerIdentity:
     properties:
@@ -674,8 +741,14 @@ definitions:
         type: string
       admin_reviewed_at:
         type: string
+      correction_attempts:
+        type: integer
       created_at:
         type: string
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
       first_name:
         example: علی
         type: string
@@ -733,6 +806,8 @@ definitions:
         type: string
       company_national_id:
         type: string
+      correction_attempts:
+        type: integer
       created_at:
         type: string
       economic_code:
@@ -741,6 +816,10 @@ definitions:
         type: string
       employer_type:
         $ref: '#/definitions/enums.EmployerType'
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
       has_tax_file:
         type: boolean
       id:
@@ -788,6 +867,8 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/general.LegalEmployerIdentity'
+      tracking_code:
+        type: string
     type: object
   general.LoginRequest:
     properties:
@@ -834,8 +915,14 @@ definitions:
         type: string
       admin_reviewed_at:
         type: string
+      correction_attempts:
+        type: integer
       created_at:
         type: string
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
       first_name:
         example: علی
         type: string
@@ -907,6 +994,12 @@ definitions:
         type: string
       admin_reviewed_at:
         type: string
+      correction_attempts:
+        type: integer
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
       first_name:
         type: string
       id:
@@ -918,6 +1011,8 @@ definitions:
       phone:
         type: string
       relationship:
+        type: string
+      tracking_code:
         type: string
     type: object
   general.ParentVerifyOTPRequest:
@@ -1006,6 +1101,8 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/general.JobSeekerIdentity'
+      tracking_code:
+        type: string
     type: object
   general.SkillsResponse:
     properties:
@@ -1270,6 +1367,20 @@ definitions:
     - minimum_age
     - work_mode
     type: object
+  shared.DeleteAccountRequest:
+    properties:
+      password:
+        example: your-current-password
+        type: string
+    required:
+    - password
+    type: object
+  shared.DeleteAccountResponse:
+    properties:
+      message:
+        example: Account deleted successfully
+        type: string
+    type: object
   usecase.JobPostingAttachmentDownload:
     properties:
       content_type:
@@ -1415,6 +1526,82 @@ definitions:
       last_name:
         type: string
       phone:
+        type: string
+    type: object
+  usecase.SignupForm:
+    properties:
+      correction_attempts:
+        type: integer
+      corrections_remaining:
+        type: integer
+      created_at:
+        type: string
+      data:
+        type: object
+      document_urls:
+        additionalProperties:
+          type: string
+        type: object
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
+      max_corrections:
+        type: integer
+      review_message:
+        type: string
+      reviewed_at:
+        type: string
+      status:
+        enum:
+        - pending
+        - needs_correction
+        - approved
+        - cancelled
+        type: string
+      submitted_at:
+        type: string
+      tracking_code:
+        type: string
+    type: object
+  valueobjects.SignupFieldIssue:
+    properties:
+      field:
+        type: string
+      message:
+        type: string
+    required:
+    - field
+    - message
+    type: object
+  valueobjects.SignupReviewStatus:
+    properties:
+      correction_attempts:
+        type: integer
+      corrections_remaining:
+        type: integer
+      created_at:
+        type: string
+      field_issues:
+        items:
+          $ref: '#/definitions/valueobjects.SignupFieldIssue'
+        type: array
+      max_corrections:
+        type: integer
+      review_message:
+        type: string
+      reviewed_at:
+        type: string
+      status:
+        enum:
+        - pending
+        - needs_correction
+        - approved
+        - cancelled
+        type: string
+      submitted_at:
+        type: string
+      tracking_code:
         type: string
     type: object
 info:
@@ -1586,7 +1773,8 @@ paths:
         name: id
         required: true
         type: integer
-      - description: Approval decision and optional message
+      - description: Approval decision, field issues for rejection and the current
+          correction count
         in: body
         name: request
         required: true
@@ -1609,6 +1797,10 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "500":
@@ -1807,7 +1999,8 @@ paths:
         name: id
         required: true
         type: integer
-      - description: Approval decision and optional message
+      - description: Approval decision, field issues for rejection and the current
+          correction count
         in: body
         name: request
         required: true
@@ -2034,7 +2227,8 @@ paths:
         name: id
         required: true
         type: integer
-      - description: Approval decision and optional message
+      - description: Approval decision, field issues for rejection and the current
+          correction count
         in: body
         name: request
         required: true
@@ -2057,6 +2251,10 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "500":
@@ -2638,6 +2836,85 @@ paths:
       summary: Preview the publication fee and employer wallet balance
       tags:
       - Work postings
+  /employer/postings:
+    get:
+      description: Lists the employer's work and internship postings in all statuses,
+        newest first. Accepts individual and legal employer tokens.
+      operationId: listEmployerPostings
+      parameters:
+      - description: Posting type
+        enum:
+        - work
+        - internship
+        in: query
+        name: opportunity_type
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Number of postings to skip
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.EmployerPostingPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the signed-in employer's postings
+      tags:
+      - Employer postings
+  /employer/wallet/top-up:
+    post:
+      description: Credits the shortfall for one work or internship posting. An adequate
+        balance stays at its current amount. Requires an approved employer. This temporary
+        endpoint credits the wallet directly without processing a payment.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.JobPostingPublicationQuote'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Temporarily top up the employer wallet to the posting fee
+      tags:
+      - Employer postings
   /individual-employers/documents/{kind}:
     get:
       description: The signed link expires in five minutes. No public S3 URLs or credentials
@@ -2774,6 +3051,50 @@ paths:
       tags:
       - Individual employers
   /individual-employers/me:
+    delete:
+      consumes:
+      - application/json
+      description: Permanently deletes the account and its postings. Existing access
+        tokens become unusable. Returns 409 when the wallet has a positive balance.
+      parameters:
+      - description: Current password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/shared.DeleteAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.DeleteAccountResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete your individual employer account with password confirmation
+      tags:
+      - Individual employers
     get:
       produces:
       - application/json
@@ -2876,6 +3197,31 @@ paths:
       tags:
       - Password reset
   /individual-employers/signup:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/usecase.SignupForm'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the account's signup form with temporary document URLs
+      tags:
+      - Signup review
     post:
       consumes:
       - multipart/form-data
@@ -3032,6 +3378,86 @@ paths:
       summary: Submit employer information and automatically send verification OTP
       tags:
       - Individual employers
+    put:
+      consumes:
+      - multipart/form-data
+      description: Only available in needs_correction. Send the current correction_attempts
+        and changed fields. Omitted fields and files retain their saved values. Document
+        parts must match the role's signup file names.
+      parameters:
+      - description: Current number of submitted corrections
+        in: formData
+        name: correction_attempts
+        required: true
+        type: integer
+      - description: JSON object with changed fields
+        in: formData
+        name: data
+        type: string
+      - description: Replacement identity document
+        in: formData
+        name: identity_document
+        type: file
+      - description: Replacement verification video for job seekers and employers
+        in: formData
+        name: verification_video
+        type: file
+      - description: Replacement consent video for parents
+        in: formData
+        name: consent_video
+        type: file
+      - description: Replacement business license for individual employers
+        in: formData
+        name: business_license
+        type: file
+      - description: Replacement establishment document for legal employers
+        in: formData
+        name: establishment_document
+        type: file
+      - description: Replacement activity license for legal employers
+        in: formData
+        name: activity_license
+        type: file
+      - description: Replacement authorization document for legal employers
+        in: formData
+        name: authorization_document
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/valueobjects.SignupReviewStatus'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Correct the signup form and return it to admin review
+      tags:
+      - Signup review
   /individual-employers/signup-options:
     get:
       produces:
@@ -3045,6 +3471,37 @@ paths:
       summary: Get individual employer signup choices
       tags:
       - Individual employers
+  /individual-employers/signup/status:
+    get:
+      description: Supply X-Signup-Tracking-Code from verify-otp, or authenticate
+        with the account's bearer token. The tracking code stays valid after cancellation.
+      parameters:
+      - description: Signup tracking code
+        in: header
+        name: X-Signup-Tracking-Code
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/valueobjects.SignupReviewStatus'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      summary: Track signup review and correction opportunities
+      tags:
+      - Signup review
   /individual-employers/verify-otp:
     post:
       consumes:
@@ -3715,6 +4172,8 @@ paths:
       - Job seekers
   /job-seekers/parent-approval/request:
     get:
+      description: Returns invitation_code and expires_at for an active, recoverable
+        invitation belonging to the signed-in job seeker.
       produces:
       - application/json
       responses:
@@ -3864,6 +4323,31 @@ paths:
       tags:
       - Password reset
   /job-seekers/signup:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/usecase.SignupForm'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the account's signup form with temporary document URLs
+      tags:
+      - Signup review
     post:
       consumes:
       - multipart/form-data
@@ -3993,6 +4477,86 @@ paths:
       summary: Start signup and automatically send OTP
       tags:
       - Job seekers
+    put:
+      consumes:
+      - multipart/form-data
+      description: Only available in needs_correction. Send the current correction_attempts
+        and changed fields. Omitted fields and files retain their saved values. Document
+        parts must match the role's signup file names.
+      parameters:
+      - description: Current number of submitted corrections
+        in: formData
+        name: correction_attempts
+        required: true
+        type: integer
+      - description: JSON object with changed fields
+        in: formData
+        name: data
+        type: string
+      - description: Replacement identity document
+        in: formData
+        name: identity_document
+        type: file
+      - description: Replacement verification video for job seekers and employers
+        in: formData
+        name: verification_video
+        type: file
+      - description: Replacement consent video for parents
+        in: formData
+        name: consent_video
+        type: file
+      - description: Replacement business license for individual employers
+        in: formData
+        name: business_license
+        type: file
+      - description: Replacement establishment document for legal employers
+        in: formData
+        name: establishment_document
+        type: file
+      - description: Replacement activity license for legal employers
+        in: formData
+        name: activity_license
+        type: file
+      - description: Replacement authorization document for legal employers
+        in: formData
+        name: authorization_document
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/valueobjects.SignupReviewStatus'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Correct the signup form and return it to admin review
+      tags:
+      - Signup review
   /job-seekers/signup-options:
     get:
       description: Fetch the predefined Persian cities, interests, and genders before
@@ -4007,6 +4571,37 @@ paths:
       summary: Get signup choices
       tags:
       - Job seekers
+  /job-seekers/signup/status:
+    get:
+      description: Supply X-Signup-Tracking-Code from verify-otp, or authenticate
+        with the account's bearer token. The tracking code stays valid after cancellation.
+      parameters:
+      - description: Signup tracking code
+        in: header
+        name: X-Signup-Tracking-Code
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/valueobjects.SignupReviewStatus'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      summary: Track signup review and correction opportunities
+      tags:
+      - Signup review
   /job-seekers/verify-otp:
     post:
       consumes:
@@ -4220,6 +4815,50 @@ paths:
       tags:
       - Legal employers
   /legal-employers/me:
+    delete:
+      consumes:
+      - application/json
+      description: Permanently deletes the account and its postings. Existing access
+        tokens become unusable. Returns 409 when the wallet has a positive balance.
+      parameters:
+      - description: Current password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/shared.DeleteAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.DeleteAccountResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete your legal employer account with password confirmation
+      tags:
+      - Legal employers
     get:
       produces:
       - application/json
@@ -4322,6 +4961,31 @@ paths:
       tags:
       - Password reset
   /legal-employers/signup:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/usecase.SignupForm'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the account's signup form with temporary document URLs
+      tags:
+      - Signup review
     post:
       consumes:
       - multipart/form-data
@@ -4519,6 +5183,86 @@ paths:
       summary: Submit employer information and automatically send verification OTP
       tags:
       - Legal employers
+    put:
+      consumes:
+      - multipart/form-data
+      description: Only available in needs_correction. Send the current correction_attempts
+        and changed fields. Omitted fields and files retain their saved values. Document
+        parts must match the role's signup file names.
+      parameters:
+      - description: Current number of submitted corrections
+        in: formData
+        name: correction_attempts
+        required: true
+        type: integer
+      - description: JSON object with changed fields
+        in: formData
+        name: data
+        type: string
+      - description: Replacement identity document
+        in: formData
+        name: identity_document
+        type: file
+      - description: Replacement verification video for job seekers and employers
+        in: formData
+        name: verification_video
+        type: file
+      - description: Replacement consent video for parents
+        in: formData
+        name: consent_video
+        type: file
+      - description: Replacement business license for individual employers
+        in: formData
+        name: business_license
+        type: file
+      - description: Replacement establishment document for legal employers
+        in: formData
+        name: establishment_document
+        type: file
+      - description: Replacement activity license for legal employers
+        in: formData
+        name: activity_license
+        type: file
+      - description: Replacement authorization document for legal employers
+        in: formData
+        name: authorization_document
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/valueobjects.SignupReviewStatus'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Correct the signup form and return it to admin review
+      tags:
+      - Signup review
   /legal-employers/signup-options:
     get:
       produces:
@@ -4532,6 +5276,37 @@ paths:
       summary: Get legal employer signup choices
       tags:
       - Legal employers
+  /legal-employers/signup/status:
+    get:
+      description: Supply X-Signup-Tracking-Code from verify-otp, or authenticate
+        with the account's bearer token. The tracking code stays valid after cancellation.
+      parameters:
+      - description: Signup tracking code
+        in: header
+        name: X-Signup-Tracking-Code
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/valueobjects.SignupReviewStatus'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      summary: Track signup review and correction opportunities
+      tags:
+      - Signup review
   /legal-employers/verify-otp:
     post:
       consumes:
@@ -5001,6 +5776,46 @@ paths:
       tags:
       - Parents
   /parents/me:
+    delete:
+      consumes:
+      - application/json
+      description: Permanently deletes the parent account and disconnects its job
+        seekers. Existing access tokens become unusable.
+      parameters:
+      - description: Current password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/shared.DeleteAccountRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.DeleteAccountResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete your parent account with password confirmation
+      tags:
+      - Parents
     get:
       produces:
       - application/json
@@ -5098,6 +5913,31 @@ paths:
       tags:
       - Password reset
   /parents/signup:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/usecase.SignupForm'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the account's signup form with temporary document URLs
+      tags:
+      - Signup review
     post:
       consumes:
       - multipart/form-data
@@ -5176,6 +6016,117 @@ paths:
       summary: Submit parent documents and send OTP to the saved phone
       tags:
       - Parents
+    put:
+      consumes:
+      - multipart/form-data
+      description: Only available in needs_correction. Send the current correction_attempts
+        and changed fields. Omitted fields and files retain their saved values. Document
+        parts must match the role's signup file names.
+      parameters:
+      - description: Current number of submitted corrections
+        in: formData
+        name: correction_attempts
+        required: true
+        type: integer
+      - description: JSON object with changed fields
+        in: formData
+        name: data
+        type: string
+      - description: Replacement identity document
+        in: formData
+        name: identity_document
+        type: file
+      - description: Replacement verification video for job seekers and employers
+        in: formData
+        name: verification_video
+        type: file
+      - description: Replacement consent video for parents
+        in: formData
+        name: consent_video
+        type: file
+      - description: Replacement business license for individual employers
+        in: formData
+        name: business_license
+        type: file
+      - description: Replacement establishment document for legal employers
+        in: formData
+        name: establishment_document
+        type: file
+      - description: Replacement activity license for legal employers
+        in: formData
+        name: activity_license
+        type: file
+      - description: Replacement authorization document for legal employers
+        in: formData
+        name: authorization_document
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/valueobjects.SignupReviewStatus'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Correct the signup form and return it to admin review
+      tags:
+      - Signup review
+  /parents/signup/status:
+    get:
+      description: Supply X-Signup-Tracking-Code from verify-otp, or authenticate
+        with the account's bearer token. The tracking code stays valid after cancellation.
+      parameters:
+      - description: Signup tracking code
+        in: header
+        name: X-Signup-Tracking-Code
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/valueobjects.SignupReviewStatus'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      summary: Track signup review and correction opportunities
+      tags:
+      - Signup review
   /parents/verify-otp:
     post:
       consumes:

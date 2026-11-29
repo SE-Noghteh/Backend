@@ -135,7 +135,7 @@ func (c *IndividualEmployerController) Signup(ctx *gin.Context) {
 // @Router /individual-employers/verify-otp [post]
 func (c *IndividualEmployerController) VerifyOTP(ctx *gin.Context) {
 	var in shared.VerifyOTPRequest
-	if !shared.ReceiveJSON(ctx, &in) {
+	if !shared.ReceiveAccountJSON(ctx, &in) {
 		return
 	}
 	employer, err := c.service.VerifyOTP(ctx.Request.Context(), in.Input())
@@ -143,7 +143,7 @@ func (c *IndividualEmployerController) VerifyOTP(ctx *gin.Context) {
 		controllers.RespondError(ctx, err)
 		return
 	}
-	controllers.RespondJSON(ctx, http.StatusCreated, IndividualEmployerResponse{Data: IdentityFromIndividualEmployer(employer)})
+	controllers.RespondJSON(ctx, http.StatusCreated, IndividualEmployerResponse{TrackingCode: employer.TrackingCode, Data: IdentityFromIndividualEmployer(employer)})
 }
 
 // Login godoc

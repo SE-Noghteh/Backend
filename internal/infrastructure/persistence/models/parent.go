@@ -24,7 +24,8 @@ type ParentModel struct {
 func (ParentModel) TableName() string { return "parents" }
 
 type ParentInvitationModel struct {
-	JobSeekerID uint64    `gorm:"primaryKey;autoIncrement:false"`
+	JobSeekerID uint64 `gorm:"primaryKey;autoIncrement:false"`
+	SealedCode  []byte
 	CodeHash    string    `gorm:"size:64;not null;uniqueIndex"`
 	FirstName   string    `gorm:"size:100;not null"`
 	LastName    string    `gorm:"size:100;not null"`

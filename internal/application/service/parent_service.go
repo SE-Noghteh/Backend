@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
@@ -24,15 +25,16 @@ import (
 const parentInvitationLifetime = 7 * 24 * time.Hour
 
 type ParentService struct {
-	uow       ports.UnitOfWork
-	sender    ports.OTPSender
-	passwords ports.PasswordHasher
-	storage   ports.Storage
-	media     ports.MediaValidator
+	uow              ports.UnitOfWork
+	sender           ports.OTPSender
+	passwords        ports.PasswordHasher
+	storage          ports.Storage
+	media            ports.MediaValidator
+	invitationCipher ports.ParentInvitationCodeCipher
 }
 
-func NewParentService(uow ports.UnitOfWork, sender ports.OTPSender, passwords ports.PasswordHasher, storage ports.Storage, media ports.MediaValidator) *ParentService {
-	return &ParentService{uow: uow, sender: sender, passwords: passwords, storage: storage, media: media}
+func NewParentService(uow ports.UnitOfWork, sender ports.OTPSender, passwords ports.PasswordHasher, storage ports.Storage, media ports.MediaValidator, invitationCipher ports.ParentInvitationCodeCipher) *ParentService {
+	return &ParentService{uow: uow, sender: sender, passwords: passwords, storage: storage, media: media, invitationCipher: invitationCipher}
 }
 func invitationHash(code string) string {
 	code = strings.TrimSpace(code)
@@ -149,8 +151,12 @@ func (s *ParentService) setJobSeekerParent(ctx context.Context, id uint64, in us
 			nonce[n] = alphabet[int(nonce[n])%len(alphabet)]
 		}
 		code := string(nonce)
+		sealedCode, err := s.invitationCipher.SealParentInvitationCode(id, code)
+		if err != nil {
+			return err
+		}
 		expires := time.Now().UTC().Add(parentInvitationLifetime)
-		invitation := &entities.ParentInvitation{JobSeekerID: id, CodeHash: invitationHash(code), FirstName: in.FirstName, LastName: in.LastName, Phone: phone, ExpiresAt: expires}
+		invitation := &entities.ParentInvitation{JobSeekerID: id, CodeHash: invitationHash(code), SealedCode: sealedCode, FirstName: in.FirstName, LastName: in.LastName, Phone: phone, ExpiresAt: expires}
 		if err := parents.SaveInvitation(ctx, invitation); err != nil {
 			return err
 		}
@@ -193,9 +199,28 @@ func (s *ParentService) ConnectionStatus(ctx context.Context, id uint64) (*useca
 		result.ConnectionStatus = "approved"
 		return result, nil
 	}
-	request, err := f.ParentRepository().FindConnectionRequest(ctx, id)
-	if err != nil || request == nil {
-		return result, err
+	repo := f.ParentRepository()
+	request, err := repo.FindConnectionRequest(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if request == nil {
+		invitation, err := repo.FindInvitationByJobSeeker(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if invitation != nil && now.Before(invitation.ExpiresAt) {
+			result.ExpiresAt = &invitation.ExpiresAt
+			if len(invitation.SealedCode) > 0 {
+				code, err := s.invitationCipher.OpenParentInvitationCode(id, invitation.SealedCode)
+				if err != nil {
+					slog.WarnContext(ctx, "parent invitation code could not be opened", "job_seeker_id", id, "error", err)
+				} else {
+					result.InvitationCode = code
+				}
+			}
+		}
+		return result, nil
 	}
 	result.ExpiresAt = &request.ExpiresAt
 	switch {

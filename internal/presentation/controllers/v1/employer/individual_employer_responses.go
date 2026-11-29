@@ -15,7 +15,8 @@ type IndividualEmployerIdentity struct {
 } // @name general.IndividualEmployerIdentity
 
 type IndividualEmployerResponse struct {
-	Data IndividualEmployerIdentity `json:"data"`
+	TrackingCode string                     `json:"tracking_code,omitempty"`
+	Data         IndividualEmployerIdentity `json:"data"`
 } // @name general.IndividualEmployerResponse
 
 type IndividualEmployerLoginResponse struct {

@@ -27,6 +27,20 @@ func (r *JobPostingRepository) WalletBalance(ctx context.Context, employerID uin
 	return wallet.BalanceToman, err
 }
 
+func (r *JobPostingRepository) TopUpWalletToPublicationFee(ctx context.Context, employerID uint64) (int64, error) {
+	var balance int64
+	err := r.db.WithContext(ctx).Raw(`
+		INSERT INTO employer_wallets (employer_id, balance_toman)
+		SELECT id, ? FROM employers WHERE id = ? FOR KEY SHARE
+		ON CONFLICT (employer_id) DO UPDATE SET balance_toman =
+			GREATEST(employer_wallets.balance_toman, EXCLUDED.balance_toman)
+		RETURNING balance_toman`, entities.JobPostingPublicationFeeToman, employerID).Row().Scan(&balance)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, domainerrors.ErrUnauthenticated
+	}
+	return balance, err
+}
+
 func (r *JobPostingRepository) DebitWallet(ctx context.Context, employerID uint64, fee int64) (int64, error) {
 	var balance int64
 	err := r.db.WithContext(ctx).Raw(`

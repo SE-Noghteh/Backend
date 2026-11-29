@@ -12,6 +12,7 @@ import (
 	domainerrors "zedlancer/backend/internal/domain/errors"
 	"zedlancer/backend/internal/domain/ports"
 	"zedlancer/backend/internal/domain/valueobjects"
+	"zedlancer/backend/internal/infrastructure/security"
 )
 
 type parentMemory struct {
@@ -101,6 +102,15 @@ func (r *memoryParentRepository) FindInvitation(_ context.Context, hash string) 
 	copy := *i
 	return &copy, nil
 }
+func (r *memoryParentRepository) FindInvitationByJobSeeker(ctx context.Context, id uint64) (*entities.ParentInvitation, error) {
+	for hash, invitation := range r.m.invitations {
+		if invitation.JobSeekerID == id {
+			return r.FindInvitation(ctx, hash)
+		}
+	}
+	return nil, nil
+}
+
 func (r *memoryParentRepository) DeleteInvitation(_ context.Context, id uint64) error {
 	for k, v := range r.m.invitations {
 		if v.JobSeekerID == id {
@@ -156,7 +166,11 @@ func parentFixture(t *testing.T) (*parentMemory, *ParentService, *employerMemory
 	m.seeker.BirthDate = valueobjects.JalaliDate{Year: time.Now().Year() - 621 - 16, Month: 1, Day: 1}
 	m.smsDestination = "989129876543"
 	storage := &employerMemory{}
-	s := NewParentService(m, &m.signupMemory, testPasswords{}, storage, storage)
+	tokens, err := security.NewJWTManager(strings.Repeat("a", 32), "test", "test", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewParentService(m, &m.signupMemory, testPasswords{}, storage, storage, tokens)
 	return m, s, storage
 }
 func parentInvitation(t *testing.T, s *ParentService) string {
@@ -172,6 +186,25 @@ func parentInvitation(t *testing.T, s *ParentService) string {
 }
 func parentSignup(code string) usecase.SignupParent {
 	return usecase.SignupParent{Code: code, Relationship: "father", Password: "parent-password", ConsentAccepted: true, IdentityDocument: ports.UploadFile{Name: "identity.png", Body: strings.NewReader("image")}, ConsentVideo: ports.UploadFile{Name: "consent.mp4", Body: strings.NewReader("video")}}
+}
+
+func TestConnectionStatusReturnsOnlyActiveInvitationCode(t *testing.T) {
+	m, service, _ := parentFixture(t)
+	ctx := t.Context()
+	code := parentInvitation(t, service)
+	invitation := m.invitations[invitationHash(code)]
+	if string(invitation.SealedCode) == code {
+		t.Fatal("stored invitation code is plaintext")
+	}
+	status, err := service.ConnectionStatus(ctx, 1)
+	if err != nil || status.InvitationCode != code || status.ExpiresAt == nil || !status.ExpiresAt.Equal(invitation.ExpiresAt) {
+		t.Fatalf("active invitation status: %+v, %v", status, err)
+	}
+	invitation.ExpiresAt = time.Now().Add(-time.Minute)
+	status, err = service.ConnectionStatus(ctx, 1)
+	if err != nil || status.InvitationCode != "" || status.ExpiresAt != nil {
+		t.Fatalf("expired invitation status: %+v, %v", status, err)
+	}
 }
 
 func TestParentInvitationSignupAndSecondChild(t *testing.T) {

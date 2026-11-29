@@ -91,7 +91,7 @@ func TestPostgresParentSignupAndSharedParent(t *testing.T) {
 		sms := &capturedParentSMS{}
 		storage := &employerTestStorage{objects: map[string][]byte{}}
 		accountService := service.NewParentAccountService(uow, hasher, tokens)
-		parentService := service.NewParentService(uow, sms, hasher, storage, parentIntegrationMedia{})
+		parentService := service.NewParentService(uow, sms, hasher, storage, parentIntegrationMedia{}, tokens)
 		seekerService := service.NewJobSeekerService(uow, sms, hasher, storage, parentIntegrationMedia{})
 		auth := service.NewJobSeekerAuthService(uow, hasher, tokens)
 		gin.SetMode(gin.TestMode)
@@ -138,6 +138,16 @@ func TestPostgresParentSignupAndSharedParent(t *testing.T) {
 		}
 		if invitation.InvitationSMSSent == nil || !*invitation.InvitationSMSSent || sms.invitationCode != invitation.InvitationCode || invitation.InvitationCode == "" || invitation.JobSeekerApproval.SignupStatus != valueobjects.JobSeekerPending {
 			t.Fatal("missing invitation or incorrect stage")
+		}
+		const statusPath = "/v1/job-seekers/parent-approval/request"
+		r = callAPI(router, "GET", statusPath, "", bearer)
+		var status usecase.ParentApprovalResult
+		if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &status) != nil || status.InvitationCode != invitation.InvitationCode ||
+			status.ExpiresAt == nil || !status.ExpiresAt.Truncate(time.Microsecond).Equal(invitation.ExpiresAt.Truncate(time.Microsecond)) {
+			t.Fatalf("invitation status: %d %s", r.Code, r.Body.String())
+		}
+		if r = callAPI(router, "GET", statusPath, "", ""); r.Code != 401 {
+			t.Fatalf("anonymous invitation status: %d", r.Code)
 		}
 		codeBody := fmt.Sprintf(`{"code":%q}`, invitation.InvitationCode)
 		if r := callAPI(router, "POST", "/v1/parents/invitations/validate", codeBody, ""); r.Code != 200 {
@@ -194,6 +204,9 @@ func TestPostgresParentSignupAndSharedParent(t *testing.T) {
 		verifyBody := fmt.Sprintf(`{"phone":%q,"otp":%q}`, parentPhone, sms.code)
 		if r := callAPI(router, "POST", "/v1/parents/verify-otp", verifyBody, ""); r.Code != 201 {
 			t.Fatalf("parent verification: %d %s", r.Code, r.Body.String())
+		}
+		if r := callAPI(router, "GET", statusPath, "", bearer); r.Code != 200 || bytes.Contains(r.Body.Bytes(), []byte(`"invitation_code"`)) {
+			t.Fatalf("consumed invitation status: %d %s", r.Code, r.Body.String())
 		}
 		parent, err := parents.FindByPhone(ctx, parentPhone)
 		if err != nil {
