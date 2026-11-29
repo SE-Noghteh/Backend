@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -164,10 +165,28 @@ func (s *AdminService) ParentDocumentURL(ctx context.Context, id uint64, kind st
 		return "", fmt.Errorf("%w: document kind must be identity or consent-video", domainerrors.ErrInvalidReview)
 	}
 }
-func newAdminReview(in usecase.AdminReviewDecision, target string) (valueobjects.AdminReview, error) {
+func newAdminReview(in usecase.AdminReviewDecision, target string, role enums.AccountRole) (valueobjects.AdminReview, error) {
 	message := strings.TrimSpace(in.Message)
 	if utf8.RuneCountInString(message) > 1000 || in.Reviewer == "" {
 		return valueobjects.AdminReview{}, fmt.Errorf("%w: message must be at most 1000 characters", domainerrors.ErrInvalidReview)
+	}
+	fields, documents := valueobjects.SignupFields(role)
+	allowed := append(fields, documents...)
+	issues := make([]valueobjects.SignupFieldIssue, 0, len(in.FieldIssues))
+	seen := make(map[string]bool)
+	for _, issue := range in.FieldIssues {
+		issue.Message = strings.TrimSpace(issue.Message)
+		if !slices.Contains(allowed, issue.Field) || issue.Message == "" || utf8.RuneCountInString(issue.Message) > 1000 || seen[issue.Field] {
+			return valueobjects.AdminReview{}, fmt.Errorf("%w: invalid or duplicate field issue", domainerrors.ErrInvalidReview)
+		}
+		seen[issue.Field] = true
+		issues = append(issues, issue)
+	}
+	if in.Approved && len(issues) != 0 {
+		return valueobjects.AdminReview{}, fmt.Errorf("%w: field issues require a rejection", domainerrors.ErrInvalidReview)
+	}
+	if in.ExpectedCorrectionAttempt != nil && (*in.ExpectedCorrectionAttempt < 0 || *in.ExpectedCorrectionAttempt > valueobjects.MaxSignupCorrections) {
+		return valueobjects.AdminReview{}, domainerrors.ErrInvalidReview
 	}
 	now := time.Now().UTC()
 	status := enums.AdminReviewApproved
@@ -177,14 +196,15 @@ func newAdminReview(in usecase.AdminReviewDecision, target string) (valueobjects
 			message = target + " was not approved"
 		}
 	}
-	return valueobjects.AdminReview{AdminApprovalStatus: status, AdminReviewMessage: message, AdminReviewedAt: &now, AdminReviewedBy: in.Reviewer}, nil
+	return valueobjects.AdminReview{SignupReviewMetadata: valueobjects.SignupReviewMetadata{FieldIssues: issues}, ExpectedCorrectionAttempt: in.ExpectedCorrectionAttempt, AdminApprovalStatus: status, AdminReviewMessage: message, AdminReviewedAt: &now, AdminReviewedBy: in.Reviewer}, nil
 }
 func (s *AdminService) ReviewJobSeeker(ctx context.Context, id uint64, in usecase.AdminReviewDecision) (*entities.JobSeeker, error) {
-	review, err := newAdminReview(in, "Job seeker")
+	review, err := newAdminReview(in, "Job seeker", enums.RoleJobSeeker)
 	if err != nil {
 		return nil, err
 	}
 	var result *entities.JobSeeker
+	var removed []string
 	err = s.uow.WithTransaction(func(f ports.RepositoryFactory) error {
 		admin, err := f.AdminRepository().FindByUsername(ctx, in.Reviewer)
 		if err != nil {
@@ -222,16 +242,25 @@ func (s *AdminService) ReviewJobSeeker(ctx context.Context, id uint64, in usecas
 			return err
 		}
 		result, err = repo.FindJobSeeker(ctx, id)
+		if err == nil && result == nil {
+			removed = jobSeekerDocumentKeys(seeker)
+			seeker.SignupCancelled = true
+			result = seeker
+		}
 		return err
 	})
+	if err == nil {
+		cleanupEmployerUploads(ctx, s.storage, removed)
+	}
 	return result, err
 }
 func (s *AdminService) ReviewParent(ctx context.Context, id uint64, in usecase.AdminReviewDecision) (*entities.Parent, error) {
-	review, err := newAdminReview(in, "Parent")
+	review, err := newAdminReview(in, "Parent", enums.RoleParent)
 	if err != nil {
 		return nil, err
 	}
 	var result *entities.Parent
+	var removed []string
 	err = s.uow.WithTransaction(func(f ports.RepositoryFactory) error {
 		admin, err := f.AdminRepository().FindByUsername(ctx, in.Reviewer)
 		if err != nil {
@@ -252,7 +281,15 @@ func (s *AdminService) ReviewParent(ctx context.Context, id uint64, in usecase.A
 			return err
 		}
 		result, err = repo.FindParent(ctx, id)
+		if err == nil && result == nil {
+			removed = parentObjectKeys(parent)
+			parent.SignupCancelled = true
+			result = parent
+		}
 		return err
 	})
+	if err == nil {
+		cleanupEmployerUploads(ctx, s.storage, removed)
+	}
 	return result, err
 }

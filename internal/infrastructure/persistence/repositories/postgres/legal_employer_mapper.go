@@ -9,7 +9,7 @@ import (
 
 func legalEmployerToModel(e *entities.LegalEmployer) *models.LegalEmployerModel {
 	return &models.LegalEmployerModel{
-		EmployerReviewMetadataModel: models.EmployerReviewMetadataModel(e.EmployerReviewMetadata),
+		EmployerReviewMetadataModel: models.EmployerReviewMetadataModel{Message: e.Message, ReviewedAt: e.ReviewedAt, ReviewedBy: e.ReviewedBy},
 		EmployerID:                  e.Employer.ID,
 		CompanyName:                 e.CompanyName,
 		LegalEntityType:             e.LegalEntityType,
@@ -45,7 +45,7 @@ func legalEmployerToModel(e *entities.LegalEmployer) *models.LegalEmployerModel 
 }
 func legalEmployerFromModel(m *models.LegalEmployerModel) *entities.LegalEmployer {
 	return &entities.LegalEmployer{
-		EmployerReviewMetadata:     valueobjects.EmployerReviewMetadata(m.EmployerReviewMetadataModel),
+		EmployerReviewMetadata:     valueobjects.EmployerReviewMetadata{SignupReviewMetadata: signupMetadata(m.SignupReviewModel), Message: m.Message, ReviewedAt: m.ReviewedAt, ReviewedBy: m.ReviewedBy},
 		Employer:                   entities.Employer{ID: m.EmployerID, Type: enums.EmployerLegal},
 		CompanyName:                m.CompanyName,
 		LegalEntityType:            m.LegalEntityType,

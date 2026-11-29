@@ -11,6 +11,13 @@ import (
 )
 
 func validateIndividualEmployer(in *usecase.SignupIndividualEmployer) error {
+	if err := validateEmployerPassword(in.Password); err != nil {
+		return err
+	}
+	return validateIndividualEmployerProfile(in)
+}
+
+func validateIndividualEmployerProfile(in *usecase.SignupIndividualEmployer) error {
 	invalid := func(field string) error { return fmt.Errorf("%w: %s", domainerrors.ErrInvalidSignup, field) }
 	for _, field := range []struct {
 		name     string
@@ -45,5 +52,5 @@ func validateIndividualEmployer(in *usecase.SignupIndividualEmployer) error {
 	if err != nil || birth.After(today) || birth.Before(today.AddDate(-120, 0, 0)) {
 		return invalid("birth_date")
 	}
-	return validateEmployerContact(in.Password, in.Email, in.Website)
+	return validateEmployerContact(in.Email, in.Website)
 }

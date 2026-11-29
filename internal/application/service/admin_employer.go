@@ -69,12 +69,9 @@ func (s *AdminService) EmployerDocumentURL(ctx context.Context, id uint64, kind 
 }
 
 func (s *AdminService) ReviewEmployer(ctx context.Context, id uint64, in usecase.AdminReviewDecision) (*entities.EmployerReviewProfile, error) {
-	review, err := newAdminReview(in, "Employer")
-	if err != nil {
-		return nil, err
-	}
 	var result *entities.EmployerReviewProfile
-	err = s.uow.WithTransaction(func(f ports.RepositoryFactory) error {
+	var removed []string
+	err := s.uow.WithTransaction(func(f ports.RepositoryFactory) error {
 		admin, err := f.AdminRepository().FindByUsername(ctx, in.Reviewer)
 		if err != nil {
 			return err
@@ -87,15 +84,32 @@ func (s *AdminService) ReviewEmployer(ctx context.Context, id uint64, in usecase
 		if err != nil {
 			return err
 		}
-		kind := enums.EmployerLegal
+		kind, role := enums.EmployerLegal, enums.RoleLegalEmployer
 		if profile.Individual != nil {
-			kind = enums.EmployerIndividual
+			kind, role = enums.EmployerIndividual, enums.RoleIndividualEmployer
+		}
+		review, err := newAdminReview(in, "Employer", role)
+		if err != nil {
+			return err
 		}
 		if err := repo.ReviewEmployer(ctx, id, kind, review); err != nil {
 			return err
 		}
-		result, err = employerForReview(ctx, repo, id)
+		result, err = repo.FindEmployer(ctx, id)
+		if err == nil && result == nil {
+			if profile.Individual != nil {
+				removed = employerObjectKeys(profile.Individual)
+				profile.Individual.SignupCancelled = true
+			} else {
+				removed = legalEmployerObjectKeys(profile.Legal)
+				profile.Legal.SignupCancelled = true
+			}
+			result = profile
+		}
 		return err
 	})
+	if err == nil {
+		cleanupEmployerUploads(ctx, s.storage, removed)
+	}
 	return result, err
 }

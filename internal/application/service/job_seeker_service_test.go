@@ -470,3 +470,7 @@ func (m *signupMemory) LegalEmployerSignupRepository() ports.LegalEmployerSignup
 
 func (m *signupMemory) AdminRepository() ports.AdminRepository             { return nil }
 func (m *signupMemory) AdminReviewRepository() ports.AdminReviewRepository { return nil }
+
+func (m *signupMemory) SignupReviewRepository() ports.SignupReviewRepository { return nil }
+
+func (m *signupMemory) AccountDeletionRepository() ports.AccountDeletionRepository { return nil }

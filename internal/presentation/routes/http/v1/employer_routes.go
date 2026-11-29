@@ -14,11 +14,13 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	legalController := controllers.LegalEmployerController
 	legalEmployers.GET("/signup-options", legalController.Options)
 	legalEmployers.POST("/signup", legalController.Signup)
+	setUpSignupReviewRoutes(legalEmployers, controllers.SignupReviewController, enums.RoleLegalEmployer, 76*1024*1024)
 	legalEmployers.POST("/otp", legalController.RequestOTP)
 	legalEmployers.POST("/verify-otp", legalController.VerifyOTP)
 	legalEmployers.POST("/login", legalController.Login)
 	legalEmployers.POST("/logout", legalController.Logout)
 	legalEmployers.GET("/me", legalController.Me)
+	legalEmployers.DELETE("/me", controllers.AccountDeletionController.DeleteLegalEmployer)
 	legalEmployers.GET("/documents/:kind", legalController.DocumentURL)
 	setUpPasswordResetRoutes(legalEmployers, controllers.PasswordResetController, enums.RoleLegalEmployer)
 
@@ -27,15 +29,19 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	individualEmployers.GET("/signup-options", individualController.Options)
 	individualEmployers.POST("/otp", individualController.RequestOTP)
 	individualEmployers.POST("/signup", individualController.Signup)
+	setUpSignupReviewRoutes(individualEmployers, controllers.SignupReviewController, enums.RoleIndividualEmployer, 61*1024*1024)
 	individualEmployers.POST("/verify-otp", individualController.VerifyOTP)
 	individualEmployers.POST("/login", individualController.Login)
 	individualEmployers.POST("/logout", individualController.Logout)
 	individualEmployers.GET("/me", individualController.Me)
+	individualEmployers.DELETE("/me", controllers.AccountDeletionController.DeleteIndividualEmployer)
 	individualEmployers.GET("/documents/:kind", individualController.DocumentURL)
 	setUpPasswordResetRoutes(individualEmployers, controllers.PasswordResetController, enums.RoleIndividualEmployer)
 
 	postingController := controllers.EmployerJobPostingController
 	v1.GET("/employer/posting-publication", postingController.QuotePublication)
+	v1.POST("/employer/wallet/top-up", postingController.TopUpWalletForPublication)
+	v1.GET("/employer/postings", postingController.ListOwnedPostings)
 	workPostings := v1.Group("/employer/job-postings")
 	workPostings.POST("", postingController.CreateWork)
 	workPostings.GET("/:id", postingController.GetWork)

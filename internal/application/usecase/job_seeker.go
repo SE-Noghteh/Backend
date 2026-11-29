@@ -10,20 +10,20 @@ import (
 )
 
 type SignupJobSeeker struct {
-	FirstName         string
-	LastName          string
-	NationalCode      string
-	Province          enums.Province
-	City              enums.City
-	Address           string
-	PostalCode        string
-	BirthDate         valueobjects.JalaliDate
-	Gender            enums.Gender
-	Interests         []enums.Interest
-	Phone             string
-	Password          string
-	IdentityDocument  ports.UploadFile
-	VerificationVideo ports.UploadFile
+	FirstName         string                  `json:"first_name"`
+	LastName          string                  `json:"last_name"`
+	NationalCode      string                  `json:"national_code"`
+	Province          enums.Province          `json:"province"`
+	City              enums.City              `json:"city"`
+	Address           string                  `json:"address"`
+	PostalCode        string                  `json:"postal_code"`
+	BirthDate         valueobjects.JalaliDate `json:"birth_date"`
+	Gender            enums.Gender            `json:"gender"`
+	Interests         []enums.Interest        `json:"interests"`
+	Phone             string                  `json:"-"`
+	Password          string                  `json:"-"`
+	IdentityDocument  ports.UploadFile        `json:"-"`
+	VerificationVideo ports.UploadFile        `json:"-"`
 }
 
 type VerifySignupOTP struct {

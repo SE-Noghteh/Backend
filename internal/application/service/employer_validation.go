@@ -11,11 +11,15 @@ import (
 
 var postalCodePattern = regexp.MustCompile(`^[0-9]{10}$`)
 
-func validateEmployerContact(password, email, website string) error {
-	invalid := func(field string) error { return fmt.Errorf("%w: %s", domainerrors.ErrInvalidSignup, field) }
+func validateEmployerPassword(password string) error {
 	if !strongEmployerPassword(password) {
-		return invalid("password must contain 12-72 bytes with uppercase, lowercase, a digit, and a symbol")
+		return fmt.Errorf("%w: password must contain 12-72 bytes with uppercase, lowercase, a digit, and a symbol", domainerrors.ErrInvalidSignup)
 	}
+	return nil
+}
+
+func validateEmployerContact(email, website string) error {
+	invalid := func(field string) error { return fmt.Errorf("%w: %s", domainerrors.ErrInvalidSignup, field) }
 	if email != "" {
 		parsed, err := mail.ParseAddress(email)
 		if err != nil || parsed.Address != email {

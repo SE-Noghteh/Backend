@@ -66,3 +66,20 @@ func (r *JobPostingRepository) DeleteOwned(ctx context.Context, id, employerID u
 		Delete(&models.JobPostingModel{})
 	return result.RowsAffected > 0, result.Error
 }
+
+func (r *JobPostingRepository) ListOwned(ctx context.Context, employerID uint64, filters entities.EmployerPostingFilters) (*entities.EmployerPostingPage, error) {
+	query := r.db.WithContext(ctx).Model(&models.JobPostingModel{}).Where("employer_id = ?", employerID)
+	if filters.OpportunityType != "" {
+		query = query.Where("details->>'opportunity_type' = ?", filters.OpportunityType)
+	}
+	page := &entities.EmployerPostingPage{
+		Data: make([]entities.EmployerPostingSummary, 0), Limit: filters.Limit, Offset: filters.Offset,
+	}
+	if err := query.Session(&gorm.Session{}).Count(&page.Total).Error; err != nil {
+		return nil, err
+	}
+	err := query.Select(`id, title, status, details->>'opportunity_type' AS opportunity_type,
+		details->>'apply_deadline' AS apply_deadline, published_at, created_at, updated_at`).
+		Order("created_at DESC, id DESC").Limit(filters.Limit).Offset(filters.Offset).Find(&page.Data).Error
+	return page, err
+}

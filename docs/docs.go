@@ -269,7 +269,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Approval decision and optional message",
+                        "description": "Approval decision, field issues for rejection and the current correction count",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -299,6 +299,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -596,7 +602,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Approval decision and optional message",
+                        "description": "Approval decision, field issues for rejection and the current correction count",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -934,7 +940,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Approval decision and optional message",
+                        "description": "Approval decision, field issues for rejection and the current correction count",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -964,6 +970,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -1812,6 +1824,122 @@ const docTemplate = `{
                 }
             }
         },
+        "/employer/postings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lists the employer's work and internship postings in all statuses, newest first. Accepts individual and legal employer tokens.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer postings"
+                ],
+                "summary": "List the signed-in employer's postings",
+                "operationId": "listEmployerPostings",
+                "parameters": [
+                    {
+                        "enum": [
+                            "work",
+                            "internship"
+                        ],
+                        "type": "string",
+                        "description": "Posting type",
+                        "name": "opportunity_type",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Number of postings to skip",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.EmployerPostingPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/wallet/top-up": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Credits the shortfall for one work or internship posting. An adequate balance stays at its current amount. Requires an approved employer. This temporary endpoint credits the wallet directly without processing a payment.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer postings"
+                ],
+                "summary": "Temporarily top up the employer wallet to the posting fee",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.JobPostingPublicationQuote"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/individual-employers/documents/{kind}": {
             "get": {
                 "security": [
@@ -2049,6 +2177,73 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Permanently deletes the account and its postings. Existing access tokens become unusable. Returns 409 when the wallet has a positive balance.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Individual employers"
+                ],
+                "summary": "Delete your individual employer account with password confirmation",
+                "parameters": [
+                    {
+                        "description": "Current password",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/shared.DeleteAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.DeleteAccountResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/individual-employers/otp": {
@@ -2168,6 +2363,165 @@ const docTemplate = `{
             }
         },
         "/individual-employers/signup": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Read the account's signup form with temporary document URLs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/usecase.SignupForm"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only available in needs_correction. Send the current correction_attempts and changed fields. Omitted fields and files retain their saved values. Document parts must match the role's signup file names.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Correct the signup form and return it to admin review",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Current number of submitted corrections",
+                        "name": "correction_attempts",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "JSON object with changed fields",
+                        "name": "data",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement identity document",
+                        "name": "identity_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement verification video for job seekers and employers",
+                        "name": "verification_video",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement consent video for parents",
+                        "name": "consent_video",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement business license for individual employers",
+                        "name": "business_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement establishment document for legal employers",
+                        "name": "establishment_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement activity license for legal employers",
+                        "name": "activity_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement authorization document for legal employers",
+                        "name": "authorization_document",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/valueobjects.SignupReviewStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "post": {
                 "description": "Validates and saves the complete multipart submission and private files, then sends OTP automatically. Returns 202; no employer account exists until verify-otp succeeds. Pending signup lasts 30 minutes. Business fields, email and business license are optional. Password requires 12-72 bytes with uppercase, lowercase, number, symbol. Documents: PDF/PNG/JPEG up to 5 MiB each. Video: MP4/MOV/WebM, 1-20 seconds, up to 50 MiB. Requires configured S3 and ffprobe.",
                 "consumes": [
@@ -2399,6 +2753,52 @@ const docTemplate = `{
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/individual-employers/signup/status": {
+            "get": {
+                "description": "Supply X-Signup-Tracking-Code from verify-otp, or authenticate with the account's bearer token. The tracking code stays valid after cancellation.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Track signup review and correction opportunities",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Signup tracking code",
+                        "name": "X-Signup-Tracking-Code",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/valueobjects.SignupReviewStatus"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
                         }
                     }
                 }
@@ -3386,6 +3786,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns invitation_code and expires_at for an active, recoverable invitation belonging to the signed-in job seeker.",
                 "produces": [
                     "application/json"
                 ],
@@ -3606,6 +4007,165 @@ const docTemplate = `{
             }
         },
         "/job-seekers/signup": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Read the account's signup form with temporary document URLs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/usecase.SignupForm"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only available in needs_correction. Send the current correction_attempts and changed fields. Omitted fields and files retain their saved values. Document parts must match the role's signup file names.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Correct the signup form and return it to admin review",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Current number of submitted corrections",
+                        "name": "correction_attempts",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "JSON object with changed fields",
+                        "name": "data",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement identity document",
+                        "name": "identity_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement verification video for job seekers and employers",
+                        "name": "verification_video",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement consent video for parents",
+                        "name": "consent_video",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement business license for individual employers",
+                        "name": "business_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement establishment document for legal employers",
+                        "name": "establishment_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement activity license for legal employers",
+                        "name": "activity_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement authorization document for legal employers",
+                        "name": "authorization_document",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/valueobjects.SignupReviewStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "post": {
                 "description": "Submit the complete profile, password, and private identity image and video before OTP is sent. The total request limit is 56 MiB. Pending signup lasts 30 minutes; then verify the received OTP. Birth date is Jalali. Job seeker age must be between 15 and 22 years inclusive. Password must be 8-72 bytes.",
                 "consumes": [
@@ -3801,6 +4361,52 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/general.SignupOptionsResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/signup/status": {
+            "get": {
+                "description": "Supply X-Signup-Tracking-Code from verify-otp, or authenticate with the account's bearer token. The tracking code stays valid after cancellation.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Track signup review and correction opportunities",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Signup tracking code",
+                        "name": "X-Signup-Tracking-Code",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/valueobjects.SignupReviewStatus"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
                         }
                     }
                 }
@@ -4155,6 +4761,73 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Permanently deletes the account and its postings. Existing access tokens become unusable. Returns 409 when the wallet has a positive balance.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Legal employers"
+                ],
+                "summary": "Delete your legal employer account with password confirmation",
+                "parameters": [
+                    {
+                        "description": "Current password",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/shared.DeleteAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.DeleteAccountResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/legal-employers/otp": {
@@ -4274,6 +4947,165 @@ const docTemplate = `{
             }
         },
         "/legal-employers/signup": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Read the account's signup form with temporary document URLs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/usecase.SignupForm"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only available in needs_correction. Send the current correction_attempts and changed fields. Omitted fields and files retain their saved values. Document parts must match the role's signup file names.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Correct the signup form and return it to admin review",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Current number of submitted corrections",
+                        "name": "correction_attempts",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "JSON object with changed fields",
+                        "name": "data",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement identity document",
+                        "name": "identity_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement verification video for job seekers and employers",
+                        "name": "verification_video",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement consent video for parents",
+                        "name": "consent_video",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement business license for individual employers",
+                        "name": "business_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement establishment document for legal employers",
+                        "name": "establishment_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement activity license for legal employers",
+                        "name": "activity_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement authorization document for legal employers",
+                        "name": "authorization_document",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/valueobjects.SignupReviewStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "post": {
                 "description": "Validates and saves the complete multipart submission and private files, then sends OTP automatically. Returns 202; no employer account exists until verify-otp succeeds. Pending signup lasts 30 minutes. Email and website are optional. Select activities from signup-options. Activity license is required when requires_activity_license is true. An attorney must upload authorization_document. Company identifier format is checked; official company and representative authority verification remains pending review. Password requires 12-72 bytes with uppercase, lowercase, number, symbol. Documents: PDF/PNG/JPEG up to 5 MiB each. Video: MP4/MOV/WebM, 1-20 seconds, up to 50 MiB. Requires configured S3 and ffprobe.",
                 "consumes": [
@@ -4548,6 +5380,52 @@ const docTemplate = `{
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/legal-employers/signup/status": {
+            "get": {
+                "description": "Supply X-Signup-Tracking-Code from verify-otp, or authenticate with the account's bearer token. The tracking code stays valid after cancellation.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Track signup review and correction opportunities",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Signup tracking code",
+                        "name": "X-Signup-Tracking-Code",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/valueobjects.SignupReviewStatus"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
                         }
                     }
                 }
@@ -5271,6 +6149,67 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Permanently deletes the parent account and disconnects its job seekers. Existing access tokens become unusable.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Parents"
+                ],
+                "summary": "Delete your parent account with password confirmation",
+                "parameters": [
+                    {
+                        "description": "Current password",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/shared.DeleteAccountRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.DeleteAccountResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/parents/otp": {
@@ -5384,6 +6323,165 @@ const docTemplate = `{
             }
         },
         "/parents/signup": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Read the account's signup form with temporary document URLs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/usecase.SignupForm"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only available in needs_correction. Send the current correction_attempts and changed fields. Omitted fields and files retain their saved values. Document parts must match the role's signup file names.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Correct the signup form and return it to admin review",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Current number of submitted corrections",
+                        "name": "correction_attempts",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "JSON object with changed fields",
+                        "name": "data",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement identity document",
+                        "name": "identity_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement verification video for job seekers and employers",
+                        "name": "verification_video",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement consent video for parents",
+                        "name": "consent_video",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement business license for individual employers",
+                        "name": "business_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement establishment document for legal employers",
+                        "name": "establishment_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement activity license for legal employers",
+                        "name": "activity_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Replacement authorization document for legal employers",
+                        "name": "authorization_document",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/valueobjects.SignupReviewStatus"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "post": {
                 "description": "Invitation required. Name and phone come from the job seeker's invitation. Relationship is father, mother, or guardian. Requires consent, password (8-72 bytes), identity image (PNG/JPEG up to 5 MiB) and consent video (MP4/MOV/WebM, 1-20 seconds, up to 50 MiB). No parent account or link exists until OTP verification. Pending submission lasts 30 minutes; invitation remains subject to its seven-day expiry.",
                 "consumes": [
@@ -5484,6 +6582,52 @@ const docTemplate = `{
                     },
                     "503": {
                         "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/parents/signup/status": {
+            "get": {
+                "description": "Supply X-Signup-Tracking-Code from verify-otp, or authenticate with the account's bearer token. The tracking code stays valid after cancellation.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signup review"
+                ],
+                "summary": "Track signup review and correction opportunities",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Signup tracking code",
+                        "name": "X-Signup-Tracking-Code",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/valueobjects.SignupReviewStatus"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -5642,6 +6786,55 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "entities.EmployerPostingPage": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.EmployerPostingSummary"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.EmployerPostingSummary": {
+            "type": "object",
+            "properties": {
+                "apply_deadline": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "opportunity_type": {
+                    "$ref": "#/definitions/entities.JobPostingType"
+                },
+                "published_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "entities.InternshipTerms": {
             "type": "object",
             "required": [
@@ -6153,6 +7346,9 @@ const docTemplate = `{
                 "city": {
                     "type": "string"
                 },
+                "correction_attempts": {
+                    "type": "integer"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -6164,6 +7360,12 @@ const docTemplate = `{
                 },
                 "father_name": {
                     "type": "string"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
                 },
                 "first_name": {
                     "type": "string",
@@ -6231,8 +7433,17 @@ const docTemplate = `{
                 "city": {
                     "type": "string"
                 },
+                "correction_attempts": {
+                    "type": "integer"
+                },
                 "created_at": {
                     "type": "string"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
                 },
                 "first_name": {
                     "type": "string",
@@ -6374,8 +7585,17 @@ const docTemplate = `{
                         "type": "integer"
                     }
                 },
+                "correction_attempts": {
+                    "type": "integer"
+                },
                 "created_at": {
                     "type": "string"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
                 },
                 "first_name": {
                     "type": "string",
@@ -6437,6 +7657,18 @@ const docTemplate = `{
             "properties": {
                 "approved": {
                     "type": "boolean"
+                },
+                "correction_attempts": {
+                    "type": "integer",
+                    "maximum": 5,
+                    "minimum": 0
+                },
+                "field_issues": {
+                    "type": "array",
+                    "maxItems": 30,
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
                 },
                 "message": {
                     "type": "string",
@@ -6529,11 +7761,20 @@ const docTemplate = `{
                 "admin_reviewed_at": {
                     "type": "string"
                 },
+                "correction_attempts": {
+                    "type": "integer"
+                },
                 "created_at": {
                     "type": "string"
                 },
                 "employer_type": {
                     "$ref": "#/definitions/enums.EmployerType"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
                 },
                 "first_name": {
                     "type": "string",
@@ -6579,6 +7820,9 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/general.IndividualEmployerIdentity"
+                },
+                "tracking_code": {
+                    "type": "string"
                 }
             }
         },
@@ -6600,8 +7844,17 @@ const docTemplate = `{
                 "admin_reviewed_at": {
                     "type": "string"
                 },
+                "correction_attempts": {
+                    "type": "integer"
+                },
                 "created_at": {
                     "type": "string"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
                 },
                 "first_name": {
                     "type": "string",
@@ -6685,6 +7938,9 @@ const docTemplate = `{
                 "company_national_id": {
                     "type": "string"
                 },
+                "correction_attempts": {
+                    "type": "integer"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -6696,6 +7952,12 @@ const docTemplate = `{
                 },
                 "employer_type": {
                     "$ref": "#/definitions/enums.EmployerType"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
                 },
                 "has_tax_file": {
                     "type": "boolean"
@@ -6767,6 +8029,9 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/general.LegalEmployerIdentity"
+                },
+                "tracking_code": {
+                    "type": "string"
                 }
             }
         },
@@ -6835,8 +8100,17 @@ const docTemplate = `{
                 "admin_reviewed_at": {
                     "type": "string"
                 },
+                "correction_attempts": {
+                    "type": "integer"
+                },
                 "created_at": {
                     "type": "string"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
                 },
                 "first_name": {
                     "type": "string",
@@ -6945,6 +8219,15 @@ const docTemplate = `{
                 "admin_reviewed_at": {
                     "type": "string"
                 },
+                "correction_attempts": {
+                    "type": "integer"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
+                },
                 "first_name": {
                     "type": "string"
                 },
@@ -6961,6 +8244,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "relationship": {
+                    "type": "string"
+                },
+                "tracking_code": {
                     "type": "string"
                 }
             }
@@ -7093,6 +8379,9 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/general.JobSeekerIdentity"
+                },
+                "tracking_code": {
+                    "type": "string"
                 }
             }
         },
@@ -7436,6 +8725,27 @@ const docTemplate = `{
                 }
             }
         },
+        "shared.DeleteAccountRequest": {
+            "type": "object",
+            "required": [
+                "password"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "example": "your-current-password"
+                }
+            }
+        },
+        "shared.DeleteAccountResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "Account deleted successfully"
+                }
+            }
+        },
         "usecase.JobPostingAttachmentDownload": {
             "type": "object",
             "properties": {
@@ -7644,6 +8954,118 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "phone": {
+                    "type": "string"
+                }
+            }
+        },
+        "usecase.SignupForm": {
+            "type": "object",
+            "properties": {
+                "correction_attempts": {
+                    "type": "integer"
+                },
+                "corrections_remaining": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "data": {
+                    "type": "object"
+                },
+                "document_urls": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
+                },
+                "max_corrections": {
+                    "type": "integer"
+                },
+                "review_message": {
+                    "type": "string"
+                },
+                "reviewed_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "needs_correction",
+                        "approved",
+                        "cancelled"
+                    ]
+                },
+                "submitted_at": {
+                    "type": "string"
+                },
+                "tracking_code": {
+                    "type": "string"
+                }
+            }
+        },
+        "valueobjects.SignupFieldIssue": {
+            "type": "object",
+            "required": [
+                "field",
+                "message"
+            ],
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "valueobjects.SignupReviewStatus": {
+            "type": "object",
+            "properties": {
+                "correction_attempts": {
+                    "type": "integer"
+                },
+                "corrections_remaining": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
+                },
+                "max_corrections": {
+                    "type": "integer"
+                },
+                "review_message": {
+                    "type": "string"
+                },
+                "reviewed_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "needs_correction",
+                        "approved",
+                        "cancelled"
+                    ]
+                },
+                "submitted_at": {
+                    "type": "string"
+                },
+                "tracking_code": {
                     "type": "string"
                 }
             }

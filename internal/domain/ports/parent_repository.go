@@ -6,6 +6,11 @@ import (
 	"zedlancer/backend/internal/domain/entities"
 )
 
+type ParentInvitationCodeCipher interface {
+	SealParentInvitationCode(uint64, string) ([]byte, error)
+	OpenParentInvitationCode(uint64, []byte) (string, error)
+}
+
 type ParentRepository interface {
 	LoginAttemptRepository
 	FindByID(context.Context, uint64) (*entities.Parent, error)
@@ -20,6 +25,7 @@ type ParentRepository interface {
 	Create(context.Context, *entities.Parent) error
 	SaveInvitation(context.Context, *entities.ParentInvitation) error
 	FindInvitation(context.Context, string) (*entities.ParentInvitation, error)
+	FindInvitationByJobSeeker(context.Context, uint64) (*entities.ParentInvitation, error)
 	DeleteInvitation(context.Context, uint64) error
 	GetPending(context.Context, string) (*entities.PendingParentSignup, error)
 	SavePending(context.Context, *entities.PendingParentSignup) error

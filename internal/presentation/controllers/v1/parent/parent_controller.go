@@ -34,6 +34,7 @@ type ParentSignupRequest struct {
 	ConsentAccepted bool   `form:"consent_accepted"`
 }
 type ParentSignupResponse struct {
+	TrackingCode string `json:"tracking_code,omitempty"`
 	valueobjects.AdminReview
 	ID           uint64 `json:"id"`
 	FirstName    string `json:"first_name"`
@@ -160,5 +161,5 @@ func (c *ParentController) VerifyOTP(ctx *gin.Context) {
 	if review.AdminApprovalStatus == "" {
 		review.AdminApprovalStatus = enums.AdminReviewPending
 	}
-	controllers.RespondJSON(ctx, http.StatusCreated, ParentSignupResponse{AdminReview: review, ID: parent.ID, FirstName: parent.FirstName, LastName: parent.LastName, Phone: parent.Phone, Relationship: parent.Relationship, Message: controllers.Translate(ctx, "successMessage.parentSignup")})
+	controllers.RespondJSON(ctx, http.StatusCreated, ParentSignupResponse{TrackingCode: parent.TrackingCode, AdminReview: review, ID: parent.ID, FirstName: parent.FirstName, LastName: parent.LastName, Phone: parent.Phone, Relationship: parent.Relationship, Message: controllers.Translate(ctx, "successMessage.parentSignup")})
 }

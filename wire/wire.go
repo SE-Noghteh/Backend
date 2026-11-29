@@ -32,9 +32,14 @@ var RepositoryProviderSet = wire.NewSet(
 )
 var ServiceProviderSet = wire.NewSet(
 	service.NewAdminService,
+	service.NewSignupReviewService,
+	service.NewAccountDeletionService,
+	wire.Bind(new(usecase.AccountDeletionService), new(*service.AccountDeletionService)),
+	wire.Bind(new(usecase.SignupReviewService), new(*service.SignupReviewService)),
 	wire.Bind(new(usecase.AdminService), new(*service.AdminService)),
 	wire.Bind(new(ports.AdminTokenManager), new(*security.JWTManager)),
 	service.NewParentService,
+	wire.Bind(new(ports.ParentInvitationCodeCipher), new(*security.JWTManager)),
 	service.NewParentAccountService,
 	service.NewPasswordResetService,
 	wire.Bind(new(usecase.PasswordResetService), new(*service.PasswordResetService)),
@@ -74,6 +79,8 @@ var GeneralControllersProviderSet = wire.NewSet(
 	parent.NewParentController,
 	parent.NewParentAccountController,
 	shared.NewPasswordResetController,
+	shared.NewSignupReviewController,
+	shared.NewAccountDeletionController,
 	employer.NewIndividualEmployerController,
 	employer.NewLegalEmployerController,
 	jobseeker.NewJobSeekerAuthController,
@@ -99,6 +106,8 @@ var ProviderSet = wire.NewSet(
 
 type GeneralControllers struct {
 	AdminController                *admin.AdminController
+	SignupReviewController         *shared.SignupReviewController
+	AccountDeletionController      *shared.AccountDeletionController
 	ParentController               *parent.ParentController
 	ParentAccountController        *parent.ParentAccountController
 	PasswordResetController        *shared.PasswordResetController

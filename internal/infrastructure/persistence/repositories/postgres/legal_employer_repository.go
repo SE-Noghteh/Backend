@@ -26,6 +26,7 @@ func (r *EmployerRepository) CreateLegal(ctx context.Context, employer *entities
 		return err
 	}
 	model := legalEmployerToModel(employer)
+	model.TrackingCode = newSignupTrackingCode(enums.RoleLegalEmployer)
 	model.EmployerID = parent.ID
 	err := r.db.WithContext(ctx).Omit(clause.Associations).Create(model).Error
 	var pgErr *pgconn.PgError
@@ -36,6 +37,7 @@ func (r *EmployerRepository) CreateLegal(ctx context.Context, employer *entities
 		return err
 	}
 	employer.Employer = entities.Employer{ID: parent.ID, Type: parent.Type}
+	employer.TrackingCode = *model.TrackingCode
 	return nil
 }
 

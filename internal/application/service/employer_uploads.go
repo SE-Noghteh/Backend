@@ -64,6 +64,9 @@ func cleanupEmployerUploads(ctx context.Context, storage ports.Storage, keys []s
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 	for _, key := range keys {
+		if key == "" {
+			continue
+		}
 		if err := storage.Delete(cleanupCtx, key); err != nil {
 			slog.Error("cleanup employer upload failed", "error", err)
 		}

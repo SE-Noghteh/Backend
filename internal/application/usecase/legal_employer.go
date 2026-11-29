@@ -9,23 +9,32 @@ import (
 )
 
 type SignupLegalEmployer struct {
-	CompanyName                                                string
-	LegalEntityType                                            enums.LegalEntityType
-	CompanyNationalID, RegistrationNumber, EconomicCode        string
-	Province                                                   enums.Province
-	City                                                       enums.City
-	Address, PostalCode                                        string
-	RepresentativeFirstName, RepresentativeLastName            string
-	RepresentativePosition                                     enums.RepresentativePosition
-	RepresentativeGender                                       enums.Gender
-	RepresentativeNationalCode                                 string
-	HasTaxFile                                                 bool
-	Activities                                                 []enums.Interest
-	Website                                                    string
-	RequiresActivityLicense                                    bool
-	Phone, Email, Password                                     string
-	EstablishmentDocument, IdentityDocument, VerificationVideo ports.UploadFile
-	ActivityLicense, AuthorizationDocument                     *ports.UploadFile
+	CompanyName                string                       `json:"company_name"`
+	LegalEntityType            enums.LegalEntityType        `json:"legal_entity_type"`
+	CompanyNationalID          string                       `json:"company_national_id"`
+	RegistrationNumber         string                       `json:"registration_number"`
+	EconomicCode               string                       `json:"economic_code"`
+	Province                   enums.Province               `json:"province"`
+	City                       enums.City                   `json:"city"`
+	Address                    string                       `json:"address"`
+	PostalCode                 string                       `json:"postal_code"`
+	RepresentativeFirstName    string                       `json:"representative_first_name"`
+	RepresentativeLastName     string                       `json:"representative_last_name"`
+	RepresentativePosition     enums.RepresentativePosition `json:"representative_position"`
+	RepresentativeGender       enums.Gender                 `json:"representative_gender"`
+	RepresentativeNationalCode string                       `json:"representative_national_code"`
+	HasTaxFile                 bool                         `json:"has_tax_file"`
+	Activities                 []enums.Interest             `json:"activities"`
+	Website                    string                       `json:"website"`
+	RequiresActivityLicense    bool                         `json:"requires_activity_license"`
+	Phone                      string                       `json:"-"`
+	Email                      string                       `json:"email"`
+	Password                   string                       `json:"-"`
+	EstablishmentDocument      ports.UploadFile             `json:"-"`
+	IdentityDocument           ports.UploadFile             `json:"-"`
+	VerificationVideo          ports.UploadFile             `json:"-"`
+	ActivityLicense            *ports.UploadFile            `json:"-"`
+	AuthorizationDocument      *ports.UploadFile            `json:"-"`
 }
 
 type LegalEmployerLoginResult struct {

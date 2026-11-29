@@ -160,7 +160,7 @@ func (c *JobSeekerController) VideoURL(ctx *gin.Context) {
 // @Router /job-seekers/verify-otp [post]
 func (c *JobSeekerController) VerifyOTP(ctx *gin.Context) {
 	var in shared.VerifyOTPRequest
-	if !shared.ReceiveJSON(ctx, &in) {
+	if !shared.ReceiveAccountJSON(ctx, &in) {
 		return
 	}
 	seeker, err := c.service.VerifyOTP(ctx.Request.Context(), in.Input())
@@ -168,5 +168,5 @@ func (c *JobSeekerController) VerifyOTP(ctx *gin.Context) {
 		controllers.RespondError(ctx, err)
 		return
 	}
-	controllers.RespondJSON(ctx, http.StatusCreated, SignupResponse{Data: IdentityFromJobSeeker(seeker)})
+	controllers.RespondJSON(ctx, http.StatusCreated, SignupResponse{TrackingCode: seeker.TrackingCode, Data: IdentityFromJobSeeker(seeker)})
 }

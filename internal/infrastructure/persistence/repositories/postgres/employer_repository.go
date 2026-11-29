@@ -34,6 +34,7 @@ func (r *EmployerRepository) CreateIndividual(ctx context.Context, employer *ent
 		return err
 	}
 	model := individualEmployerToModel(employer)
+	model.TrackingCode = newSignupTrackingCode(enums.RoleIndividualEmployer)
 	model.EmployerID = parent.ID
 	err := r.db.WithContext(ctx).Omit(clause.Associations).Create(model).Error
 	var pgErr *pgconn.PgError
@@ -44,6 +45,7 @@ func (r *EmployerRepository) CreateIndividual(ctx context.Context, employer *ent
 		return err
 	}
 	employer.Employer = entities.Employer{ID: parent.ID, Type: parent.Type}
+	employer.TrackingCode = *model.TrackingCode
 	return nil
 }
 

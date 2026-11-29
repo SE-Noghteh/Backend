@@ -69,30 +69,12 @@ func (r *AdminReviewRepository) FindEmployer(ctx context.Context, id uint64) (*e
 }
 
 func (r *AdminReviewRepository) ReviewEmployer(ctx context.Context, id uint64, kind enums.EmployerType, review valueobjects.AdminReview) error {
-	var profile any
 	switch kind {
 	case enums.EmployerIndividual:
-		profile = &models.IndividualEmployerModel{}
+		return r.reviewSignup(ctx, enums.RoleIndividualEmployer, id, review)
 	case enums.EmployerLegal:
-		profile = &models.LegalEmployerModel{}
+		return r.reviewSignup(ctx, enums.RoleLegalEmployer, id, review)
 	default:
 		return domainerrors.ErrReviewNotFound
 	}
-
-	status := enums.EmployerRejected
-	if review.AdminApprovalStatus == enums.AdminReviewApproved {
-		status = enums.EmployerApproved
-	}
-	result := r.db.WithContext(ctx).Model(profile).Where("employer_id = ? AND phone_verified_at > ?", id, time.Time{}).
-		Updates(map[string]any{
-			"review_status": status, "admin_review_message": review.AdminReviewMessage,
-			"admin_reviewed_at": review.AdminReviewedAt, "admin_reviewed_by": review.AdminReviewedBy,
-		})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return domainerrors.ErrReviewNotFound
-	}
-	return nil
 }

@@ -39,7 +39,8 @@ type LegalEmployerIdentity struct {
 } // @name general.LegalEmployerIdentity
 
 type LegalEmployerResponse struct {
-	Data LegalEmployerIdentity `json:"data"`
+	TrackingCode string                `json:"tracking_code,omitempty"`
+	Data         LegalEmployerIdentity `json:"data"`
 } // @name general.LegalEmployerResponse
 type LegalEmployerLoginResponse struct {
 	shared.AccessTokenResponse

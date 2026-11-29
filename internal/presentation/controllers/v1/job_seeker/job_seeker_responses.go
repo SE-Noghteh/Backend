@@ -24,7 +24,8 @@ type JobSeekerIdentity struct {
 } // @name general.JobSeekerIdentity
 
 type SignupResponse struct {
-	Data JobSeekerIdentity `json:"data"`
+	TrackingCode string            `json:"tracking_code,omitempty"`
+	Data         JobSeekerIdentity `json:"data"`
 } // @name general.SignupResponse
 func IdentityFromJobSeeker(seeker *entities.JobSeeker) JobSeekerIdentity {
 	approval, _ := seeker.ApprovalAt(time.Now())

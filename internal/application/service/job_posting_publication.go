@@ -15,6 +15,18 @@ import (
 	"zedlancer/backend/internal/domain/ports"
 )
 
+func (s *EmployerJobPostingService) TopUpWalletForPublication(ctx context.Context, token string) (*entities.JobPostingPublicationQuote, error) {
+	employerID, err := s.verifiedEmployerID(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	balance, err := s.uow.Factory().JobPostingRepository().TopUpWalletToPublicationFee(ctx, employerID)
+	if err != nil {
+		return nil, err
+	}
+	return publicationQuote(balance), nil
+}
+
 func (s *EmployerJobPostingService) QuotePublication(ctx context.Context, token string) (*entities.JobPostingPublicationQuote, error) {
 	employerID, err := s.verifiedEmployerID(ctx, token)
 	if err != nil {
@@ -24,6 +36,10 @@ func (s *EmployerJobPostingService) QuotePublication(ctx context.Context, token 
 	if err != nil {
 		return nil, err
 	}
+	return publicationQuote(balance), nil
+}
+
+func publicationQuote(balance int64) *entities.JobPostingPublicationQuote {
 	quote := &entities.JobPostingPublicationQuote{
 		FeeToman: entities.JobPostingPublicationFeeToman, WalletBalanceToman: balance,
 		CanPay: balance >= entities.JobPostingPublicationFeeToman,
@@ -32,7 +48,7 @@ func (s *EmployerJobPostingService) QuotePublication(ctx context.Context, token 
 		remaining := balance - quote.FeeToman
 		quote.BalanceAfterToman = &remaining
 	}
-	return quote, nil
+	return quote
 }
 
 func (s *EmployerJobPostingService) Create(ctx context.Context, token, key string, in usecase.SaveJobPosting, files []ports.UploadFile) (*entities.JobPostingPublication, error) {

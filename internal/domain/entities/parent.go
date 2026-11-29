@@ -25,6 +25,7 @@ type Parent struct {
 
 type ParentInvitation struct {
 	JobSeekerID uint64
+	SealedCode  []byte
 	CodeHash    string
 	FirstName   string
 	LastName    string

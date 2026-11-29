@@ -13,7 +13,11 @@ import (
 )
 
 func SetUpRoutes(ginEngine *gin.Engine, app *wire.Application) {
-	ginEngine.Use(middleware.NewLocalizationMiddleware().AddTranslator, middleware.RecoveryMiddleware())
+	ginEngine.Use(
+		middleware.NewCORSMiddleware().CORS(),
+		middleware.NewLocalizationMiddleware().AddTranslator,
+		middleware.RecoveryMiddleware(),
+	)
 	ginEngine.NoRoute(func(ctx *gin.Context) {
 		controllers.RespondErrorMessage(ctx, http.StatusNotFound, "errors.routeNotFound")
 	})

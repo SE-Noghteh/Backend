@@ -91,14 +91,18 @@ func TestSwaggerV1Contract(t *testing.T) {
 			default:
 				continue
 			}
-			for _, raw := range methods {
+			for method, raw := range methods {
+				expectedTag := expected
+				if strings.HasSuffix(path, "/signup/status") || (strings.HasSuffix(path, "/signup") && (method == "get" || method == "put")) {
+					expectedTag = "Signup review"
+				}
 				var operation struct {
 					Tags []string `json:"tags"`
 				}
 				if err := json.Unmarshal(raw, &operation); err != nil {
 					t.Fatal(err)
 				}
-				if len(operation.Tags) != 1 || operation.Tags[0] != expected {
+				if len(operation.Tags) != 1 || operation.Tags[0] != expectedTag {
 					t.Fatalf("incorrect Swagger group for %s: %v", path, operation.Tags)
 				}
 			}

@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"zedlancer/backend/internal/domain/entities"
+	"zedlancer/backend/internal/domain/enums"
 	domainerrors "zedlancer/backend/internal/domain/errors"
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 )
@@ -44,6 +45,7 @@ func (r *ParentRepository) findParent(ctx context.Context, condition string, val
 }
 func (r *ParentRepository) Create(ctx context.Context, p *entities.Parent) error {
 	row := parentToModel(p)
+	row.TrackingCode = newSignupTrackingCode(enums.RoleParent)
 	err := r.db.WithContext(ctx).Create(row).Error
 	var pgErr *pgconn.PgError
 	if errors.Is(err, gorm.ErrDuplicatedKey) || (errors.As(err, &pgErr) && pgErr.Code == "23505") {
@@ -51,23 +53,32 @@ func (r *ParentRepository) Create(ctx context.Context, p *entities.Parent) error
 	}
 	if err == nil {
 		p.ID = row.ID
+		p.TrackingCode = *row.TrackingCode
 	}
 	return err
 }
 func (r *ParentRepository) SaveInvitation(ctx context.Context, i *entities.ParentInvitation) error {
-	row := models.ParentInvitationModel{JobSeekerID: i.JobSeekerID, CodeHash: i.CodeHash, FirstName: i.FirstName, LastName: i.LastName, Phone: i.Phone, ExpiresAt: i.ExpiresAt}
-	return r.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "job_seeker_id"}}, DoUpdates: clause.AssignmentColumns([]string{"code_hash", "first_name", "last_name", "phone", "expires_at"})}).Create(&row).Error
+	row := models.ParentInvitationModel{JobSeekerID: i.JobSeekerID, CodeHash: i.CodeHash, SealedCode: i.SealedCode, FirstName: i.FirstName, LastName: i.LastName, Phone: i.Phone, ExpiresAt: i.ExpiresAt}
+	return r.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "job_seeker_id"}}, DoUpdates: clause.AssignmentColumns([]string{"code_hash", "sealed_code", "first_name", "last_name", "phone", "expires_at"})}).Create(&row).Error
 }
 func (r *ParentRepository) FindInvitation(ctx context.Context, hash string) (*entities.ParentInvitation, error) {
+	return r.findInvitation(ctx, "code_hash = ?", hash)
+}
+
+func (r *ParentRepository) FindInvitationByJobSeeker(ctx context.Context, id uint64) (*entities.ParentInvitation, error) {
+	return r.findInvitation(ctx, "job_seeker_id = ?", id)
+}
+
+func (r *ParentRepository) findInvitation(ctx context.Context, condition string, value any) (*entities.ParentInvitation, error) {
 	var row models.ParentInvitationModel
-	err := r.db.WithContext(ctx).Where("code_hash = ?", hash).Take(&row).Error
+	err := r.db.WithContext(ctx).Where(condition, value).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &entities.ParentInvitation{JobSeekerID: row.JobSeekerID, CodeHash: row.CodeHash, FirstName: row.FirstName, LastName: row.LastName, Phone: row.Phone, ExpiresAt: row.ExpiresAt}, nil
+	return &entities.ParentInvitation{JobSeekerID: row.JobSeekerID, CodeHash: row.CodeHash, SealedCode: row.SealedCode, FirstName: row.FirstName, LastName: row.LastName, Phone: row.Phone, ExpiresAt: row.ExpiresAt}, nil
 }
 func (r *ParentRepository) DeleteInvitation(ctx context.Context, id uint64) error {
 	return r.db.WithContext(ctx).Where("job_seeker_id = ?", id).Delete(&models.ParentInvitationModel{}).Error

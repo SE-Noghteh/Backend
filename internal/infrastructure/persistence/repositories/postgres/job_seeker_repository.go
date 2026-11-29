@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"zedlancer/backend/internal/domain/entities"
+	"zedlancer/backend/internal/domain/enums"
 	domainerrors "zedlancer/backend/internal/domain/errors"
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 )
@@ -26,6 +27,7 @@ func (r *JobSeekerRepository) Exists(ctx context.Context, phone, nationalCode st
 }
 func (r *JobSeekerRepository) Create(ctx context.Context, seeker *entities.JobSeeker) error {
 	model := jobSeekerToModel(seeker)
+	model.TrackingCode = newSignupTrackingCode(enums.RoleJobSeeker)
 	err := r.db.WithContext(ctx).Create(model).Error
 	var pgErr *pgconn.PgError
 	if errors.Is(err, gorm.ErrDuplicatedKey) || (errors.As(err, &pgErr) && pgErr.Code == "23505") {
@@ -35,6 +37,7 @@ func (r *JobSeekerRepository) Create(ctx context.Context, seeker *entities.JobSe
 		return fmt.Errorf("create job seeker: %w", err)
 	}
 	seeker.ID = model.ID
+	seeker.TrackingCode = *model.TrackingCode
 	return nil
 }
 

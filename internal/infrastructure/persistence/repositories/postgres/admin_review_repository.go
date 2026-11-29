@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm"
 	"time"
 	"zedlancer/backend/internal/domain/entities"
-	domainerrors "zedlancer/backend/internal/domain/errors"
+	"zedlancer/backend/internal/domain/enums"
 	"zedlancer/backend/internal/domain/valueobjects"
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 )
@@ -15,7 +15,7 @@ func adminReviewToModel(r valueobjects.AdminReview) models.AdminReviewModel {
 	return models.AdminReviewModel{AdminApprovalStatus: r.AdminApprovalStatus, AdminReviewMessage: r.AdminReviewMessage, AdminReviewedAt: r.AdminReviewedAt, AdminReviewedBy: r.AdminReviewedBy}
 }
 func adminReviewFromModel(r models.AdminReviewModel) valueobjects.AdminReview {
-	return valueobjects.AdminReview{AdminApprovalStatus: r.AdminApprovalStatus, AdminReviewMessage: r.AdminReviewMessage, AdminReviewedAt: r.AdminReviewedAt, AdminReviewedBy: r.AdminReviewedBy}
+	return valueobjects.AdminReview{SignupReviewMetadata: signupMetadata(r.SignupReviewModel), AdminApprovalStatus: r.AdminApprovalStatus, AdminReviewMessage: r.AdminReviewMessage, AdminReviewedAt: r.AdminReviewedAt, AdminReviewedBy: r.AdminReviewedBy}
 }
 
 type AdminReviewRepository struct{ db *gorm.DB }
@@ -140,22 +140,8 @@ func reviewUpdates(review valueobjects.AdminReview) map[string]any {
 	return map[string]any{"admin_approval_status": review.AdminApprovalStatus, "admin_review_message": review.AdminReviewMessage, "admin_reviewed_at": review.AdminReviewedAt, "admin_reviewed_by": review.AdminReviewedBy}
 }
 func (r *AdminReviewRepository) ReviewJobSeeker(ctx context.Context, id uint64, review valueobjects.AdminReview) error {
-	result := r.db.WithContext(ctx).Model(&models.JobSeekerModel{}).Where("id = ?", id).Updates(reviewUpdates(review))
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return domainerrors.ErrReviewNotFound
-	}
-	return nil
+	return r.reviewSignup(ctx, enums.RoleJobSeeker, id, review)
 }
 func (r *AdminReviewRepository) ReviewParent(ctx context.Context, id uint64, review valueobjects.AdminReview) error {
-	result := r.db.WithContext(ctx).Model(&models.ParentModel{}).Where("id = ?", id).Updates(reviewUpdates(review))
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return domainerrors.ErrReviewNotFound
-	}
-	return nil
+	return r.reviewSignup(ctx, enums.RoleParent, id, review)
 }

@@ -88,6 +88,7 @@ func (c *ParentApprovalController) LinkRegisteredParent(ctx *gin.Context) {
 
 // ConnectionStatus godoc
 // @Summary View the job seeker's parent connection status
+// @Description Returns invitation_code and expires_at for an active, recoverable invitation belonging to the signed-in job seeker.
 // @Tags Job seekers
 // @Security BearerAuth
 // @Produce json
