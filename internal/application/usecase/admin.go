@@ -22,7 +22,7 @@ type AdminEmployerListFilter struct {
 }
 
 type AdminReviewDecision struct {
-	Approved                  bool
+	Status                    enums.AdminReviewStatus
 	Message                   string
 	Reviewer                  string
 	FieldIssues               []valueobjects.SignupFieldIssue

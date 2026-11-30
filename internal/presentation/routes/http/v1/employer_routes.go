@@ -14,7 +14,7 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	legalController := controllers.LegalEmployerController
 	legalEmployers.GET("/signup-options", legalController.Options)
 	legalEmployers.POST("/signup", legalController.Signup)
-	setUpSignupReviewRoutes(legalEmployers, controllers.SignupReviewController, enums.RoleLegalEmployer, 76*1024*1024)
+	setUpSignupReviewRoutes(legalEmployers, controllers.SignupReviewController, enums.RoleLegalEmployer, controllers.SignupReviewController.ResubmitLegalEmployer())
 	legalEmployers.POST("/otp", legalController.RequestOTP)
 	legalEmployers.POST("/verify-otp", legalController.VerifyOTP)
 	legalEmployers.POST("/login", legalController.Login)
@@ -29,7 +29,7 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	individualEmployers.GET("/signup-options", individualController.Options)
 	individualEmployers.POST("/otp", individualController.RequestOTP)
 	individualEmployers.POST("/signup", individualController.Signup)
-	setUpSignupReviewRoutes(individualEmployers, controllers.SignupReviewController, enums.RoleIndividualEmployer, 61*1024*1024)
+	setUpSignupReviewRoutes(individualEmployers, controllers.SignupReviewController, enums.RoleIndividualEmployer, controllers.SignupReviewController.ResubmitIndividualEmployer())
 	individualEmployers.POST("/verify-otp", individualController.VerifyOTP)
 	individualEmployers.POST("/login", individualController.Login)
 	individualEmployers.POST("/logout", individualController.Logout)
@@ -37,6 +37,9 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	individualEmployers.DELETE("/me", controllers.AccountDeletionController.DeleteIndividualEmployer)
 	individualEmployers.GET("/documents/:kind", individualController.DocumentURL)
 	setUpPasswordResetRoutes(individualEmployers, controllers.PasswordResetController, enums.RoleIndividualEmployer)
+
+	v1.GET("/employer/applications", controllers.JobApplicationController.ListOwned)
+	v1.PUT("/employer/applications/:id/decision", controllers.JobApplicationController.Decide)
 
 	postingController := controllers.EmployerJobPostingController
 	v1.GET("/employer/posting-publication", postingController.QuotePublication)

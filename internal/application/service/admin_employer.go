@@ -92,16 +92,17 @@ func (s *AdminService) ReviewEmployer(ctx context.Context, id uint64, in usecase
 		if err != nil {
 			return err
 		}
-		if err := repo.ReviewEmployer(ctx, id, kind, review); err != nil {
+		removed, err = repo.ReviewEmployer(ctx, id, kind, review)
+		if err != nil {
 			return err
 		}
 		result, err = repo.FindEmployer(ctx, id)
 		if err == nil && result == nil {
 			if profile.Individual != nil {
-				removed = employerObjectKeys(profile.Individual)
+				removed = append(removed, employerObjectKeys(profile.Individual)...)
 				profile.Individual.SignupCancelled = true
 			} else {
-				removed = legalEmployerObjectKeys(profile.Legal)
+				removed = append(removed, legalEmployerObjectKeys(profile.Legal)...)
 				profile.Legal.SignupCancelled = true
 			}
 			result = profile

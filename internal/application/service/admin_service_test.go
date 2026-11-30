@@ -182,25 +182,25 @@ func TestAdminLoginAcceptsProvisionedShortPassword(t *testing.T) {
 func TestAdminReviewsAreIndependentAndMessagesOptional(t *testing.T) {
 	m, s, _ := adminFixture(t)
 	ctx := context.Background()
-	result, err := s.ReviewJobSeeker(ctx, 1, usecase.AdminReviewDecision{Approved: true, Reviewer: "admin"})
+	result, err := s.ReviewJobSeeker(ctx, 1, usecase.AdminReviewDecision{Status: enums.AdminReviewApproved, Reviewer: "admin"})
 	if err != nil || result.AdminApprovalStatus != enums.AdminReviewApproved || result.AdminReviewedAt == nil || result.AdminReviewedBy != "admin" {
 		t.Fatal("job seeker not approved", err)
 	}
 	if m.parent.AdminApprovalStatus != enums.AdminReviewPending {
 		t.Fatal("child approval changed parent review")
 	}
-	result, err = s.ReviewJobSeeker(ctx, 1, usecase.AdminReviewDecision{Approved: false, Message: "Please submit a clearer video", Reviewer: "admin"})
+	result, err = s.ReviewJobSeeker(ctx, 1, usecase.AdminReviewDecision{Status: enums.AdminReviewRejected, Message: "Please submit a clearer video", Reviewer: "admin"})
 	if err != nil || result.AdminApprovalStatus != enums.AdminReviewRejected || result.AdminReviewMessage != "Please submit a clearer video" {
 		t.Fatal("rejection message lost", err)
 	}
-	parent, err := s.ReviewParent(ctx, 7, usecase.AdminReviewDecision{Approved: false, Reviewer: "admin"})
+	parent, err := s.ReviewParent(ctx, 7, usecase.AdminReviewDecision{Status: enums.AdminReviewRejected, Reviewer: "admin"})
 	if err != nil || parent.AdminReviewMessage != "Parent was not approved" {
 		t.Fatal("default rejection message missing", err)
 	}
 	if m.seeker.AdminApprovalStatus != enums.AdminReviewRejected {
 		t.Fatal("parent review changed child status")
 	}
-	parent, err = s.ReviewParent(ctx, 7, usecase.AdminReviewDecision{Approved: true, Reviewer: "admin"})
+	parent, err = s.ReviewParent(ctx, 7, usecase.AdminReviewDecision{Status: enums.AdminReviewApproved, Reviewer: "admin"})
 	if err != nil || parent.AdminApprovalStatus != enums.AdminReviewApproved || parent.AdminReviewMessage != "" {
 		t.Fatal("approval did not clear old rejection", err)
 	}
@@ -219,7 +219,7 @@ func TestAdminCannotApproveIncompleteSignup(t *testing.T) {
 			case "unknown admin":
 				m.admin = nil
 			}
-			if _, err := s.ReviewJobSeeker(context.Background(), id, usecase.AdminReviewDecision{Approved: true, Reviewer: "admin"}); err == nil {
+			if _, err := s.ReviewJobSeeker(context.Background(), id, usecase.AdminReviewDecision{Status: enums.AdminReviewApproved, Reviewer: "admin"}); err == nil {
 				t.Fatal("invalid approval accepted")
 			}
 			if m.seeker.AdminApprovalStatus == enums.AdminReviewApproved {
@@ -232,19 +232,19 @@ func TestAdminReviewRollbackAndAdultSkip(t *testing.T) {
 	m, s, _ := adminFixture(t)
 	ctx := context.Background()
 	m.commitErr = errors.New("commit failed")
-	if _, err := s.ReviewJobSeeker(ctx, 1, usecase.AdminReviewDecision{Approved: true, Reviewer: "admin"}); err == nil || m.seeker.AdminApprovalStatus == enums.AdminReviewApproved {
+	if _, err := s.ReviewJobSeeker(ctx, 1, usecase.AdminReviewDecision{Status: enums.AdminReviewApproved, Reviewer: "admin"}); err == nil || m.seeker.AdminApprovalStatus == enums.AdminReviewApproved {
 		t.Fatal("failed commit approved seeker")
 	}
-	if _, err := s.ReviewParent(ctx, 7, usecase.AdminReviewDecision{Approved: true, Reviewer: "admin"}); err == nil || m.parent.AdminApprovalStatus != enums.AdminReviewPending {
+	if _, err := s.ReviewParent(ctx, 7, usecase.AdminReviewDecision{Status: enums.AdminReviewApproved, Reviewer: "admin"}); err == nil || m.parent.AdminApprovalStatus != enums.AdminReviewPending {
 		t.Fatal("failed commit approved parent")
 	}
 	m.commitErr = nil
 	m.seeker.ParentID = nil
 	m.seeker.BirthDate = valueobjects.JalaliDate{Year: time.Now().Year() - 621 - 20, Month: 1, Day: 1}
-	if _, err := s.ReviewJobSeeker(ctx, 1, usecase.AdminReviewDecision{Approved: true, Reviewer: "admin"}); err != nil {
+	if _, err := s.ReviewJobSeeker(ctx, 1, usecase.AdminReviewDecision{Status: enums.AdminReviewApproved, Reviewer: "admin"}); err != nil {
 		t.Fatal("adult without a parent could not be approved", err)
 	}
-	if _, err := s.ReviewParent(ctx, 7, usecase.AdminReviewDecision{Approved: false, Reviewer: "admin", Message: strings.Repeat("x", 1001)}); !errors.Is(err, domainerrors.ErrInvalidReview) {
+	if _, err := s.ReviewParent(ctx, 7, usecase.AdminReviewDecision{Status: enums.AdminReviewRejected, Reviewer: "admin", Message: strings.Repeat("x", 1001)}); !errors.Is(err, domainerrors.ErrInvalidReview) {
 		t.Fatal("oversized review accepted")
 	}
 }

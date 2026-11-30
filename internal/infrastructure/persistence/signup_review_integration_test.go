@@ -9,7 +9,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +29,7 @@ import (
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 	"zedlancer/backend/internal/infrastructure/security"
 	adminapi "zedlancer/backend/internal/presentation/controllers/v1/admin"
+	employerapi "zedlancer/backend/internal/presentation/controllers/v1/employer"
 	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/internal/presentation/routes"
 	"zedlancer/backend/wire"
@@ -122,10 +125,12 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 		router := gin.New()
 		admin := service.NewAdminService(uow, hasher, tokens, storage)
 		review := service.NewSignupReviewService(uow, tokens, hasher, storage, parentIntegrationMedia{})
+		legalService := service.NewLegalEmployerService(uow, nil, hasher, tokens, storage, nil)
 		routes.SetUpRoutes(router, &wire.Application{
 			AdminService: admin,
 			Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
 				AdminController: adminapi.NewAdminController(admin), SignupReviewController: shared.NewSignupReviewController(review),
+				LegalEmployerController: employerapi.NewLegalEmployerController(legalService),
 			}},
 		})
 		cases := []struct {
@@ -146,7 +151,8 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				signupPath := "/v1/" + fixture.path + "/signup"
-				adminPath := fmt.Sprintf("/v1/admin/%s/%d/review", fixture.adminPath, fixture.id)
+				adminDetailPath := fmt.Sprintf("/v1/admin/%s/%d", fixture.adminPath, fixture.id)
+				adminPath := adminDetailPath + "/review"
 				adminBearer, userBearer := "Bearer "+adminToken.Value, "Bearer "+token.Value
 				readStatus := func() valueobjects.SignupReviewStatus {
 					t.Helper()
@@ -160,18 +166,25 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 					}
 					return status
 				}
-				submit := func(attempt int, data string, replaceDocument bool) *httptest.ResponseRecorder {
+				submitForm := func(attempt int, form url.Values, fileFields ...string) *httptest.ResponseRecorder {
 					t.Helper()
 					var body bytes.Buffer
 					writer := multipart.NewWriter(&body)
 					if err := writer.WriteField("correction_attempts", fmt.Sprint(attempt)); err != nil {
 						t.Fatal(err)
 					}
-					if err := writer.WriteField("data", data); err != nil {
-						t.Fatal(err)
+					for name, values := range form {
+						for _, value := range values {
+							if err := writer.WriteField(name, value); err != nil {
+								t.Fatal(err)
+							}
+						}
 					}
-					if replaceDocument {
-						file, err := writer.CreateFormFile("identity_document", "replacement.png")
+					for _, field := range fileFields {
+						if field == "" {
+							continue
+						}
+						file, err := writer.CreateFormFile(field, "replacement.png")
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -189,6 +202,9 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 					router.ServeHTTP(response, request)
 					return response
 				}
+				submit := func(attempt int, data string, fileFields ...string) *httptest.ResponseRecorder {
+					return submitForm(attempt, url.Values{"data": {data}}, fileFields...)
+				}
 				assertStatus := func(want string, attempts int, issues int) {
 					t.Helper()
 					status := readStatus()
@@ -196,11 +212,68 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 						t.Fatalf("unexpected status: %+v", status)
 					}
 				}
+				documentURL := callAPI(router, http.MethodGet, adminDetailPath+"/documents/identity", "", adminBearer)
+				if documentURL.Code != http.StatusOK || !strings.Contains(documentURL.Body.String(), `"expires_in":300`) {
+					t.Fatalf("admin document URL: %d %s", documentURL.Code, documentURL.Body)
+				}
+				for _, path := range []string{signupPath, signupPath + "/status"} {
+					if response := callAPI(router, http.MethodGet, path, "", adminBearer); response.Code != http.StatusUnauthorized {
+						t.Fatalf("account route accepted admin token: %s %d", path, response.Code)
+					}
+				}
+				if response := callAPI(router, http.MethodGet, signupPath+"/status", "", userBearer); response.Code != http.StatusOK ||
+					!strings.Contains(response.Body.String(), fixture.code) {
+					t.Fatalf("status with account token: %d %s", response.Code, response.Body)
+				}
+				invalidCode := httptest.NewRequest(http.MethodGet, signupPath+"/status", nil)
+				invalidCode.Header.Set("X-Signup-Tracking-Code", "invalid-tracking-code")
+				invalidCodeResponse := httptest.NewRecorder()
+				router.ServeHTTP(invalidCodeResponse, invalidCode)
+				if invalidCodeResponse.Code != http.StatusNotFound {
+					t.Fatalf("invalid tracking code returned %d", invalidCodeResponse.Code)
+				}
+				if response := submit(0, `{"password":"ExamplePassword123!"}`, ""); response.Code != http.StatusConflict {
+					t.Fatalf("correction while pending: %d %s", response.Code, response.Body)
+				}
+				for _, body := range []string{
+					`{"status":"approved","approved":true}`,
+					`{"status":"approved"}{}`,
+					`{"status":"approved","field_issues":[{"field":"identity_document","message":"Invalid for approval"}]}`,
+					`{"status":"rejected","field_issues":[{"field":"phone","message":"Invalid field"}]}`,
+					`{"status":"rejected","field_issues":[{"field":"identity_document","message":"First"},{"field":"identity_document","message":"Duplicate"}]}`,
+				} {
+					if response := callAPI(router, http.MethodPost, adminPath, body, adminBearer); response.Code != http.StatusBadRequest {
+						t.Fatalf("invalid admin review %s: %d %s", body, response.Code, response.Body)
+					}
+				}
 				assertStatus("pending", 0, 0)
 				for attempt := 0; attempt <= 5; attempt++ {
-					decision := fmt.Sprintf(`{"approved":false,"correction_attempts":%d,"field_issues":[{"field":%q,"message":"Replace this value"}]}`, attempt, fixture.field)
+					decision := fmt.Sprintf(`{"status":"rejected","correction_attempts":%d,"field_issues":[{"field":%q,"message":"Replace this value"}]}`, attempt, fixture.field)
 					if attempt == 5 && fixture.approveLast {
-						decision = `{"approved":true,"correction_attempts":5}`
+						decision = `{"status":"approved","correction_attempts":5}`
+					}
+					var posting models.JobPostingModel
+					const attachmentKey = "signup-test/posting.pdf"
+					if attempt == 5 && fixture.role == enums.RoleIndividualEmployer {
+						document(attachmentKey)
+						posting = models.JobPostingModel{
+							EmployerID: fixture.id, Title: "Posting from prior approval",
+							Attachments: []entities.JobPostingAttachment{{Key: attachmentKey}},
+						}
+						if err := tx.Create(&posting).Error; err != nil {
+							t.Fatal(err)
+						}
+						wallet := models.EmployerWalletModel{EmployerID: fixture.id, BalanceToman: 100}
+						if err := tx.Create(&wallet).Error; err != nil {
+							t.Fatal(err)
+						}
+						if response := callAPI(router, http.MethodPost, adminPath, decision, adminBearer); response.Code != http.StatusConflict {
+							t.Fatalf("final rejection with wallet balance: %d %s", response.Code, response.Body)
+						}
+						assertStatus("pending", 5, 0)
+						if err := tx.Model(&wallet).Update("balance_toman", 0).Error; err != nil {
+							t.Fatal(err)
+						}
 					}
 					response := callAPI(router, http.MethodPost, adminPath, decision, adminBearer)
 					if response.Code != http.StatusOK {
@@ -209,11 +282,32 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 					if attempt == 5 {
 						if fixture.approveLast {
 							assertStatus("approved", 5, 0)
+							if response := submit(4, `{"company_name":"After approval"}`, ""); response.Code != http.StatusConflict {
+								t.Fatalf("correction after approval: %d %s", response.Code, response.Body)
+							}
 							return
 						}
-						assertStatus("cancelled", 5, 1)
+						var finalReview struct {
+							Status string `json:"status"`
+						}
+						if err := json.Unmarshal(response.Body.Bytes(), &finalReview); err != nil || finalReview.Status != "rejected" {
+							t.Fatalf("unexpected final review response: %s (%v)", response.Body, err)
+						}
+						assertStatus("rejected", 5, 1)
 						if response = callAPI(router, http.MethodGet, signupPath, "", userBearer); response.Code != http.StatusUnauthorized {
 							t.Fatalf("deleted account retained access: %d %s", response.Code, response.Body)
+						}
+						if response = callAPI(router, http.MethodGet, adminDetailPath, "", adminBearer); response.Code != http.StatusNotFound {
+							t.Fatalf("deleted account was visible to admin: %d %s", response.Code, response.Body)
+						}
+						if posting.ID != 0 {
+							var stored models.JobPostingModel
+							if err := tx.Take(&stored, posting.ID).Error; !errors.Is(err, gorm.ErrRecordNotFound) {
+								t.Fatalf("posting remained after employer deletion: %v", err)
+							}
+							if _, exists := storage.objects[attachmentKey]; exists {
+								t.Fatal("posting attachment remained after employer deletion")
+							}
 						}
 						freshCode := ""
 						switch fixture.role {
@@ -246,7 +340,11 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 						if err != nil || freshCode == fixture.code || fresh.Status != "pending" || fresh.CorrectionsRemaining != 5 {
 							t.Fatalf("fresh signup after cancellation: %+v, %v", fresh, err)
 						}
-						assertStatus("cancelled", 5, 1)
+						if err := tx.Model(&models.CancelledSignupModel{}).Where("tracking_code = ?", fixture.code).
+							Update("status", gorm.Expr("jsonb_set(status, '{status}', to_jsonb(?::text))", "cancelled")).Error; err != nil {
+							t.Fatal(err)
+						}
+						assertStatus("rejected", 5, 1)
 						return
 					}
 					assertStatus("needs_correction", attempt, 1)
@@ -256,21 +354,151 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 						form.Data[fixture.field] == nil || len(form.DocumentURLs) == 0 || strings.Contains(response.Body.String(), hash) {
 						t.Fatalf("signup form: %d %s", response.Code, response.Body)
 					}
+					adminDetail := callAPI(router, http.MethodGet, adminDetailPath, "", adminBearer)
+					var profile map[string]json.RawMessage
+					if err := json.Unmarshal(adminDetail.Body.Bytes(), &profile); err != nil || adminDetail.Code != http.StatusOK {
+						t.Fatalf("admin detail: %d %s (%v)", adminDetail.Code, adminDetail.Body, err)
+					}
+					if fixture.role == enums.RoleIndividualEmployer || fixture.role == enums.RoleLegalEmployer {
+						key := "individual"
+						if fixture.role == enums.RoleLegalEmployer {
+							key = "legal"
+						}
+						nested := profile[key]
+						profile = nil
+						if err := json.Unmarshal(nested, &profile); err != nil {
+							t.Fatal(err)
+						}
+					}
+					var adminAttempts int
+					var adminIssues []valueobjects.SignupFieldIssue
+					if json.Unmarshal(profile["correction_attempts"], &adminAttempts) != nil || adminAttempts != attempt ||
+						json.Unmarshal(profile["field_issues"], &adminIssues) != nil || len(adminIssues) != 1 || adminIssues[0].Field != fixture.field {
+						t.Fatalf("missing admin review metadata: %s", adminDetail.Body)
+					}
+					fields, files := valueobjects.SignupFields(fixture.role)
+					if len(form.Data) != len(fields)+1 || len(form.Data["phone"]) == 0 {
+						t.Fatalf("incorrect form fields: %v", form.Data)
+					}
+					for _, field := range fields {
+						if len(form.Data[field]) == 0 {
+							t.Fatalf("form missing %s", field)
+						}
+					}
+					for file := range form.DocumentURLs {
+						if !slices.Contains(files, file) {
+							t.Fatalf("unexpected document key %s", file)
+						}
+					}
 					if attempt > 0 && string(form.Data[fixture.field]) != fmt.Sprintf(`"Corrected %d"`, attempt-1) {
 						t.Fatalf("previous correction was not persisted: %s", form.Data[fixture.field])
 					}
-					if response = submit(attempt, `{"phone":"09123456789"}`, false); response.Code != http.StatusBadRequest {
+					if response = submit(attempt, `{"phone":"09123456789"}`, ""); response.Code != http.StatusBadRequest {
 						t.Fatalf("accepted an unverified phone change: %d %s", response.Code, response.Body)
 					}
-					if response = submit(attempt, fmt.Sprintf(`{%q:"Corrected %d"}`, fixture.field, attempt), attempt == 0); response.Code != http.StatusOK {
+					changes := map[string]any{fixture.field: fmt.Sprintf("Corrected %d", attempt)}
+					var replacements []string
+					if attempt == 0 {
+						for _, invalid := range []struct{ data, file string }{
+							{"", ""}, {"{}", ""}, {"null", ""}, {"[]", ""}, {"{", ""},
+							{fmt.Sprintf(`{%q:%s}`, fixture.field, form.Data[fixture.field]), ""},
+							{fmt.Sprintf(`{%q:null}`, fixture.field), ""},
+							{`{"identity_document":null}`, ""}, {"", "wrong_role_file"},
+						} {
+							if response := submit(attempt, invalid.data, invalid.file); response.Code != http.StatusBadRequest {
+								t.Fatalf("invalid correction %q %q: %d %s", invalid.data, invalid.file, response.Code, response.Body)
+							}
+						}
+						if fixture.role == enums.RoleLegalEmployer {
+							for _, body := range []string{`{"requires_activity_license":true}`, `{"representative_position":"attorney"}`} {
+								if response := submit(attempt, body, ""); response.Code != http.StatusBadRequest {
+									t.Fatalf("missing conditional document %s: %d %s", body, response.Code, response.Body)
+								}
+							}
+						}
+						assertStatus("needs_correction", attempt, 1)
+						replacements = []string{"identity_document"}
+						switch fixture.role {
+						case enums.RoleJobSeeker:
+							correctedBirth, err := valueobjects.JalaliFromGregorian(now.AddDate(-19, 0, 0))
+							if err != nil {
+								t.Fatal(err)
+							}
+							changes["birth_year"], changes["birth_month"], changes["birth_day"] = correctedBirth.Year, correctedBirth.Month, correctedBirth.Day
+							changes["interests"] = []enums.Interest{enums.InterestMarketing, enums.InterestDesign}
+						case enums.RoleParent:
+							changes["relationship"] = "guardian"
+							changes["code"] = "used-invitation"
+							changes["consent_accepted"] = true
+						case enums.RoleIndividualEmployer:
+							changes["website"] = "https://example.com"
+							changes["has_legal_guardian"] = true
+							replacements = append(replacements, "business_license")
+						case enums.RoleLegalEmployer:
+							changes["requires_activity_license"] = true
+							changes["activities"] = []enums.Interest{enums.InterestMarketing, enums.InterestDesign}
+							changes["representative_position"] = "attorney"
+							changes["password"] = "NewCorrectionPassword123!"
+							replacements = append(replacements, "activity_license", "authorization_document")
+						}
+					}
+					if attempt == 1 && fixture.role == enums.RoleIndividualEmployer {
+						if len(form.DocumentURLs["business_license"]) == 0 || string(form.Data["website"]) != `"https://example.com"` {
+							t.Fatalf("optional fields were not saved: %s", response.Body)
+						}
+						changes["business_license"], changes["website"] = nil, nil
+					}
+					if attempt == 2 && fixture.role == enums.RoleIndividualEmployer {
+						if len(form.DocumentURLs["business_license"]) != 0 || string(form.Data["website"]) != "null" {
+							t.Fatalf("optional fields were not cleared: %s", response.Body)
+						}
+					}
+					body, err := json.Marshal(changes)
+					if err != nil {
+						t.Fatal(err)
+					}
+					editForm := url.Values{"data": {string(body)}}
+					if attempt == 0 {
+						editForm = url.Values{"phone": {phone}}
+						for name, value := range changes {
+							if choices, ok := value.([]enums.Interest); ok {
+								for _, choice := range choices {
+									editForm.Add(name, string(choice))
+								}
+							} else {
+								editForm.Set(name, fmt.Sprint(value))
+							}
+						}
+						if invalid := submitForm(attempt, url.Values{"phone": {"invalid"}, fixture.field: {"Changed"}}); invalid.Code != http.StatusBadRequest {
+							t.Fatalf("invalid verified phone accepted: %d %s", invalid.Code, invalid.Body)
+						}
+					}
+					if response = submitForm(attempt, editForm, replacements...); response.Code != http.StatusOK {
 						t.Fatalf("resubmit %d: %d %s", attempt, response.Code, response.Body)
 					}
 					if attempt == 0 {
 						if _, exists := storage.objects[fixture.doc]; exists {
 							t.Fatal("replaced document is still in storage")
 						}
+						if fixture.role == enums.RoleParent {
+							child, err := factory.JobSeekerRepository().FindByID(ctx, seeker.ID)
+							if err != nil || child == nil || child.ParentRelationship != "guardian" {
+								t.Fatalf("parent relationship was not updated on the linked child: %v", err)
+							}
+						}
+						if fixture.role == enums.RoleLegalEmployer {
+							if r := callAPI(router, http.MethodGet, signupPath, "", userBearer); r.Code != http.StatusUnauthorized {
+								t.Fatalf("old token after password change: %d %s", r.Code, r.Body)
+							}
+							login := callAPI(router, http.MethodPost, "/v1/legal-employers/login", fmt.Sprintf(`{"phone":%q,"password":"NewCorrectionPassword123!"}`, phone), "")
+							var access shared.AccessTokenResponse
+							if err := json.Unmarshal(login.Body.Bytes(), &access); err != nil || login.Code != http.StatusOK || access.AccessToken == "" {
+								t.Fatalf("login after password change: %d %s (%v)", login.Code, login.Body, err)
+							}
+							userBearer = "Bearer " + access.AccessToken
+						}
 					}
-					if response = submit(attempt, "{}", false); response.Code != http.StatusConflict {
+					if response = submit(attempt, "{}", ""); response.Code != http.StatusConflict {
 						t.Fatalf("duplicate submission: %d %s", response.Code, response.Body)
 					}
 					if response = callAPI(router, http.MethodPost, adminPath, decision, adminBearer); response.Code != http.StatusConflict {

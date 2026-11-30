@@ -211,6 +211,8 @@ func (r *AdminReviewRepository) SignupStatusByCode(ctx context.Context, role enu
 	if result.RowsAffected == 0 {
 		return nil, domainerrors.ErrReviewNotFound
 	}
+	// Archived signups are final rejections, including records written as "cancelled".
+	cancelled.Status.Status = valueobjects.SignupReviewRejected
 	return &cancelled.Status, nil
 }
 
@@ -245,31 +247,31 @@ func (r *AdminReviewRepository) ResubmitSignup(ctx context.Context, role enums.A
 	return nil
 }
 
-func (r *AdminReviewRepository) reviewSignup(ctx context.Context, role enums.AccountRole, id uint64, review valueobjects.AdminReview) error {
+func (r *AdminReviewRepository) reviewSignup(ctx context.Context, role enums.AccountRole, id uint64, review valueobjects.AdminReview) ([]string, error) {
 	table := signupTableFor(role)
 	row, err := r.lockSignupRow(ctx, role, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if (review.ExpectedCorrectionAttempt != nil && *review.ExpectedCorrectionAttempt != row.CorrectionAttempts) ||
 		(row.CorrectionAttempts > 0 && (review.ExpectedCorrectionAttempt == nil || row.ReviewStatus != table.pending)) {
-		return domainerrors.ErrSignupReviewConflict
+		return nil, domainerrors.ErrSignupReviewConflict
 	}
 	if len(review.FieldIssues) != 0 && row.ReviewStatus == "approved" {
-		return domainerrors.ErrSignupReviewConflict
+		return nil, domainerrors.ErrSignupReviewConflict
 	}
 	if review.AdminApprovalStatus == enums.AdminReviewRejected && row.CorrectionAttempts == valueobjects.MaxSignupCorrections {
 		if err := r.ensureSignupTracking(ctx, role, row); err != nil {
-			return err
+			return nil, err
 		}
 		status := row.status()
-		status.Status = "cancelled"
+		status.Status = valueobjects.SignupReviewRejected
 		status.ReviewedAt, status.ReviewMessage = review.AdminReviewedAt, review.AdminReviewMessage
 		if review.FieldIssues != nil {
 			status.FieldIssues = review.FieldIssues
 		}
 		if err := r.db.WithContext(ctx).Create(&models.CancelledSignupModel{TrackingCode: status.TrackingCode, Role: role, Status: status}).Error; err != nil {
-			return err
+			return nil, err
 		}
 		return r.deleteCancelledSignup(ctx, role, row)
 	}
@@ -278,27 +280,22 @@ func (r *AdminReviewRepository) reviewSignup(ctx context.Context, role enums.Acc
 	updates[table.statusColumn] = review.AdminApprovalStatus
 	encoded, err := json.Marshal(review.FieldIssues)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	updates["field_issues"] = string(encoded)
-	return r.db.WithContext(ctx).Model(table.model).Where(table.idColumn+" = ?", id).Updates(updates).Error
+	return nil, r.db.WithContext(ctx).Model(table.model).Where(table.idColumn+" = ?", id).Updates(updates).Error
 }
 
-func (r *AdminReviewRepository) deleteCancelledSignup(ctx context.Context, role enums.AccountRole, row *signupReviewRow) error {
+func (r *AdminReviewRepository) deleteCancelledSignup(ctx context.Context, role enums.AccountRole, row *signupReviewRow) ([]string, error) {
 	var profile struct{ Phone string }
 	if err := json.Unmarshal(row.Profile, &profile); err != nil {
-		return err
+		return nil, err
 	}
 	repo := NewAccountDeletionRepository(r.db)
 	if role == enums.RoleJobSeeker {
 		if err := NewJobSeekerRepository(r.db).LockPhone(ctx, profile.Phone); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	if role == enums.RoleIndividualEmployer || role == enums.RoleLegalEmployer {
-		if err := repo.clearEmployerWallet(ctx, row.AccountID); err != nil {
-			return err
-		}
-	}
-	return repo.deleteAccount(ctx, role, row.AccountID, profile.Phone)
+	return repo.DeleteAccount(ctx, role, row.AccountID, profile.Phone)
 }

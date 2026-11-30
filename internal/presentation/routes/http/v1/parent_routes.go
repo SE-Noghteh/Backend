@@ -13,7 +13,7 @@ func SetUpParentRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	parentController := controllers.ParentController
 	parents.POST("/invitations/validate", parentController.ValidateInvitation)
 	parents.POST("/signup", parentController.Signup)
-	setUpSignupReviewRoutes(parents, controllers.SignupReviewController, enums.RoleParent, 56*1024*1024)
+	setUpSignupReviewRoutes(parents, controllers.SignupReviewController, enums.RoleParent, controllers.SignupReviewController.ResubmitParent())
 	parents.POST("/otp", parentController.ResendOTP)
 	parents.POST("/verify-otp", parentController.VerifyOTP)
 

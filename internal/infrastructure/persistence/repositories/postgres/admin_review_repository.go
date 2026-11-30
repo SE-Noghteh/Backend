@@ -140,8 +140,10 @@ func reviewUpdates(review valueobjects.AdminReview) map[string]any {
 	return map[string]any{"admin_approval_status": review.AdminApprovalStatus, "admin_review_message": review.AdminReviewMessage, "admin_reviewed_at": review.AdminReviewedAt, "admin_reviewed_by": review.AdminReviewedBy}
 }
 func (r *AdminReviewRepository) ReviewJobSeeker(ctx context.Context, id uint64, review valueobjects.AdminReview) error {
-	return r.reviewSignup(ctx, enums.RoleJobSeeker, id, review)
+	_, err := r.reviewSignup(ctx, enums.RoleJobSeeker, id, review)
+	return err
 }
 func (r *AdminReviewRepository) ReviewParent(ctx context.Context, id uint64, review valueobjects.AdminReview) error {
-	return r.reviewSignup(ctx, enums.RoleParent, id, review)
+	_, err := r.reviewSignup(ctx, enums.RoleParent, id, review)
+	return err
 }

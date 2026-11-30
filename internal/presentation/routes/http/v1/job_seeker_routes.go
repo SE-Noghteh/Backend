@@ -15,7 +15,7 @@ func SetUpJobSeekerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	jobSeekers.GET("/signup-options", controller.Options)
 	jobSeekers.POST("/otp", controller.RequestOTP)
 	jobSeekers.POST("/signup", controller.Signup)
-	setUpSignupReviewRoutes(jobSeekers, controllers.SignupReviewController, enums.RoleJobSeeker, 56*1024*1024)
+	setUpSignupReviewRoutes(jobSeekers, controllers.SignupReviewController, enums.RoleJobSeeker, controllers.SignupReviewController.ResubmitJobSeeker())
 	jobSeekers.POST("/verify-otp", controller.VerifyOTP)
 
 	authController := controllers.JobSeekerAuthController
@@ -23,6 +23,7 @@ func SetUpJobSeekerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	jobSeekers.POST("/logout", authController.Logout)
 
 	auth := middleware.NewJobSeekerAuth(app.JobSeekerAuthService)
+	jobSeekers.POST("/opportunities/:id/applications", auth.Require, controllers.JobApplicationController.Submit)
 	opportunityController := controllers.JobSeekerOpportunityController
 	jobSeekers.GET("/opportunities", auth.Require, opportunityController.ListJobSeekerOpportunities)
 	jobSeekers.PUT("/opportunities/:id/saved", auth.Require, opportunityController.SaveOpportunity)

@@ -21,4 +21,5 @@ type RepositoryFactory interface {
 	LegalEmployerSignupRepository() LegalEmployerSignupRepository
 	EmployerLoginAttemptRepository() LoginAttemptRepository
 	JobPostingRepository() JobPostingRepository
+	JobApplicationRepository() JobApplicationRepository
 }

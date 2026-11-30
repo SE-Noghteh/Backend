@@ -53,6 +53,10 @@ func (f *RepositoryFactory) JobPostingRepository() ports.JobPostingRepository {
 	return postgres.NewJobPostingRepository(f.db)
 }
 
+func (f *RepositoryFactory) JobApplicationRepository() ports.JobApplicationRepository {
+	return postgres.NewJobApplicationRepository(f.db)
+}
+
 func NewRepositoryFactory(db *gorm.DB) *RepositoryFactory {
 	return &RepositoryFactory{
 		db: db,

@@ -186,13 +186,15 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 			}
 		}
 		childReviewPath := fmt.Sprintf("/v1/admin/job-seekers/%d/review", child.ID)
-		if r := callAPI(router, "POST", childReviewPath, `{}`, bearer); r.Code != 400 {
-			t.Fatal("missing decision accepted")
+		for _, invalid := range []string{`{}`, `{"approved":true}`, `{"status":true}`, `{"status":"pending"}`} {
+			if r := callAPI(router, "POST", childReviewPath, invalid, bearer); r.Code != 400 {
+				t.Fatalf("invalid review %s returned %d: %s", invalid, r.Code, r.Body.String())
+			}
 		}
-		if r := callAPI(router, "POST", fmt.Sprintf("/v1/admin/job-seekers/%d/review", incomplete.ID), `{"approved":true}`, bearer); r.Code != 409 {
+		if r := callAPI(router, "POST", fmt.Sprintf("/v1/admin/job-seekers/%d/review", incomplete.ID), `{"status":"approved"}`, bearer); r.Code != 409 {
 			t.Fatal("incomplete signup approved")
 		}
-		if r := callAPI(router, "POST", childReviewPath, `{"approved":true}`, bearer); r.Code != 200 {
+		if r := callAPI(router, "POST", childReviewPath, `{"status":"approved"}`, bearer); r.Code != 200 {
 			t.Fatalf("child approval failed: %d %s", r.Code, r.Body.String())
 		}
 		persisted, err := uow.Factory().JobSeekerRepository().FindByID(ctx, child.ID)
@@ -222,7 +224,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 			t.Fatal("accepted filter included a minor awaiting parent approval")
 		}
 		parentApprovalPath := fmt.Sprintf("/v1/admin/parents/%d/review", parent.ID)
-		parentReview := callAPI(router, "POST", parentApprovalPath, `{"approved":true}`, bearer)
+		parentReview := callAPI(router, "POST", parentApprovalPath, `{"status":"approved"}`, bearer)
 		if parentReview.Code != 200 {
 			t.Fatal("parent approval failed")
 		}
@@ -242,7 +244,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 		if r := callAPI(router, "GET", "/v1/admin/job-seekers?status=approved", "", bearer); r.Code != 200 || !strings.Contains(r.Body.String(), `"total":1`) {
 			t.Fatal("accepted minor omitted from accepted filter")
 		}
-		if r := callAPI(router, "POST", childReviewPath, `{"approved":false,"message":"Video is unclear"}`, bearer); r.Code != 200 || !strings.Contains(r.Body.String(), "Video is unclear") {
+		if r := callAPI(router, "POST", childReviewPath, `{"status":"rejected","message":"Video is unclear"}`, bearer); r.Code != 200 || !strings.Contains(r.Body.String(), "Video is unclear") {
 			t.Fatal("rejection failed")
 		}
 		for _, suffix := range []string{"", "?status=pending"} {
@@ -264,7 +266,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 			t.Fatal("rejected user login was blocked")
 		}
 		parentPath := fmt.Sprintf("/v1/admin/parents/%d/review", parent.ID)
-		if r := callAPI(router, "POST", parentPath, `{"approved":false}`, bearer); r.Code != 200 || !strings.Contains(r.Body.String(), "حساب والد تأیید نشد.") {
+		if r := callAPI(router, "POST", parentPath, `{"status":"rejected"}`, bearer); r.Code != 200 || !strings.Contains(r.Body.String(), "حساب والد تأیید نشد.") {
 			t.Fatal("optional rejection message failed")
 		}
 		for _, suffix := range []string{"", "?status=pending"} {
@@ -279,7 +281,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 				t.Fatalf("rejected parent missing from %s: %s", status, r.Body.String())
 			}
 		}
-		if r := callAPI(router, "POST", parentPath, `{"approved":true}`, bearer); r.Code != 200 {
+		if r := callAPI(router, "POST", parentPath, `{"status":"approved"}`, bearer); r.Code != 200 {
 			t.Fatal("parent approval failed")
 		}
 		persisted, err = uow.Factory().JobSeekerRepository().FindByID(ctx, child.ID)
@@ -307,13 +309,13 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 		if r := callAPI(router, "GET", "/v1/job-seekers/me", "", "Bearer "+siblingToken.Value); r.Code != 200 || !strings.Contains(r.Body.String(), `"signup_status":"approved"`) {
 			t.Fatalf("second child did not inherit parent approval: %s", r.Body.String())
 		}
-		if r := callAPI(router, "POST", parentPath, `{"approved":false}`, bearer); r.Code != 200 {
+		if r := callAPI(router, "POST", parentPath, `{"status":"rejected"}`, bearer); r.Code != 200 {
 			t.Fatal("parent re-review failed")
 		}
 		if r := callAPI(router, "GET", "/v1/job-seekers/me", "", "Bearer "+siblingToken.Value); r.Code != 200 || !strings.Contains(r.Body.String(), `"signup_status":"pending"`) || !strings.Contains(r.Body.String(), `"admin_approved":true`) || !strings.Contains(r.Body.String(), `"admin_approved_parent":false`) {
 			t.Fatalf("second child stayed accepted after parent rejection: %s", r.Body.String())
 		}
-		if r := callAPI(router, "POST", parentPath, `{"approved":true}`, bearer); r.Code != 200 {
+		if r := callAPI(router, "POST", parentPath, `{"status":"approved"}`, bearer); r.Code != 200 {
 			t.Fatal("parent re-approval failed")
 		}
 		if r := callAPI(router, "GET", "/v1/job-seekers/me", "", "Bearer "+siblingToken.Value); !strings.Contains(r.Body.String(), `"signup_status":"approved"`) {
@@ -336,7 +338,7 @@ func TestPostgresAdminLoginAndDependentAcceptance(t *testing.T) {
 		if r := callAPI(router, "GET", "/v1/admin/job-seekers?status=pending", "", bearer); !strings.Contains(r.Body.String(), adult.Phone) {
 			t.Fatal("adult was hidden until optional parent stage")
 		}
-		if r := callAPI(router, "POST", fmt.Sprintf("/v1/admin/job-seekers/%d/review", adult.ID), `{"approved":true}`, bearer); r.Code != 200 || !strings.Contains(r.Body.String(), `"signup_status":"approved"`) || !strings.Contains(r.Body.String(), `"parent_connected":false`) || !strings.Contains(r.Body.String(), `"admin_approved_parent":false`) {
+		if r := callAPI(router, "POST", fmt.Sprintf("/v1/admin/job-seekers/%d/review", adult.ID), `{"status":"approved"}`, bearer); r.Code != 200 || !strings.Contains(r.Body.String(), `"signup_status":"approved"`) || !strings.Contains(r.Body.String(), `"parent_connected":false`) || !strings.Contains(r.Body.String(), `"admin_approved_parent":false`) {
 			t.Fatalf("adult acceptance incorrectly required parent: %d %s", r.Code, r.Body.String())
 		}
 		for path, status := range map[string]int{"/v1/admin/job-seekers?limit=101": 400, "/v1/admin/parents?status=bad": 400, "/v1/admin/parents/0": 400, "/v1/admin/parents/99999999": 404} {

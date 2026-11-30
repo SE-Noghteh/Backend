@@ -183,3 +183,29 @@ test("legal employer login, refresh, and logout use the existing authorization f
   state.config.responseInterceptor({ url: "/v1/legal-employers/logout", status: 204 });
   assert.deepEqual(setup(state.storage).authorizations, []);
 });
+
+test("signup review orders tracking, form and correction for each role", () => {
+  const { config } = setup();
+  const steps = ["get signup/status", "get signup", "put signup"];
+  for (const group of ["job-seekers", "parents", "individual-employers", "legal-employers"]) {
+    const operations = steps.map(step => {
+      const [method, path] = step.split(" ");
+      return { get: field => field === "method" ? method : "/" + group + "/" + path };
+    });
+    const expected = operations.slice();
+    assert.deepEqual(operations.reverse().sort(config.operationsSorter), expected);
+  }
+});
+
+test("signup tracking retains its own credential when account authentication expires", () => {
+  const { config, logouts } = setup();
+  const request = {
+    url: "/v1/job-seekers/signup/status",
+    headers: { Authorization: "test.jwt.token", "X-Signup-Tracking-Code": "sample-tracking-code" },
+  };
+  config.requestInterceptor(request);
+  assert.equal(request.headers.Authorization, "Bearer test.jwt.token");
+  assert.equal(request.headers["X-Signup-Tracking-Code"], "sample-tracking-code");
+  config.responseInterceptor({ url: "/v1/job-seekers/signup", status: 401 });
+  assert.deepEqual(logouts, [["BearerAuth"]]);
+});

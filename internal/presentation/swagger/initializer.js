@@ -39,7 +39,7 @@ window.onload = function () {
 
   removeExpiredAuthorization();
 
-  const tagOrder = ["Job seekers", "Parents", "Individual employers", "Legal employers", "Password reset", "Admin"];
+  const tagOrder = ["Job seekers", "Parents", "Individual employers", "Legal employers", "Password reset", "Admin", "Signup review"];
   const operationOrder = [
     "get /job-seekers/signup-options",
     "post /job-seekers/signup",
@@ -77,6 +77,11 @@ window.onload = function () {
     ]),
     ...["job-seekers", "parents", "individual-employers", "legal-employers"].flatMap(group =>
       ["forgot-password", "verify-reset-otp", "reset-password"].map(step => "post /" + group + "/" + step)),
+    ...["job-seekers", "parents", "individual-employers", "legal-employers"].flatMap(group => [
+      "get /" + group + "/signup/status",
+      "get /" + group + "/signup",
+      "put /" + group + "/signup",
+    ]),
     "post /admin/login",
     "get /admin/job-seekers",
     "get /admin/job-seekers/{id}",
@@ -112,7 +117,7 @@ window.onload = function () {
       rank(operationOrder, a.get("method").toLowerCase() + " " + a.get("path")) -
       rank(operationOrder, b.get("method").toLowerCase() + " " + b.get("path")),
     requestInterceptor: function (request) {
-      if (/^\/v1\/(job-seekers|parents|individual-employers|legal-employers|admin)\//.test(endpoint(request.url))) {
+      if (/^\/v1\/(job-seekers|parents|individual-employers|legal-employers|employer|admin)\//.test(endpoint(request.url))) {
         for (const name of Object.keys(request.headers || {})) {
           if (name.toLowerCase() === "authorization" && request.headers[name]) {
             request.headers[name] = bearer(request.headers[name]);
@@ -133,7 +138,7 @@ window.onload = function () {
       if (/^(\/v1\/(job-seekers|parents|individual-employers|legal-employers|admin)\/logout)$/.test(path) && response.status === 204) {
         clearAuthorization();
       }
-      if (/^\/v1\/(job-seekers|parents|individual-employers|legal-employers|admin)\/(me|logout|children|connection-requests(?:\/\d+\/decision)?|documents\/[^/]+)$/.test(path) && response.status === 401) {
+      if (/^\/v1\/(job-seekers|parents|individual-employers|legal-employers|admin)\/(me|logout|children|connection-requests(?:\/\d+\/decision)?|signup(?:\/status)?|documents\/[^/]+)$/.test(path) && response.status === 401) {
         clearAuthorization();
       }
       return response;

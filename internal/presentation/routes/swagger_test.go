@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/domain/valueobjects"
 	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
 	"zedlancer/backend/wire"
 )
@@ -300,4 +303,143 @@ func TestSwaggerV1Contract(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestSwaggerSignupCorrectionContract(t *testing.T) {
+	router := newTestRouter(wire.GeneralControllers{}, nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/swagger/doc.json", nil))
+
+	type schema struct {
+		Ref        string                     `json:"$ref"`
+		Enum       []string                   `json:"enum"`
+		Required   []string                   `json:"required"`
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	type operation struct {
+		Consumes    []string              `json:"consumes"`
+		Security    []map[string][]string `json:"security"`
+		Description string                `json:"description"`
+		Parameters  []struct {
+			Name     string          `json:"name"`
+			In       string          `json:"in"`
+			Type     string          `json:"type"`
+			Required bool            `json:"required"`
+			Minimum  *int            `json:"minimum"`
+			Maximum  *int            `json:"maximum"`
+			Example  json.RawMessage `json:"example"`
+			Schema   schema          `json:"schema"`
+		} `json:"parameters"`
+		Responses map[string]struct {
+			Schema schema `json:"schema"`
+		} `json:"responses"`
+	}
+	var spec struct {
+		Definitions         map[string]schema               `json:"definitions"`
+		Paths               map[string]map[string]operation `json:"paths"`
+		SecurityDefinitions map[string]struct {
+			Name string `json:"name"`
+			In   string `json:"in"`
+		} `json:"securityDefinitions"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &spec); response.Code != http.StatusOK || err != nil {
+		t.Fatalf("Swagger document returned %d: %v", response.Code, err)
+	}
+
+	tracking := spec.SecurityDefinitions["SignupTrackingCode"]
+	if tracking.Name != "X-Signup-Tracking-Code" || tracking.In != "header" {
+		t.Fatalf("tracking authentication: %+v", tracking)
+	}
+	statusProperty := spec.Definitions["valueobjects.SignupReviewStatus"].Properties["status"]
+	var status schema
+	if err := json.Unmarshal(statusProperty, &status); err != nil ||
+		!slices.Equal(status.Enum, []string{"pending", "needs_correction", "approved", "rejected"}) {
+		t.Fatalf("signup status schema: %s (%v)", statusProperty, err)
+	}
+
+	roles := map[string]enums.AccountRole{
+		"job-seekers": enums.RoleJobSeeker, "parents": enums.RoleParent,
+		"individual-employers": enums.RoleIndividualEmployer, "legal-employers": enums.RoleLegalEmployer,
+	}
+	for group, role := range roles {
+		t.Run(group, func(t *testing.T) {
+			base := "/" + group
+			otpResponse := spec.Paths[base+"/verify-otp"]["post"].Responses["201"].Schema.Ref
+			if spec.Definitions[strings.TrimPrefix(otpResponse, "#/definitions/")].Properties["tracking_code"] == nil {
+				t.Fatalf("missing verification tracking code on %s", base)
+			}
+			tracking := spec.Paths[base+"/signup/status"]["get"]
+			if len(tracking.Security) != 2 || tracking.Security[0]["BearerAuth"] == nil || tracking.Security[1]["SignupTrackingCode"] == nil {
+				t.Fatalf("expected bearer or tracking-code security, got %v", tracking.Security)
+			}
+			get := spec.Paths[base+"/signup"]["get"]
+			put := spec.Paths[base+"/signup"]["put"]
+			for _, op := range []operation{get, put} {
+				if len(op.Security) != 1 || op.Security[0]["BearerAuth"] == nil || op.Responses["200"].Schema.Ref == "" {
+					t.Fatalf("missing protected form contract: %+v", op)
+				}
+			}
+			if !slices.Equal(put.Consumes, []string{"multipart/form-data"}) {
+				t.Fatalf("expected multipart correction on %s", base)
+			}
+			expected := make(map[string]string)
+			for _, param := range spec.Paths[base+"/signup"]["post"].Parameters {
+				expected[param.Name] = param.Type
+			}
+			if role == enums.RoleParent {
+				expected["first_name"], expected["last_name"], expected["phone"] = "string", "string", "string"
+			}
+			for _, param := range put.Parameters {
+				if param.In != "formData" {
+					t.Fatalf("non-multipart parameter %s", param.Name)
+				}
+				switch param.Name {
+				case "correction_attempts":
+					if !param.Required || param.Type != "integer" || param.Minimum == nil || *param.Minimum != 0 ||
+						param.Maximum == nil || *param.Maximum != valueobjects.MaxSignupCorrections-1 {
+						t.Fatalf("incorrect correction count constraints: %+v", param)
+					}
+				case "data":
+					var example string
+					if param.Required || param.Type != "string" || json.Unmarshal(param.Example, &example) != nil || !json.Valid([]byte(example)) {
+						t.Fatalf("incorrect JSON data example: %+v", param)
+					}
+				default:
+					if param.Required || expected[param.Name] != param.Type {
+						t.Fatalf("unexpected correction field %s for %s", param.Name, base)
+					}
+					delete(expected, param.Name)
+				}
+			}
+			if len(expected) != 0 {
+				t.Fatalf("missing signup fields on PUT %s: %v", base, expected)
+			}
+			for _, code := range []string{"400", "401", "409", "413", "503"} {
+				if put.Responses[code].Schema.Ref == "" {
+					t.Fatalf("missing response %s", code)
+				}
+			}
+		})
+	}
+
+	request := spec.Definitions["general.AdminReviewRequest"]
+	var decision schema
+	if err := json.Unmarshal(request.Properties["status"], &decision); err != nil ||
+		!slices.Equal(decision.Enum, []string{"approved", "rejected"}) ||
+		!slices.Equal(request.Required, []string{"status"}) || request.Properties["approved"] != nil {
+		t.Fatalf("incorrect admin review request: %+v (%v)", request, err)
+	}
+	for _, group := range []string{"job-seekers", "parents", "employers"} {
+		op := spec.Paths["/admin/"+group+"/{id}/review"]["post"]
+		ref := op.Responses["200"].Schema.Ref
+		result := spec.Definitions[strings.TrimPrefix(ref, "#/definitions/")]
+		for _, property := range []string{"data", "message", "status"} {
+			if result.Properties[property] == nil {
+				t.Fatalf("admin %s response is missing %s", group, property)
+			}
+		}
+		if len(result.Required) != 0 || !strings.Contains(op.Description, `{"status":"rejected"}`) {
+			t.Fatalf("missing final rejection shape for %s", group)
+		}
+	}
 }

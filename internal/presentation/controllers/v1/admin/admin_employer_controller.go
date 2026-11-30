@@ -13,7 +13,6 @@ import (
 	"zedlancer/backend/internal/presentation/controllers"
 	"zedlancer/backend/internal/presentation/controllers/v1/employer"
 	"zedlancer/backend/internal/presentation/controllers/v1/shared"
-	"zedlancer/backend/internal/presentation/middleware"
 )
 
 type AdminEmployerSummary struct {
@@ -59,8 +58,11 @@ type AdminEmployerResponse struct {
 } // @name general.AdminEmployerResponse
 
 type AdminEmployerReviewResponse struct {
-	Message string                `json:"message"`
-	Data    AdminEmployerResponse `json:"data"`
+	// Present for a saved decision on an existing account.
+	Message string                 `json:"message,omitempty"`
+	Data    *AdminEmployerResponse `json:"data,omitempty"`
+	// Present on final rejection, after account deletion.
+	Status string `json:"status,omitempty" enums:"rejected"`
 } // @name general.AdminEmployerReviewResponse
 
 type employerDocument struct {
@@ -191,14 +193,16 @@ func (c *AdminController) EmployerDocument(ctx *gin.Context) {
 
 // ReviewEmployer godoc
 // @Summary Approve or reject an individual or legal employer
-// @Description Records the decision, optional message, and review time. Approved employers can manage job postings. Employers can see their current review status and message in /me.
+// @Description Set status to approved or rejected. Records the optional message and review time. Approved employers can manage job postings. Employers can see their current review status and message in /me. Rejecting the fifth corrected submission deletes the account and its postings, and returns status rejected. If the employer wallet has a balance, final rejection returns HTTP 409 and the account stays pending.
+// @Description Approval example: {"status":"approved","correction_attempts":0}. Correction request example: {"status":"rejected","correction_attempts":0,"field_issues":[{"field":"identity_document","message":"Upload a clearer image"}]}.
+// @Description Maximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {"status":"rejected"} after account deletion.
 // @Tags Admin
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path int true "Employer ID"
 // @Param request body AdminReviewRequest true "Approval decision, field issues for rejection and the current correction count"
-// @Success 200 {object} AdminEmployerReviewResponse
+// @Success 200 {object} AdminEmployerReviewResponse "Review saved with message and data, or final rejection with status only"
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
 // @Router /admin/employers/{id}/review [post]
 func (c *AdminController) ReviewEmployer(ctx *gin.Context) {
@@ -206,24 +210,23 @@ func (c *AdminController) ReviewEmployer(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	var in AdminReviewRequest
-	if !shared.ReceiveAccountJSON(ctx, &in) {
+	in, ok := receiveAdminReview(ctx)
+	if !ok {
 		return
 	}
-	profile, err := c.service.ReviewEmployer(ctx.Request.Context(), id, usecase.AdminReviewDecision{
-		Approved: *in.Approved, Message: in.Message, FieldIssues: in.FieldIssues, ExpectedCorrectionAttempt: in.CorrectionAttempts, Reviewer: middleware.CurrentAdmin(ctx),
-	})
+	profile, err := c.service.ReviewEmployer(ctx.Request.Context(), id, in)
 	if err != nil {
 		controllers.RespondError(ctx, err)
 		return
 	}
 	if (profile.Individual != nil && profile.Individual.SignupCancelled) || (profile.Legal != nil && profile.Legal.SignupCancelled) {
-		controllers.RespondJSON(ctx, http.StatusOK, AdminSignupCancellationResponse{Status: "cancelled"})
+		controllers.RespondJSON(ctx, http.StatusOK, AdminEmployerReviewResponse{Status: valueobjects.SignupReviewRejected})
 		return
 	}
 	message := controllers.Translate(ctx, "successMessage.employerApproved")
-	if !*in.Approved {
+	if in.Status == enums.AdminReviewRejected {
 		message = controllers.Translate(ctx, "successMessage.employerRejected")
 	}
-	controllers.RespondJSON(ctx, http.StatusOK, AdminEmployerReviewResponse{Message: message, Data: adminEmployer(profile)})
+	data := adminEmployer(profile)
+	controllers.RespondJSON(ctx, http.StatusOK, AdminEmployerReviewResponse{Message: message, Data: &data})
 }

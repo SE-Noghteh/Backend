@@ -68,13 +68,13 @@ func (r *AdminReviewRepository) FindEmployer(ctx context.Context, id uint64) (*e
 	}
 }
 
-func (r *AdminReviewRepository) ReviewEmployer(ctx context.Context, id uint64, kind enums.EmployerType, review valueobjects.AdminReview) error {
+func (r *AdminReviewRepository) ReviewEmployer(ctx context.Context, id uint64, kind enums.EmployerType, review valueobjects.AdminReview) ([]string, error) {
 	switch kind {
 	case enums.EmployerIndividual:
 		return r.reviewSignup(ctx, enums.RoleIndividualEmployer, id, review)
 	case enums.EmployerLegal:
 		return r.reviewSignup(ctx, enums.RoleLegalEmployer, id, review)
 	default:
-		return domainerrors.ErrReviewNotFound
+		return nil, domainerrors.ErrReviewNotFound
 	}
 }
