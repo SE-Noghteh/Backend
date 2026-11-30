@@ -249,7 +249,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Records the decision, optional message, and review time. Approved employers can manage job postings. Employers can see their current review status and message in /me.",
+                "description": "Set status to approved or rejected. Records the optional message and review time. Approved employers can manage job postings. Employers can see their current review status and message in /me. Rejecting the fifth corrected submission deletes the account and its postings, and returns status rejected. If the employer wallet has a balance, final rejection returns HTTP 409 and the account stays pending.\nApproval example: {\"status\":\"approved\",\"correction_attempts\":0}. Correction request example: {\"status\":\"rejected\",\"correction_attempts\":0,\"field_issues\":[{\"field\":\"identity_document\",\"message\":\"Upload a clearer image\"}]}.\nMaximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {\"status\":\"rejected\"} after account deletion.",
                 "consumes": [
                     "application/json"
                 ],
@@ -280,7 +280,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Review saved with message and data, or final rejection with status only",
                         "schema": {
                             "$ref": "#/definitions/general.AdminEmployerReviewResponse"
                         }
@@ -582,7 +582,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Minors require a connected parent before review and remain pending until that parent also receives admin approval. Adults aged 18 and above need only their own admin approval; the optional parent stage is not required. Submit approved=true or false; message is optional. The decision and message are visible in job seeker login and /me responses. Rejection without a message uses a default message.",
+                "description": "Minors require a connected parent before review and remain pending until that parent also receives admin approval. Adults aged 18 and above need only their own admin approval; the optional parent stage is not required. Set status to approved or rejected. The message is optional. The decision and message are visible in job seeker login and /me responses. Rejection without a message uses a default message. Rejecting the fifth corrected submission deletes the account and returns status rejected.\nApproval example: {\"status\":\"approved\",\"correction_attempts\":0}. Correction request example: {\"status\":\"rejected\",\"correction_attempts\":0,\"field_issues\":[{\"field\":\"identity_document\",\"message\":\"Upload a clearer image\"}]}.\nMaximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {\"status\":\"rejected\"} after account deletion.",
                 "consumes": [
                     "application/json"
                 ],
@@ -613,7 +613,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Review saved with message and data, or final rejection with status only",
                         "schema": {
                             "$ref": "#/definitions/general.AdminJobSeekerReviewResponse"
                         }
@@ -920,7 +920,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Submit approved=true or false with an optional message. A parent's admin review does not overwrite their children's own admin review decisions, but controls overall acceptance for all linked minors. Rejecting a parent returns those minors to pending; adults do not depend on parent approval.",
+                "description": "Set status to approved or rejected with an optional message. A parent's admin review does not overwrite their children's own admin review decisions, but controls overall acceptance for all linked minors. Rejecting a parent returns those minors to pending; adults do not depend on parent approval. Rejecting the fifth corrected submission deletes the account and returns status rejected.\nApproval example: {\"status\":\"approved\",\"correction_attempts\":0}. Correction request example: {\"status\":\"rejected\",\"correction_attempts\":0,\"field_issues\":[{\"field\":\"identity_document\",\"message\":\"Upload a clearer image\"}]}.\nMaximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {\"status\":\"rejected\"} after account deletion.",
                 "consumes": [
                     "application/json"
                 ],
@@ -951,7 +951,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Review saved with message and data, or final rejection with status only",
                         "schema": {
                             "$ref": "#/definitions/general.AdminParentReviewResponse"
                         }
@@ -1016,6 +1016,165 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/applications": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns applications for the authenticated individual or legal employer's postings, newest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job applications"
+                ],
+                "summary": "List applications for the employer's postings",
+                "operationId": "listEmployerJobApplications",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Filter by posting ID",
+                        "name": "job_posting_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "pending",
+                            "negotiating",
+                            "rejected"
+                        ],
+                        "type": "string",
+                        "description": "Filter by application status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Number of results to skip",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.JobApplicationPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/applications/{id}/decision": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only the posting owner can decide a pending application. Approve moves it to negotiating. Reject moves it to rejected. Repeating the same decision returns the saved state.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job applications"
+                ],
+                "summary": "Approve or reject a job application",
+                "operationId": "decideJobApplication",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Application ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Approve or reject the application",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/shared.decideJobApplicationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.JobApplication"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -2369,6 +2528,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns the current form and tracking status for the signed-in account. Data contains the role's saved profile and verified phone. Birth dates are returned as Jalali YYYY/MM/DD. Invitation codes are used during initial signup. Document URLs are keyed by multipart field name and expire after five minutes. Passwords are write-only.",
                 "produces": [
                     "application/json"
                 ],
@@ -2409,7 +2569,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only available in needs_correction. Send the current correction_attempts and changed fields. Omitted fields and files retain their saved values. Document parts must match the role's signup file names.",
+                "description": "Call with the account token in needs_correction. Copy correction_attempts from GET signup. Send at least one changed field or replacement file. Omitted fields and files keep their saved values.\nTo change the Jalali birth date, send birth_year, birth_month and birth_day together. Set business_name, business_activity, website, email or business_license to JSON null in data to clear it.\nPassword must be 12–72 bytes and contain uppercase, lowercase, a digit and a symbol. Changing it requires login again. If included, phone must match the verified number. Maximum multipart request size: 61 MiB.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -2419,91 +2579,188 @@ const docTemplate = `{
                 "tags": [
                     "Signup review"
                 ],
-                "summary": "Correct the signup form and return it to admin review",
+                "summary": "Correct the individual employer signup and return it to admin review",
                 "parameters": [
                     {
+                        "maximum": 4,
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "Current number of submitted corrections",
+                        "description": "Correction count on the form, before this submission",
                         "name": "correction_attempts",
                         "in": "formData",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "JSON object with changed fields",
+                        "example": "{\"business_name\":\"Studio\"}",
+                        "description": "Optional JSON patch for existing clients, up to 64 KiB. Use each field in only one place.",
                         "name": "data",
                         "in": "formData"
                     },
                     {
+                        "type": "string",
+                        "description": "First name",
+                        "name": "first_name",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last name",
+                        "name": "last_name",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Father name",
+                        "name": "father_name",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ten-digit national code with valid checksum",
+                        "name": "national_code",
+                        "in": "formData"
+                    },
+                    {
+                        "enum": [
+                            "female",
+                            "male"
+                        ],
+                        "type": "string",
+                        "description": "Gender",
+                        "name": "gender",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jalali year",
+                        "name": "birth_year",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jalali month",
+                        "name": "birth_month",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jalali day",
+                        "name": "birth_day",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Province from signup-options",
+                        "name": "province",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "City belonging to selected province",
+                        "name": "city",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Full residence address",
+                        "name": "address",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ten-digit postal code",
+                        "name": "postal_code",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Business or trade name",
+                        "name": "business_name",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Business activity",
+                        "name": "business_activity",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "HTTP or HTTPS website/social page URL",
+                        "name": "website",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Has legal guardian",
+                        "name": "has_legal_guardian",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Current verified phone, if included in the form",
+                        "name": "phone",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Email address",
+                        "name": "email",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Password (12-72 bytes)",
+                        "name": "password",
+                        "in": "formData"
+                    },
+                    {
                         "type": "file",
-                        "description": "Replacement identity document",
+                        "description": "First page of identity document (PDF/PNG/JPEG, \u003c=5 MiB)",
                         "name": "identity_document",
                         "in": "formData"
                     },
                     {
                         "type": "file",
-                        "description": "Replacement verification video for job seekers and employers",
-                        "name": "verification_video",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement consent video for parents",
-                        "name": "consent_video",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement business license for individual employers",
+                        "description": "Optional business license (PDF/PNG/JPEG, \u003c=5 MiB)",
                         "name": "business_license",
                         "in": "formData"
                     },
                     {
                         "type": "file",
-                        "description": "Replacement establishment document for legal employers",
-                        "name": "establishment_document",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement activity license for legal employers",
-                        "name": "activity_license",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement authorization document for legal employers",
-                        "name": "authorization_document",
+                        "description": "Identity video (MP4/MOV/WebM, 1-20 seconds, \u003c=50 MiB)",
+                        "name": "verification_video",
                         "in": "formData"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Pending review, with correction_attempts incremented",
                         "schema": {
                             "$ref": "#/definitions/valueobjects.SignupReviewStatus"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Invalid fields, files, multipart data or empty correction",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Missing, invalid or expired account token",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "409": {
-                        "description": "Conflict",
+                        "description": "Stale correction count, wrong signup status or duplicate identity",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "413": {
-                        "description": "Request Entity Too Large",
+                        "description": "Multipart body exceeds the role limit",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -2760,7 +3017,15 @@ const docTemplate = `{
         },
         "/individual-employers/signup/status": {
             "get": {
-                "description": "Supply X-Signup-Tracking-Code from verify-otp, or authenticate with the account's bearer token. The tracking code stays valid after cancellation.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "SignupTrackingCode": []
+                    }
+                ],
+                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.",
                 "produces": [
                     "application/json"
                 ],
@@ -2768,14 +3033,6 @@ const docTemplate = `{
                     "Signup review"
                 ],
                 "summary": "Track signup review and correction opportunities",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Signup tracking code",
-                        "name": "X-Signup-Tracking-Code",
-                        "in": "header"
-                    }
-                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -3481,6 +3738,83 @@ const docTemplate = `{
                 }
             }
         },
+        "/job-seekers/opportunities/{id}/applications": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The authenticated job seeker can apply once per published work or internship opportunity while applications are open. The message is optional.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seekers"
+                ],
+                "summary": "Submit an application for an opportunity",
+                "operationId": "submitJobApplication",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Opportunity ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional application message",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/shared.submitJobApplicationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.JobApplication"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/job-seekers/opportunities/{id}/saved": {
             "put": {
                 "security": [
@@ -4013,6 +4347,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns the current form and tracking status for the signed-in account. Data contains the role's saved profile and verified phone. Birth dates are returned as Jalali YYYY/MM/DD. Invitation codes are used during initial signup. Document URLs are keyed by multipart field name and expire after five minutes. Passwords are write-only.",
                 "produces": [
                     "application/json"
                 ],
@@ -4053,7 +4388,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only available in needs_correction. Send the current correction_attempts and changed fields. Omitted fields and files retain their saved values. Document parts must match the role's signup file names.",
+                "description": "Call with the account token in needs_correction. Copy correction_attempts from GET signup. Send at least one changed field or replacement file. Omitted fields and files keep their saved values.\nTo change the Jalali birth date, send birth_year, birth_month and birth_day together. Repeat the interests form field for each selected value.\nPassword must be 8–72 bytes. Changing it requires login again. If included, phone must match the verified number. Maximum multipart request size: 56 MiB.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -4063,91 +4398,156 @@ const docTemplate = `{
                 "tags": [
                     "Signup review"
                 ],
-                "summary": "Correct the signup form and return it to admin review",
+                "summary": "Correct the job seeker signup and return it to admin review",
                 "parameters": [
                     {
+                        "maximum": 4,
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "Current number of submitted corrections",
+                        "description": "Correction count on the form, before this submission",
                         "name": "correction_attempts",
                         "in": "formData",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "JSON object with changed fields",
+                        "example": "{\"last_name\":\"Ahmadi\"}",
+                        "description": "Optional JSON patch for existing clients, up to 64 KiB. Use each field in only one place.",
                         "name": "data",
                         "in": "formData"
                     },
                     {
+                        "type": "string",
+                        "description": "First name",
+                        "name": "first_name",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last name",
+                        "name": "last_name",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ten-digit national code",
+                        "name": "national_code",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Province from GET /v1/provinces",
+                        "name": "province",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "City matching the selected province",
+                        "name": "city",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Address",
+                        "name": "address",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ten-digit postal code",
+                        "name": "postal_code",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jalali birth year",
+                        "name": "birth_year",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jalali birth month",
+                        "name": "birth_month",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jalali birth day",
+                        "name": "birth_day",
+                        "in": "formData"
+                    },
+                    {
+                        "enum": [
+                            "female",
+                            "male"
+                        ],
+                        "type": "string",
+                        "description": "Gender",
+                        "name": "gender",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "One to ten unique interests from signup-options",
+                        "name": "interests",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Current verified phone, if included in the form",
+                        "name": "phone",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Password (8-72 bytes)",
+                        "name": "password",
+                        "in": "formData"
+                    },
+                    {
                         "type": "file",
-                        "description": "Replacement identity document",
+                        "description": "First page of birth certificate (PNG/JPEG, \u003c=5 MiB)",
                         "name": "identity_document",
                         "in": "formData"
                     },
                     {
                         "type": "file",
-                        "description": "Replacement verification video for job seekers and employers",
+                        "description": "Verification video (MP4/MOV/WebM, 1-20 seconds, \u003c=50 MiB)",
                         "name": "verification_video",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement consent video for parents",
-                        "name": "consent_video",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement business license for individual employers",
-                        "name": "business_license",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement establishment document for legal employers",
-                        "name": "establishment_document",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement activity license for legal employers",
-                        "name": "activity_license",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement authorization document for legal employers",
-                        "name": "authorization_document",
                         "in": "formData"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Pending review, with correction_attempts incremented",
                         "schema": {
                             "$ref": "#/definitions/valueobjects.SignupReviewStatus"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Invalid fields, files, multipart data or empty correction",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Missing, invalid or expired account token",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "409": {
-                        "description": "Conflict",
+                        "description": "Stale correction count, wrong signup status or duplicate identity",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "413": {
-                        "description": "Request Entity Too Large",
+                        "description": "Multipart body exceeds the role limit",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -4368,7 +4768,15 @@ const docTemplate = `{
         },
         "/job-seekers/signup/status": {
             "get": {
-                "description": "Supply X-Signup-Tracking-Code from verify-otp, or authenticate with the account's bearer token. The tracking code stays valid after cancellation.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "SignupTrackingCode": []
+                    }
+                ],
+                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.",
                 "produces": [
                     "application/json"
                 ],
@@ -4376,14 +4784,6 @@ const docTemplate = `{
                     "Signup review"
                 ],
                 "summary": "Track signup review and correction opportunities",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Signup tracking code",
-                        "name": "X-Signup-Tracking-Code",
-                        "in": "header"
-                    }
-                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -4953,6 +5353,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns the current form and tracking status for the signed-in account. Data contains the role's saved profile and verified phone. Birth dates are returned as Jalali YYYY/MM/DD. Invitation codes are used during initial signup. Document URLs are keyed by multipart field name and expire after five minutes. Passwords are write-only.",
                 "produces": [
                     "application/json"
                 ],
@@ -4993,7 +5394,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only available in needs_correction. Send the current correction_attempts and changed fields. Omitted fields and files retain their saved values. Document parts must match the role's signup file names.",
+                "description": "Call with the account token in needs_correction. Copy correction_attempts from GET signup. Send at least one changed field or replacement file. Omitted fields and files keep their saved values.\nRepeat the activities form field for each selected value. Set website, email or an optional license or authorization document to JSON null in data to clear it. Conditional documents must be present after the change.\nPassword must be 12–72 bytes and contain uppercase, lowercase, a digit and a symbol. Changing it requires login again. If included, phone must match the verified number. Maximum multipart request size: 76 MiB.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -5003,91 +5404,229 @@ const docTemplate = `{
                 "tags": [
                     "Signup review"
                 ],
-                "summary": "Correct the signup form and return it to admin review",
+                "summary": "Correct the legal employer signup and return it to admin review",
                 "parameters": [
                     {
+                        "maximum": 4,
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "Current number of submitted corrections",
+                        "description": "Correction count on the form, before this submission",
                         "name": "correction_attempts",
                         "in": "formData",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "JSON object with changed fields",
+                        "example": "{\"company_name\":\"Studio\"}",
+                        "description": "Optional JSON patch for existing clients, up to 64 KiB. Use each field in only one place.",
                         "name": "data",
                         "in": "formData"
                     },
                     {
-                        "type": "file",
-                        "description": "Replacement identity document",
-                        "name": "identity_document",
+                        "type": "string",
+                        "description": "Registered company or organization name",
+                        "name": "company_name",
+                        "in": "formData"
+                    },
+                    {
+                        "enum": [
+                            "limited_liability",
+                            "private_joint_stock",
+                            "public_joint_stock",
+                            "cooperative",
+                            "institution",
+                            "organization"
+                        ],
+                        "type": "string",
+                        "description": "Legal entity type",
+                        "name": "legal_entity_type",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Eleven-digit company national identifier",
+                        "name": "company_national_id",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registration number (1-30 digits)",
+                        "name": "registration_number",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Twelve-digit economic code",
+                        "name": "economic_code",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Province from signup-options",
+                        "name": "province",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "City belonging to selected province",
+                        "name": "city",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registered office address",
+                        "name": "address",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ten-digit postal code",
+                        "name": "postal_code",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Representative first name",
+                        "name": "representative_first_name",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Representative last name",
+                        "name": "representative_last_name",
+                        "in": "formData"
+                    },
+                    {
+                        "enum": [
+                            "ceo",
+                            "authorized_signatory",
+                            "attorney"
+                        ],
+                        "type": "string",
+                        "description": "Representative authority; attorney requires authorization_document",
+                        "name": "representative_position",
+                        "in": "formData"
+                    },
+                    {
+                        "enum": [
+                            "female",
+                            "male"
+                        ],
+                        "type": "string",
+                        "description": "Representative gender",
+                        "name": "representative_gender",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Representative ten-digit national code with valid checksum",
+                        "name": "representative_national_code",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Organization has a tax file",
+                        "name": "has_tax_file",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Select 1-10 distinct activity areas from signup-options; repeat this form key for each choice",
+                        "name": "activities",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "HTTP or HTTPS website/social page URL",
+                        "name": "website",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Whether the organization's activity requires a license; requires activity_license when true",
+                        "name": "requires_activity_license",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Current verified phone, if included in the form",
+                        "name": "phone",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Email address",
+                        "name": "email",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Password: 12-72 bytes, uppercase, lowercase, digit and symbol",
+                        "name": "password",
                         "in": "formData"
                     },
                     {
                         "type": "file",
-                        "description": "Replacement verification video for job seekers and employers",
-                        "name": "verification_video",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement consent video for parents",
-                        "name": "consent_video",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement business license for individual employers",
-                        "name": "business_license",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement establishment document for legal employers",
+                        "description": "Establishment notice or official gazette (PDF/PNG/JPEG, \u003c=5 MiB)",
                         "name": "establishment_document",
                         "in": "formData"
                     },
                     {
                         "type": "file",
-                        "description": "Replacement activity license for legal employers",
+                        "description": "Representative first page of identity document (PDF/PNG/JPEG, \u003c=5 MiB)",
+                        "name": "identity_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "License; required when requires_activity_license=true (PDF/PNG/JPEG, \u003c=5 MiB)",
                         "name": "activity_license",
                         "in": "formData"
                     },
                     {
                         "type": "file",
-                        "description": "Replacement authorization document for legal employers",
+                        "description": "Power of attorney; required for attorney position (PDF/PNG/JPEG, \u003c=5 MiB)",
                         "name": "authorization_document",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "Representative identity video (MP4/MOV/WebM, 1-20 seconds, \u003c=50 MiB)",
+                        "name": "verification_video",
                         "in": "formData"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Pending review, with correction_attempts incremented",
                         "schema": {
                             "$ref": "#/definitions/valueobjects.SignupReviewStatus"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Invalid fields, files, multipart data or empty correction",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Missing, invalid or expired account token",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "409": {
-                        "description": "Conflict",
+                        "description": "Stale correction count, wrong signup status or duplicate identity",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "413": {
-                        "description": "Request Entity Too Large",
+                        "description": "Multipart body exceeds the role limit",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -5387,7 +5926,15 @@ const docTemplate = `{
         },
         "/legal-employers/signup/status": {
             "get": {
-                "description": "Supply X-Signup-Tracking-Code from verify-otp, or authenticate with the account's bearer token. The tracking code stays valid after cancellation.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "SignupTrackingCode": []
+                    }
+                ],
+                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.",
                 "produces": [
                     "application/json"
                 ],
@@ -5395,14 +5942,6 @@ const docTemplate = `{
                     "Signup review"
                 ],
                 "summary": "Track signup review and correction opportunities",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Signup tracking code",
-                        "name": "X-Signup-Tracking-Code",
-                        "in": "header"
-                    }
-                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -6329,6 +6868,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Returns the current form and tracking status for the signed-in account. Data contains the role's saved profile and verified phone. Birth dates are returned as Jalali YYYY/MM/DD. Invitation codes are used during initial signup. Document URLs are keyed by multipart field name and expire after five minutes. Passwords are write-only.",
                 "produces": [
                     "application/json"
                 ],
@@ -6369,7 +6909,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only available in needs_correction. Send the current correction_attempts and changed fields. Omitted fields and files retain their saved values. Document parts must match the role's signup file names.",
+                "description": "Call with the account token in needs_correction. Copy correction_attempts from GET signup. Send at least one changed field or replacement file. Omitted fields and files keep their saved values.\nRelationship accepts father, mother or guardian.\nPassword must be 8–72 bytes. Changing it requires login again. If included, phone must match the verified number. Maximum multipart request size: 56 MiB.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -6379,91 +6919,111 @@ const docTemplate = `{
                 "tags": [
                     "Signup review"
                 ],
-                "summary": "Correct the signup form and return it to admin review",
+                "summary": "Correct the parent signup and return it to admin review",
                 "parameters": [
                     {
+                        "maximum": 4,
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "Current number of submitted corrections",
+                        "description": "Correction count on the form, before this submission",
                         "name": "correction_attempts",
                         "in": "formData",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "JSON object with changed fields",
+                        "example": "{\"relationship\":\"guardian\"}",
+                        "description": "Optional JSON patch for existing clients, up to 64 KiB. Use each field in only one place.",
                         "name": "data",
                         "in": "formData"
                     },
                     {
+                        "type": "string",
+                        "description": "Original invitation field, accepted for form compatibility. Account authorization comes from BearerAuth.",
+                        "name": "code",
+                        "in": "formData"
+                    },
+                    {
+                        "enum": [
+                            "father",
+                            "mother",
+                            "guardian"
+                        ],
+                        "type": "string",
+                        "description": "Relationship",
+                        "name": "relationship",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Password (8-72 bytes)",
+                        "name": "password",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Existing consent. If sent, must be true.",
+                        "name": "consent_accepted",
+                        "in": "formData"
+                    },
+                    {
                         "type": "file",
-                        "description": "Replacement identity document",
+                        "description": "First page of parent identity document (PNG/JPEG, \u003c=5 MiB)",
                         "name": "identity_document",
                         "in": "formData"
                     },
                     {
                         "type": "file",
-                        "description": "Replacement verification video for job seekers and employers",
-                        "name": "verification_video",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement consent video for parents",
+                        "description": "Parent consent video (MP4/MOV/WebM, 1-20 seconds, \u003c=50 MiB)",
                         "name": "consent_video",
                         "in": "formData"
                     },
                     {
-                        "type": "file",
-                        "description": "Replacement business license for individual employers",
-                        "name": "business_license",
+                        "type": "string",
+                        "description": "First name saved from the invitation",
+                        "name": "first_name",
                         "in": "formData"
                     },
                     {
-                        "type": "file",
-                        "description": "Replacement establishment document for legal employers",
-                        "name": "establishment_document",
+                        "type": "string",
+                        "description": "Last name saved from the invitation",
+                        "name": "last_name",
                         "in": "formData"
                     },
                     {
-                        "type": "file",
-                        "description": "Replacement activity license for legal employers",
-                        "name": "activity_license",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "file",
-                        "description": "Replacement authorization document for legal employers",
-                        "name": "authorization_document",
+                        "type": "string",
+                        "description": "Current verified phone, if included in the form",
+                        "name": "phone",
                         "in": "formData"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Pending review, with correction_attempts incremented",
                         "schema": {
                             "$ref": "#/definitions/valueobjects.SignupReviewStatus"
                         }
                     },
                     "400": {
-                        "description": "Bad Request",
+                        "description": "Invalid fields, files, multipart data or empty correction",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "401": {
-                        "description": "Unauthorized",
+                        "description": "Missing, invalid or expired account token",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "409": {
-                        "description": "Conflict",
+                        "description": "Stale correction count, wrong signup status or duplicate identity",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "413": {
-                        "description": "Request Entity Too Large",
+                        "description": "Multipart body exceeds the role limit",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -6591,7 +7151,15 @@ const docTemplate = `{
         },
         "/parents/signup/status": {
             "get": {
-                "description": "Supply X-Signup-Tracking-Code from verify-otp, or authenticate with the account's bearer token. The tracking code stays valid after cancellation.",
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "SignupTrackingCode": []
+                    }
+                ],
+                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.",
                 "produces": [
                     "application/json"
                 ],
@@ -6599,14 +7167,6 @@ const docTemplate = `{
                     "Signup review"
                 ],
                 "summary": "Track signup review and correction opportunities",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Signup tracking code",
-                        "name": "X-Signup-Tracking-Code",
-                        "in": "header"
-                    }
-                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -6786,6 +7346,41 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "entities.EmployerJobApplication": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "job_posting_id": {
+                    "type": "integer"
+                },
+                "job_posting_title": {
+                    "type": "string"
+                },
+                "job_seeker_id": {
+                    "type": "integer"
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.JobApplicationStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "entities.EmployerPostingPage": {
             "type": "object",
             "properties": {
@@ -6892,6 +7487,76 @@ const docTemplate = `{
                     "example": "2027-02-01"
                 }
             }
+        },
+        "entities.JobApplication": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "job_posting_id": {
+                    "type": "integer"
+                },
+                "job_seeker_id": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.JobApplicationStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.JobApplicationDecision": {
+            "type": "string",
+            "enum": [
+                "approve",
+                "reject"
+            ],
+            "x-enum-varnames": [
+                "ApproveJobApplication",
+                "RejectJobApplication"
+            ]
+        },
+        "entities.JobApplicationPage": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.EmployerJobApplication"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.JobApplicationStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "negotiating",
+                "rejected"
+            ],
+            "x-enum-varnames": [
+                "JobApplicationPending",
+                "JobApplicationNegotiating",
+                "JobApplicationRejected"
+            ]
         },
         "entities.JobPostingDetails": {
             "type": "object",
@@ -7275,7 +7940,15 @@ const docTemplate = `{
                     "$ref": "#/definitions/general.AdminEmployerResponse"
                 },
                 "message": {
+                    "description": "Present for a saved decision on an existing account.",
                     "type": "string"
+                },
+                "status": {
+                    "description": "Present on final rejection, after account deletion.",
+                    "type": "string",
+                    "enum": [
+                        "rejected"
+                    ]
                 }
             }
         },
@@ -7514,7 +8187,15 @@ const docTemplate = `{
                     "$ref": "#/definitions/general.AdminJobSeekerResponse"
                 },
                 "message": {
+                    "description": "Present for a saved decision on an existing account.",
                     "type": "string"
+                },
+                "status": {
+                    "description": "Present on final rejection, after account deletion.",
+                    "type": "string",
+                    "enum": [
+                        "rejected"
+                    ]
                 }
             }
         },
@@ -7631,7 +8312,15 @@ const docTemplate = `{
                     "$ref": "#/definitions/general.AdminParentResponse"
                 },
                 "message": {
+                    "description": "Present for a saved decision on an existing account.",
                     "type": "string"
+                },
+                "status": {
+                    "description": "Present on final rejection, after account deletion.",
+                    "type": "string",
+                    "enum": [
+                        "rejected"
+                    ]
                 }
             }
         },
@@ -7652,18 +8341,18 @@ const docTemplate = `{
         "general.AdminReviewRequest": {
             "type": "object",
             "required": [
-                "approved"
+                "status"
             ],
             "properties": {
-                "approved": {
-                    "type": "boolean"
-                },
                 "correction_attempts": {
+                    "description": "Copy the value from the profile under review. Required after a user resubmits.",
                     "type": "integer",
                     "maximum": 5,
-                    "minimum": 0
+                    "minimum": 0,
+                    "example": 0
                 },
                 "field_issues": {
+                    "description": "Field-specific feedback for a rejection. Field names match the account's editable signup fields or document parts.",
                     "type": "array",
                     "maxItems": 30,
                     "items": {
@@ -7672,7 +8361,16 @@ const docTemplate = `{
                 },
                 "message": {
                     "type": "string",
+                    "maxLength": 1000,
                     "example": "Please submit a clearer video"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "approved",
+                        "rejected"
+                    ],
+                    "example": "rejected"
                 }
             }
         },
@@ -8746,6 +9444,27 @@ const docTemplate = `{
                 }
             }
         },
+        "shared.decideJobApplicationRequest": {
+            "type": "object",
+            "required": [
+                "decision"
+            ],
+            "properties": {
+                "decision": {
+                    "$ref": "#/definitions/entities.JobApplicationDecision"
+                }
+            }
+        },
+        "shared.submitJobApplicationRequest": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "example": "برای همکاری در این پروژه علاقه‌مندم."
+                }
+            }
+        },
         "usecase.JobPostingAttachmentDownload": {
             "type": "object",
             "properties": {
@@ -8962,13 +9681,20 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "correction_attempts": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 5,
+                    "minimum": 0,
+                    "example": 1
                 },
                 "corrections_remaining": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 5,
+                    "minimum": 0,
+                    "example": 4
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "data": {
                     "type": "object"
@@ -8986,13 +9712,15 @@ const docTemplate = `{
                     }
                 },
                 "max_corrections": {
-                    "type": "integer"
+                    "type": "integer",
+                    "example": 5
                 },
                 "review_message": {
                     "type": "string"
                 },
                 "reviewed_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "status": {
                     "type": "string",
@@ -9000,11 +9728,12 @@ const docTemplate = `{
                         "pending",
                         "needs_correction",
                         "approved",
-                        "cancelled"
+                        "rejected"
                     ]
                 },
                 "submitted_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "tracking_code": {
                     "type": "string"
@@ -9019,10 +9748,13 @@ const docTemplate = `{
             ],
             "properties": {
                 "field": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "identity_document"
                 },
                 "message": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 1000,
+                    "example": "Upload a clearer image"
                 }
             }
         },
@@ -9030,13 +9762,20 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "correction_attempts": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 5,
+                    "minimum": 0,
+                    "example": 1
                 },
                 "corrections_remaining": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 5,
+                    "minimum": 0,
+                    "example": 4
                 },
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "field_issues": {
                     "type": "array",
@@ -9045,13 +9784,15 @@ const docTemplate = `{
                     }
                 },
                 "max_corrections": {
-                    "type": "integer"
+                    "type": "integer",
+                    "example": 5
                 },
                 "review_message": {
                     "type": "string"
                 },
                 "reviewed_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "status": {
                     "type": "string",
@@ -9059,11 +9800,12 @@ const docTemplate = `{
                         "pending",
                         "needs_correction",
                         "approved",
-                        "cancelled"
+                        "rejected"
                     ]
                 },
                 "submitted_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                 },
                 "tracking_code": {
                     "type": "string"
@@ -9076,6 +9818,12 @@ const docTemplate = `{
             "description": "Swagger authorizes automatically after login. Manual entry accepts access_token or Bearer followed by access_token. Other API clients must send Authorization: Bearer \u003caccess_token\u003e.",
             "type": "apiKey",
             "name": "Authorization",
+            "in": "header"
+        },
+        "SignupTrackingCode": {
+            "description": "Enter the tracking_code from verify-otp. This credential is used only on GET signup/status and takes precedence over BearerAuth there.",
+            "type": "apiKey",
+            "name": "X-Signup-Tracking-Code",
             "in": "header"
         }
     }

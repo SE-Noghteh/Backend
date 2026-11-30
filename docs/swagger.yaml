@@ -2,6 +2,29 @@ basePath: /v1
 consumes:
 - application/json
 definitions:
+  entities.EmployerJobApplication:
+    properties:
+      created_at:
+        type: string
+      first_name:
+        type: string
+      id:
+        type: integer
+      job_posting_id:
+        type: integer
+      job_posting_title:
+        type: string
+      job_seeker_id:
+        type: integer
+      last_name:
+        type: string
+      message:
+        type: string
+      status:
+        $ref: '#/definitions/entities.JobApplicationStatus'
+      updated_at:
+        type: string
+    type: object
   entities.EmployerPostingPage:
     properties:
       data:
@@ -81,6 +104,54 @@ definitions:
     - responsibilities
     - start_date
     type: object
+  entities.JobApplication:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: integer
+      job_posting_id:
+        type: integer
+      job_seeker_id:
+        type: integer
+      message:
+        type: string
+      status:
+        $ref: '#/definitions/entities.JobApplicationStatus'
+      updated_at:
+        type: string
+    type: object
+  entities.JobApplicationDecision:
+    enum:
+    - approve
+    - reject
+    type: string
+    x-enum-varnames:
+    - ApproveJobApplication
+    - RejectJobApplication
+  entities.JobApplicationPage:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/entities.EmployerJobApplication'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
+  entities.JobApplicationStatus:
+    enum:
+    - pending
+    - negotiating
+    - rejected
+    type: string
+    x-enum-varnames:
+    - JobApplicationPending
+    - JobApplicationNegotiating
+    - JobApplicationRejected
   entities.JobPostingDetails:
     properties:
       accept_under_18:
@@ -358,6 +429,12 @@ definitions:
       data:
         $ref: '#/definitions/general.AdminEmployerResponse'
       message:
+        description: Present for a saved decision on an existing account.
+        type: string
+      status:
+        description: Present on final rejection, after account deletion.
+        enum:
+        - rejected
         type: string
     type: object
   general.AdminEmployerSummary:
@@ -519,6 +596,12 @@ definitions:
       data:
         $ref: '#/definitions/general.AdminJobSeekerResponse'
       message:
+        description: Present for a saved decision on an existing account.
+        type: string
+      status:
+        description: Present on final rejection, after account deletion.
+        enum:
+        - rejected
         type: string
     type: object
   general.AdminJobSeekersResponse:
@@ -598,6 +681,12 @@ definitions:
       data:
         $ref: '#/definitions/general.AdminParentResponse'
       message:
+        description: Present for a saved decision on an existing account.
+        type: string
+      status:
+        description: Present on final rejection, after account deletion.
+        enum:
+        - rejected
         type: string
     type: object
   general.AdminParentsResponse:
@@ -611,22 +700,32 @@ definitions:
     type: object
   general.AdminReviewRequest:
     properties:
-      approved:
-        type: boolean
       correction_attempts:
+        description: Copy the value from the profile under review. Required after
+          a user resubmits.
+        example: 0
         maximum: 5
         minimum: 0
         type: integer
       field_issues:
+        description: Field-specific feedback for a rejection. Field names match the
+          account's editable signup fields or document parts.
         items:
           $ref: '#/definitions/valueobjects.SignupFieldIssue'
         maxItems: 30
         type: array
       message:
         example: Please submit a clearer video
+        maxLength: 1000
+        type: string
+      status:
+        enum:
+        - approved
+        - rejected
+        example: rejected
         type: string
     required:
-    - approved
+    - status
     type: object
   general.CitiesResponse:
     properties:
@@ -1381,6 +1480,20 @@ definitions:
         example: Account deleted successfully
         type: string
     type: object
+  shared.decideJobApplicationRequest:
+    properties:
+      decision:
+        $ref: '#/definitions/entities.JobApplicationDecision'
+    required:
+    - decision
+    type: object
+  shared.submitJobApplicationRequest:
+    properties:
+      message:
+        example: برای همکاری در این پروژه علاقه‌مندم.
+        maxLength: 2000
+        type: string
+    type: object
   usecase.JobPostingAttachmentDownload:
     properties:
       content_type:
@@ -1531,10 +1644,17 @@ definitions:
   usecase.SignupForm:
     properties:
       correction_attempts:
+        example: 1
+        maximum: 5
+        minimum: 0
         type: integer
       corrections_remaining:
+        example: 4
+        maximum: 5
+        minimum: 0
         type: integer
       created_at:
+        format: date-time
         type: string
       data:
         type: object
@@ -1547,19 +1667,22 @@ definitions:
           $ref: '#/definitions/valueobjects.SignupFieldIssue'
         type: array
       max_corrections:
+        example: 5
         type: integer
       review_message:
         type: string
       reviewed_at:
+        format: date-time
         type: string
       status:
         enum:
         - pending
         - needs_correction
         - approved
-        - cancelled
+        - rejected
         type: string
       submitted_at:
+        format: date-time
         type: string
       tracking_code:
         type: string
@@ -1567,8 +1690,11 @@ definitions:
   valueobjects.SignupFieldIssue:
     properties:
       field:
+        example: identity_document
         type: string
       message:
+        example: Upload a clearer image
+        maxLength: 1000
         type: string
     required:
     - field
@@ -1577,29 +1703,39 @@ definitions:
   valueobjects.SignupReviewStatus:
     properties:
       correction_attempts:
+        example: 1
+        maximum: 5
+        minimum: 0
         type: integer
       corrections_remaining:
+        example: 4
+        maximum: 5
+        minimum: 0
         type: integer
       created_at:
+        format: date-time
         type: string
       field_issues:
         items:
           $ref: '#/definitions/valueobjects.SignupFieldIssue'
         type: array
       max_corrections:
+        example: 5
         type: integer
       review_message:
         type: string
       reviewed_at:
+        format: date-time
         type: string
       status:
         enum:
         - pending
         - needs_correction
         - approved
-        - cancelled
+        - rejected
         type: string
       submitted_at:
+        format: date-time
         type: string
       tracking_code:
         type: string
@@ -1764,9 +1900,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Records the decision, optional message, and review time. Approved
-        employers can manage job postings. Employers can see their current review
-        status and message in /me.
+      description: |-
+        Set status to approved or rejected. Records the optional message and review time. Approved employers can manage job postings. Employers can see their current review status and message in /me. Rejecting the fifth corrected submission deletes the account and its postings, and returns status rejected. If the employer wallet has a balance, final rejection returns HTTP 409 and the account stays pending.
+        Approval example: {"status":"approved","correction_attempts":0}. Correction request example: {"status":"rejected","correction_attempts":0,"field_issues":[{"field":"identity_document","message":"Upload a clearer image"}]}.
+        Maximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {"status":"rejected"} after account deletion.
       parameters:
       - description: Employer ID
         in: path
@@ -1784,7 +1921,8 @@ paths:
       - application/json
       responses:
         "200":
-          description: OK
+          description: Review saved with message and data, or final rejection with
+            status only
           schema:
             $ref: '#/definitions/general.AdminEmployerReviewResponse'
         "400":
@@ -1987,12 +2125,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Minors require a connected parent before review and remain pending
-        until that parent also receives admin approval. Adults aged 18 and above need
-        only their own admin approval; the optional parent stage is not required.
-        Submit approved=true or false; message is optional. The decision and message
-        are visible in job seeker login and /me responses. Rejection without a message
-        uses a default message.
+      description: |-
+        Minors require a connected parent before review and remain pending until that parent also receives admin approval. Adults aged 18 and above need only their own admin approval; the optional parent stage is not required. Set status to approved or rejected. The message is optional. The decision and message are visible in job seeker login and /me responses. Rejection without a message uses a default message. Rejecting the fifth corrected submission deletes the account and returns status rejected.
+        Approval example: {"status":"approved","correction_attempts":0}. Correction request example: {"status":"rejected","correction_attempts":0,"field_issues":[{"field":"identity_document","message":"Upload a clearer image"}]}.
+        Maximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {"status":"rejected"} after account deletion.
       parameters:
       - description: Job seeker ID
         in: path
@@ -2010,7 +2146,8 @@ paths:
       - application/json
       responses:
         "200":
-          description: OK
+          description: Review saved with message and data, or final rejection with
+            status only
           schema:
             $ref: '#/definitions/general.AdminJobSeekerReviewResponse'
         "400":
@@ -2217,10 +2354,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Submit approved=true or false with an optional message. A parent's
-        admin review does not overwrite their children's own admin review decisions,
-        but controls overall acceptance for all linked minors. Rejecting a parent
-        returns those minors to pending; adults do not depend on parent approval.
+      description: |-
+        Set status to approved or rejected with an optional message. A parent's admin review does not overwrite their children's own admin review decisions, but controls overall acceptance for all linked minors. Rejecting a parent returns those minors to pending; adults do not depend on parent approval. Rejecting the fifth corrected submission deletes the account and returns status rejected.
+        Approval example: {"status":"approved","correction_attempts":0}. Correction request example: {"status":"rejected","correction_attempts":0,"field_issues":[{"field":"identity_document","message":"Upload a clearer image"}]}.
+        Maximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {"status":"rejected"} after account deletion.
       parameters:
       - description: Parent ID
         in: path
@@ -2238,7 +2375,8 @@ paths:
       - application/json
       responses:
         "200":
-          description: OK
+          description: Review saved with message and data, or final rejection with
+            status only
           schema:
             $ref: '#/definitions/general.AdminParentReviewResponse'
         "400":
@@ -2289,6 +2427,115 @@ paths:
       summary: List cities in Iran
       tags:
       - Locations
+  /employer/applications:
+    get:
+      description: Returns applications for the authenticated individual or legal
+        employer's postings, newest first.
+      operationId: listEmployerJobApplications
+      parameters:
+      - description: Filter by posting ID
+        in: query
+        minimum: 1
+        name: job_posting_id
+        type: integer
+      - description: Filter by application status
+        enum:
+        - pending
+        - negotiating
+        - rejected
+        in: query
+        name: status
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Number of results to skip
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.JobApplicationPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List applications for the employer's postings
+      tags:
+      - Job applications
+  /employer/applications/{id}/decision:
+    put:
+      consumes:
+      - application/json
+      description: Only the posting owner can decide a pending application. Approve
+        moves it to negotiating. Reject moves it to rejected. Repeating the same decision
+        returns the saved state.
+      operationId: decideJobApplication
+      parameters:
+      - description: Application ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Approve or reject the application
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/shared.decideJobApplicationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.JobApplication'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve or reject a job application
+      tags:
+      - Job applications
   /employer/internship-postings:
     post:
       consumes:
@@ -3198,6 +3445,11 @@ paths:
       - Password reset
   /individual-employers/signup:
     get:
+      description: Returns the current form and tracking status for the signed-in
+        account. Data contains the role's saved profile and verified phone. Birth
+        dates are returned as Jalali YYYY/MM/DD. Invitation codes are used during
+        initial signup. Document URLs are keyed by multipart field name and expire
+        after five minutes. Passwords are write-only.
       produces:
       - application/json
       responses:
@@ -3381,68 +3633,136 @@ paths:
     put:
       consumes:
       - multipart/form-data
-      description: Only available in needs_correction. Send the current correction_attempts
-        and changed fields. Omitted fields and files retain their saved values. Document
-        parts must match the role's signup file names.
+      description: |-
+        Call with the account token in needs_correction. Copy correction_attempts from GET signup. Send at least one changed field or replacement file. Omitted fields and files keep their saved values.
+        To change the Jalali birth date, send birth_year, birth_month and birth_day together. Set business_name, business_activity, website, email or business_license to JSON null in data to clear it.
+        Password must be 12–72 bytes and contain uppercase, lowercase, a digit and a symbol. Changing it requires login again. If included, phone must match the verified number. Maximum multipart request size: 61 MiB.
       parameters:
-      - description: Current number of submitted corrections
+      - description: Correction count on the form, before this submission
         in: formData
+        maximum: 4
+        minimum: 0
         name: correction_attempts
         required: true
         type: integer
-      - description: JSON object with changed fields
+      - description: Optional JSON patch for existing clients, up to 64 KiB. Use each
+          field in only one place.
+        example: '{"business_name":"Studio"}'
         in: formData
         name: data
         type: string
-      - description: Replacement identity document
+      - description: First name
+        in: formData
+        name: first_name
+        type: string
+      - description: Last name
+        in: formData
+        name: last_name
+        type: string
+      - description: Father name
+        in: formData
+        name: father_name
+        type: string
+      - description: Ten-digit national code with valid checksum
+        in: formData
+        name: national_code
+        type: string
+      - description: Gender
+        enum:
+        - female
+        - male
+        in: formData
+        name: gender
+        type: string
+      - description: Jalali year
+        in: formData
+        name: birth_year
+        type: integer
+      - description: Jalali month
+        in: formData
+        name: birth_month
+        type: integer
+      - description: Jalali day
+        in: formData
+        name: birth_day
+        type: integer
+      - description: Province from signup-options
+        in: formData
+        name: province
+        type: string
+      - description: City belonging to selected province
+        in: formData
+        name: city
+        type: string
+      - description: Full residence address
+        in: formData
+        name: address
+        type: string
+      - description: Ten-digit postal code
+        in: formData
+        name: postal_code
+        type: string
+      - description: Business or trade name
+        in: formData
+        name: business_name
+        type: string
+      - description: Business activity
+        in: formData
+        name: business_activity
+        type: string
+      - description: HTTP or HTTPS website/social page URL
+        in: formData
+        name: website
+        type: string
+      - description: Has legal guardian
+        in: formData
+        name: has_legal_guardian
+        type: boolean
+      - description: Current verified phone, if included in the form
+        in: formData
+        name: phone
+        type: string
+      - description: Email address
+        in: formData
+        name: email
+        type: string
+      - description: Password (12-72 bytes)
+        in: formData
+        name: password
+        type: string
+      - description: First page of identity document (PDF/PNG/JPEG, <=5 MiB)
         in: formData
         name: identity_document
         type: file
-      - description: Replacement verification video for job seekers and employers
-        in: formData
-        name: verification_video
-        type: file
-      - description: Replacement consent video for parents
-        in: formData
-        name: consent_video
-        type: file
-      - description: Replacement business license for individual employers
+      - description: Optional business license (PDF/PNG/JPEG, <=5 MiB)
         in: formData
         name: business_license
         type: file
-      - description: Replacement establishment document for legal employers
+      - description: Identity video (MP4/MOV/WebM, 1-20 seconds, <=50 MiB)
         in: formData
-        name: establishment_document
-        type: file
-      - description: Replacement activity license for legal employers
-        in: formData
-        name: activity_license
-        type: file
-      - description: Replacement authorization document for legal employers
-        in: formData
-        name: authorization_document
+        name: verification_video
         type: file
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: Pending review, with correction_attempts incremented
           schema:
             $ref: '#/definitions/valueobjects.SignupReviewStatus'
         "400":
-          description: Bad Request
+          description: Invalid fields, files, multipart data or empty correction
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "401":
-          description: Unauthorized
+          description: Missing, invalid or expired account token
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "409":
-          description: Conflict
+          description: Stale correction count, wrong signup status or duplicate identity
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "413":
-          description: Request Entity Too Large
+          description: Multipart body exceeds the role limit
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "500":
@@ -3455,7 +3775,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Correct the signup form and return it to admin review
+      summary: Correct the individual employer signup and return it to admin review
       tags:
       - Signup review
   /individual-employers/signup-options:
@@ -3473,13 +3793,9 @@ paths:
       - Individual employers
   /individual-employers/signup/status:
     get:
-      description: Supply X-Signup-Tracking-Code from verify-otp, or authenticate
-        with the account's bearer token. The tracking code stays valid after cancellation.
-      parameters:
-      - description: Signup tracking code
-        in: header
-        name: X-Signup-Tracking-Code
-        type: string
+      description: |-
+        In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.
+        Pending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.
       produces:
       - application/json
       responses:
@@ -3499,6 +3815,9 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      - SignupTrackingCode: []
       summary: Track signup review and correction opportunities
       tags:
       - Signup review
@@ -3968,6 +4287,57 @@ paths:
       summary: Search the job seeker dashboard opportunities
       tags:
       - Job seekers
+  /job-seekers/opportunities/{id}/applications:
+    post:
+      consumes:
+      - application/json
+      description: The authenticated job seeker can apply once per published work
+        or internship opportunity while applications are open. The message is optional.
+      operationId: submitJobApplication
+      parameters:
+      - description: Opportunity ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Optional application message
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/shared.submitJobApplicationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.JobApplication'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Submit an application for an opportunity
+      tags:
+      - Job seekers
   /job-seekers/opportunities/{id}/saved:
     delete:
       parameters:
@@ -4324,6 +4694,11 @@ paths:
       - Password reset
   /job-seekers/signup:
     get:
+      description: Returns the current form and tracking status for the signed-in
+        account. Data contains the role's saved profile and verified phone. Birth
+        dates are returned as Jalali YYYY/MM/DD. Invitation codes are used during
+        initial signup. Document URLs are keyed by multipart field name and expire
+        after five minutes. Passwords are write-only.
       produces:
       - application/json
       responses:
@@ -4480,68 +4855,115 @@ paths:
     put:
       consumes:
       - multipart/form-data
-      description: Only available in needs_correction. Send the current correction_attempts
-        and changed fields. Omitted fields and files retain their saved values. Document
-        parts must match the role's signup file names.
+      description: |-
+        Call with the account token in needs_correction. Copy correction_attempts from GET signup. Send at least one changed field or replacement file. Omitted fields and files keep their saved values.
+        To change the Jalali birth date, send birth_year, birth_month and birth_day together. Repeat the interests form field for each selected value.
+        Password must be 8–72 bytes. Changing it requires login again. If included, phone must match the verified number. Maximum multipart request size: 56 MiB.
       parameters:
-      - description: Current number of submitted corrections
+      - description: Correction count on the form, before this submission
         in: formData
+        maximum: 4
+        minimum: 0
         name: correction_attempts
         required: true
         type: integer
-      - description: JSON object with changed fields
+      - description: Optional JSON patch for existing clients, up to 64 KiB. Use each
+          field in only one place.
+        example: '{"last_name":"Ahmadi"}'
         in: formData
         name: data
         type: string
-      - description: Replacement identity document
+      - description: First name
+        in: formData
+        name: first_name
+        type: string
+      - description: Last name
+        in: formData
+        name: last_name
+        type: string
+      - description: Ten-digit national code
+        in: formData
+        name: national_code
+        type: string
+      - description: Province from GET /v1/provinces
+        in: formData
+        name: province
+        type: string
+      - description: City matching the selected province
+        in: formData
+        name: city
+        type: string
+      - description: Address
+        in: formData
+        name: address
+        type: string
+      - description: Ten-digit postal code
+        in: formData
+        name: postal_code
+        type: string
+      - description: Jalali birth year
+        in: formData
+        name: birth_year
+        type: integer
+      - description: Jalali birth month
+        in: formData
+        name: birth_month
+        type: integer
+      - description: Jalali birth day
+        in: formData
+        name: birth_day
+        type: integer
+      - description: Gender
+        enum:
+        - female
+        - male
+        in: formData
+        name: gender
+        type: string
+      - collectionFormat: multi
+        description: One to ten unique interests from signup-options
+        in: formData
+        items:
+          type: string
+        name: interests
+        type: array
+      - description: Current verified phone, if included in the form
+        in: formData
+        name: phone
+        type: string
+      - description: Password (8-72 bytes)
+        in: formData
+        name: password
+        type: string
+      - description: First page of birth certificate (PNG/JPEG, <=5 MiB)
         in: formData
         name: identity_document
         type: file
-      - description: Replacement verification video for job seekers and employers
+      - description: Verification video (MP4/MOV/WebM, 1-20 seconds, <=50 MiB)
         in: formData
         name: verification_video
-        type: file
-      - description: Replacement consent video for parents
-        in: formData
-        name: consent_video
-        type: file
-      - description: Replacement business license for individual employers
-        in: formData
-        name: business_license
-        type: file
-      - description: Replacement establishment document for legal employers
-        in: formData
-        name: establishment_document
-        type: file
-      - description: Replacement activity license for legal employers
-        in: formData
-        name: activity_license
-        type: file
-      - description: Replacement authorization document for legal employers
-        in: formData
-        name: authorization_document
         type: file
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: Pending review, with correction_attempts incremented
           schema:
             $ref: '#/definitions/valueobjects.SignupReviewStatus'
         "400":
-          description: Bad Request
+          description: Invalid fields, files, multipart data or empty correction
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "401":
-          description: Unauthorized
+          description: Missing, invalid or expired account token
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "409":
-          description: Conflict
+          description: Stale correction count, wrong signup status or duplicate identity
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "413":
-          description: Request Entity Too Large
+          description: Multipart body exceeds the role limit
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "500":
@@ -4554,7 +4976,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Correct the signup form and return it to admin review
+      summary: Correct the job seeker signup and return it to admin review
       tags:
       - Signup review
   /job-seekers/signup-options:
@@ -4573,13 +4995,9 @@ paths:
       - Job seekers
   /job-seekers/signup/status:
     get:
-      description: Supply X-Signup-Tracking-Code from verify-otp, or authenticate
-        with the account's bearer token. The tracking code stays valid after cancellation.
-      parameters:
-      - description: Signup tracking code
-        in: header
-        name: X-Signup-Tracking-Code
-        type: string
+      description: |-
+        In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.
+        Pending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.
       produces:
       - application/json
       responses:
@@ -4599,6 +5017,9 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      - SignupTrackingCode: []
       summary: Track signup review and correction opportunities
       tags:
       - Signup review
@@ -4962,6 +5383,11 @@ paths:
       - Password reset
   /legal-employers/signup:
     get:
+      description: Returns the current form and tracking status for the signed-in
+        account. Data contains the role's saved profile and verified phone. Birth
+        dates are returned as Jalali YYYY/MM/DD. Invitation codes are used during
+        initial signup. Document URLs are keyed by multipart field name and expire
+        after five minutes. Passwords are write-only.
       produces:
       - application/json
       responses:
@@ -5186,68 +5612,172 @@ paths:
     put:
       consumes:
       - multipart/form-data
-      description: Only available in needs_correction. Send the current correction_attempts
-        and changed fields. Omitted fields and files retain their saved values. Document
-        parts must match the role's signup file names.
+      description: |-
+        Call with the account token in needs_correction. Copy correction_attempts from GET signup. Send at least one changed field or replacement file. Omitted fields and files keep their saved values.
+        Repeat the activities form field for each selected value. Set website, email or an optional license or authorization document to JSON null in data to clear it. Conditional documents must be present after the change.
+        Password must be 12–72 bytes and contain uppercase, lowercase, a digit and a symbol. Changing it requires login again. If included, phone must match the verified number. Maximum multipart request size: 76 MiB.
       parameters:
-      - description: Current number of submitted corrections
+      - description: Correction count on the form, before this submission
         in: formData
+        maximum: 4
+        minimum: 0
         name: correction_attempts
         required: true
         type: integer
-      - description: JSON object with changed fields
+      - description: Optional JSON patch for existing clients, up to 64 KiB. Use each
+          field in only one place.
+        example: '{"company_name":"Studio"}'
         in: formData
         name: data
         type: string
-      - description: Replacement identity document
+      - description: Registered company or organization name
         in: formData
-        name: identity_document
-        type: file
-      - description: Replacement verification video for job seekers and employers
+        name: company_name
+        type: string
+      - description: Legal entity type
+        enum:
+        - limited_liability
+        - private_joint_stock
+        - public_joint_stock
+        - cooperative
+        - institution
+        - organization
         in: formData
-        name: verification_video
-        type: file
-      - description: Replacement consent video for parents
+        name: legal_entity_type
+        type: string
+      - description: Eleven-digit company national identifier
         in: formData
-        name: consent_video
-        type: file
-      - description: Replacement business license for individual employers
+        name: company_national_id
+        type: string
+      - description: Registration number (1-30 digits)
         in: formData
-        name: business_license
-        type: file
-      - description: Replacement establishment document for legal employers
+        name: registration_number
+        type: string
+      - description: Twelve-digit economic code
+        in: formData
+        name: economic_code
+        type: string
+      - description: Province from signup-options
+        in: formData
+        name: province
+        type: string
+      - description: City belonging to selected province
+        in: formData
+        name: city
+        type: string
+      - description: Registered office address
+        in: formData
+        name: address
+        type: string
+      - description: Ten-digit postal code
+        in: formData
+        name: postal_code
+        type: string
+      - description: Representative first name
+        in: formData
+        name: representative_first_name
+        type: string
+      - description: Representative last name
+        in: formData
+        name: representative_last_name
+        type: string
+      - description: Representative authority; attorney requires authorization_document
+        enum:
+        - ceo
+        - authorized_signatory
+        - attorney
+        in: formData
+        name: representative_position
+        type: string
+      - description: Representative gender
+        enum:
+        - female
+        - male
+        in: formData
+        name: representative_gender
+        type: string
+      - description: Representative ten-digit national code with valid checksum
+        in: formData
+        name: representative_national_code
+        type: string
+      - description: Organization has a tax file
+        in: formData
+        name: has_tax_file
+        type: boolean
+      - collectionFormat: multi
+        description: Select 1-10 distinct activity areas from signup-options; repeat
+          this form key for each choice
+        in: formData
+        items:
+          type: string
+        name: activities
+        type: array
+      - description: HTTP or HTTPS website/social page URL
+        in: formData
+        name: website
+        type: string
+      - description: Whether the organization's activity requires a license; requires
+          activity_license when true
+        in: formData
+        name: requires_activity_license
+        type: boolean
+      - description: Current verified phone, if included in the form
+        in: formData
+        name: phone
+        type: string
+      - description: Email address
+        in: formData
+        name: email
+        type: string
+      - description: 'Password: 12-72 bytes, uppercase, lowercase, digit and symbol'
+        in: formData
+        name: password
+        type: string
+      - description: Establishment notice or official gazette (PDF/PNG/JPEG, <=5 MiB)
         in: formData
         name: establishment_document
         type: file
-      - description: Replacement activity license for legal employers
+      - description: Representative first page of identity document (PDF/PNG/JPEG,
+          <=5 MiB)
+        in: formData
+        name: identity_document
+        type: file
+      - description: License; required when requires_activity_license=true (PDF/PNG/JPEG,
+          <=5 MiB)
         in: formData
         name: activity_license
         type: file
-      - description: Replacement authorization document for legal employers
+      - description: Power of attorney; required for attorney position (PDF/PNG/JPEG,
+          <=5 MiB)
         in: formData
         name: authorization_document
+        type: file
+      - description: Representative identity video (MP4/MOV/WebM, 1-20 seconds, <=50
+          MiB)
+        in: formData
+        name: verification_video
         type: file
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: Pending review, with correction_attempts incremented
           schema:
             $ref: '#/definitions/valueobjects.SignupReviewStatus'
         "400":
-          description: Bad Request
+          description: Invalid fields, files, multipart data or empty correction
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "401":
-          description: Unauthorized
+          description: Missing, invalid or expired account token
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "409":
-          description: Conflict
+          description: Stale correction count, wrong signup status or duplicate identity
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "413":
-          description: Request Entity Too Large
+          description: Multipart body exceeds the role limit
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "500":
@@ -5260,7 +5790,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Correct the signup form and return it to admin review
+      summary: Correct the legal employer signup and return it to admin review
       tags:
       - Signup review
   /legal-employers/signup-options:
@@ -5278,13 +5808,9 @@ paths:
       - Legal employers
   /legal-employers/signup/status:
     get:
-      description: Supply X-Signup-Tracking-Code from verify-otp, or authenticate
-        with the account's bearer token. The tracking code stays valid after cancellation.
-      parameters:
-      - description: Signup tracking code
-        in: header
-        name: X-Signup-Tracking-Code
-        type: string
+      description: |-
+        In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.
+        Pending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.
       produces:
       - application/json
       responses:
@@ -5304,6 +5830,9 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      - SignupTrackingCode: []
       summary: Track signup review and correction opportunities
       tags:
       - Signup review
@@ -5914,6 +6443,11 @@ paths:
       - Password reset
   /parents/signup:
     get:
+      description: Returns the current form and tracking status for the signed-in
+        account. Data contains the role's saved profile and verified phone. Birth
+        dates are returned as Jalali YYYY/MM/DD. Invitation codes are used during
+        initial signup. Document URLs are keyed by multipart field name and expire
+        after five minutes. Passwords are write-only.
       produces:
       - application/json
       responses:
@@ -6019,68 +6553,86 @@ paths:
     put:
       consumes:
       - multipart/form-data
-      description: Only available in needs_correction. Send the current correction_attempts
-        and changed fields. Omitted fields and files retain their saved values. Document
-        parts must match the role's signup file names.
+      description: |-
+        Call with the account token in needs_correction. Copy correction_attempts from GET signup. Send at least one changed field or replacement file. Omitted fields and files keep their saved values.
+        Relationship accepts father, mother or guardian.
+        Password must be 8–72 bytes. Changing it requires login again. If included, phone must match the verified number. Maximum multipart request size: 56 MiB.
       parameters:
-      - description: Current number of submitted corrections
+      - description: Correction count on the form, before this submission
         in: formData
+        maximum: 4
+        minimum: 0
         name: correction_attempts
         required: true
         type: integer
-      - description: JSON object with changed fields
+      - description: Optional JSON patch for existing clients, up to 64 KiB. Use each
+          field in only one place.
+        example: '{"relationship":"guardian"}'
         in: formData
         name: data
         type: string
-      - description: Replacement identity document
+      - description: Original invitation field, accepted for form compatibility. Account
+          authorization comes from BearerAuth.
+        in: formData
+        name: code
+        type: string
+      - description: Relationship
+        enum:
+        - father
+        - mother
+        - guardian
+        in: formData
+        name: relationship
+        type: string
+      - description: Password (8-72 bytes)
+        in: formData
+        name: password
+        type: string
+      - description: Existing consent. If sent, must be true.
+        in: formData
+        name: consent_accepted
+        type: boolean
+      - description: First page of parent identity document (PNG/JPEG, <=5 MiB)
         in: formData
         name: identity_document
         type: file
-      - description: Replacement verification video for job seekers and employers
-        in: formData
-        name: verification_video
-        type: file
-      - description: Replacement consent video for parents
+      - description: Parent consent video (MP4/MOV/WebM, 1-20 seconds, <=50 MiB)
         in: formData
         name: consent_video
         type: file
-      - description: Replacement business license for individual employers
+      - description: First name saved from the invitation
         in: formData
-        name: business_license
-        type: file
-      - description: Replacement establishment document for legal employers
+        name: first_name
+        type: string
+      - description: Last name saved from the invitation
         in: formData
-        name: establishment_document
-        type: file
-      - description: Replacement activity license for legal employers
+        name: last_name
+        type: string
+      - description: Current verified phone, if included in the form
         in: formData
-        name: activity_license
-        type: file
-      - description: Replacement authorization document for legal employers
-        in: formData
-        name: authorization_document
-        type: file
+        name: phone
+        type: string
       produces:
       - application/json
       responses:
         "200":
-          description: OK
+          description: Pending review, with correction_attempts incremented
           schema:
             $ref: '#/definitions/valueobjects.SignupReviewStatus'
         "400":
-          description: Bad Request
+          description: Invalid fields, files, multipart data or empty correction
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "401":
-          description: Unauthorized
+          description: Missing, invalid or expired account token
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "409":
-          description: Conflict
+          description: Stale correction count, wrong signup status or duplicate identity
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "413":
-          description: Request Entity Too Large
+          description: Multipart body exceeds the role limit
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "500":
@@ -6093,18 +6645,14 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Correct the signup form and return it to admin review
+      summary: Correct the parent signup and return it to admin review
       tags:
       - Signup review
   /parents/signup/status:
     get:
-      description: Supply X-Signup-Tracking-Code from verify-otp, or authenticate
-        with the account's bearer token. The tracking code stays valid after cancellation.
-      parameters:
-      - description: Signup tracking code
-        in: header
-        name: X-Signup-Tracking-Code
-        type: string
+      description: |-
+        In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.
+        Pending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.
       produces:
       - application/json
       responses:
@@ -6124,6 +6672,9 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      - SignupTrackingCode: []
       summary: Track signup review and correction opportunities
       tags:
       - Signup review
@@ -6238,5 +6789,11 @@ securityDefinitions:
       Authorization: Bearer <access_token>.'
     in: header
     name: Authorization
+    type: apiKey
+  SignupTrackingCode:
+    description: Enter the tracking_code from verify-otp. This credential is used
+      only on GET signup/status and takes precedence over BearerAuth there.
+    in: header
+    name: X-Signup-Tracking-Code
     type: apiKey
 swagger: "2.0"

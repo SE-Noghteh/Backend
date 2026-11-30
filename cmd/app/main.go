@@ -24,6 +24,10 @@ import (
 // @in header
 // @name Authorization
 // @description Swagger authorizes automatically after login. Manual entry accepts access_token or Bearer followed by access_token. Other API clients must send Authorization: Bearer <access_token>.
+// @securityDefinitions.apikey SignupTrackingCode
+// @in header
+// @name X-Signup-Tracking-Code
+// @description Enter the tracking_code from verify-otp. This credential is used only on GET signup/status and takes precedence over BearerAuth there.
 func main() {
 	gin.DisableConsoleColor()
 	ginEngine := gin.New()

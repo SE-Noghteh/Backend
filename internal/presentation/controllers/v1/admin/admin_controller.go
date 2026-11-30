@@ -1,9 +1,12 @@
 package admin
 
 import (
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 
 	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/entities"
@@ -30,11 +33,28 @@ type AdminLoginResponse struct {
 	Username string `json:"username"`
 } // @name general.AdminLoginResponse
 type AdminReviewRequest struct {
-	FieldIssues        []valueobjects.SignupFieldIssue `json:"field_issues" binding:"max=30,dive"`
-	CorrectionAttempts *int                            `json:"correction_attempts" minimum:"0" maximum:"5"`
-	Approved           *bool                           `json:"approved" binding:"required"`
-	Message            string                          `json:"message" example:"Please submit a clearer video"`
+	// Field-specific feedback for a rejection. Field names match the account's editable signup fields or document parts.
+	FieldIssues []valueobjects.SignupFieldIssue `json:"field_issues" binding:"max=30,dive" maxItems:"30"`
+	// Copy the value from the profile under review. Required after a user resubmits.
+	CorrectionAttempts *int                    `json:"correction_attempts" minimum:"0" maximum:"5" example:"0"`
+	Status             enums.AdminReviewStatus `json:"status" binding:"required,oneof=approved rejected" swaggertype:"string" enums:"approved,rejected" example:"rejected"`
+	Message            string                  `json:"message" maxLength:"1000" example:"Please submit a clearer video"`
 } // @name general.AdminReviewRequest
+
+func receiveAdminReview(ctx *gin.Context) (usecase.AdminReviewDecision, bool) {
+	ctx.Header("Cache-Control", "no-store")
+	var in AdminReviewRequest
+	decoder := controllers.StrictJSONDecoder(ctx, shared.MaxJSONBodyBytes)
+	if err := decoder.Decode(&in); err != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) || binding.Validator.ValidateStruct(&in) != nil {
+		controllers.RespondErrorMessage(ctx, http.StatusBadRequest, "errors.invalidJSON")
+		return usecase.AdminReviewDecision{}, false
+	}
+	return usecase.AdminReviewDecision{
+		Status: in.Status, Message: in.Message, FieldIssues: in.FieldIssues,
+		ExpectedCorrectionAttempt: in.CorrectionAttempts, Reviewer: middleware.CurrentAdmin(ctx),
+	}, true
+}
+
 type AdminJobSeekerResponse struct {
 	jobseeker.JobSeekerIdentity
 	NationalCode         string           `json:"national_code"`
@@ -64,16 +84,19 @@ type AdminParentsResponse struct {
 	Data  []AdminParentResponse `json:"data"`
 	Total int64                 `json:"total"`
 } // @name general.AdminParentsResponse
-type AdminSignupCancellationResponse struct {
-	Status string `json:"status" example:"cancelled"`
-}
 type AdminJobSeekerReviewResponse struct {
-	Message string                 `json:"message"`
-	Data    AdminJobSeekerResponse `json:"data"`
+	// Present for a saved decision on an existing account.
+	Message string                  `json:"message,omitempty"`
+	Data    *AdminJobSeekerResponse `json:"data,omitempty"`
+	// Present on final rejection, after account deletion.
+	Status string `json:"status,omitempty" enums:"rejected"`
 } // @name general.AdminJobSeekerReviewResponse
 type AdminParentReviewResponse struct {
-	Message string              `json:"message"`
-	Data    AdminParentResponse `json:"data"`
+	// Present for a saved decision on an existing account.
+	Message string               `json:"message,omitempty"`
+	Data    *AdminParentResponse `json:"data,omitempty"`
+	// Present on final rejection, after account deletion.
+	Status string `json:"status,omitempty" enums:"rejected"`
 } // @name general.AdminParentReviewResponse
 
 func adminJobSeeker(p *entities.JobSeeker) AdminJobSeekerResponse {
@@ -236,14 +259,16 @@ func (c *AdminController) JobSeekerIdentityDocument(ctx *gin.Context) {
 
 // ReviewJobSeeker godoc
 // @Summary Approve or reject a job seeker
-// @Description Minors require a connected parent before review and remain pending until that parent also receives admin approval. Adults aged 18 and above need only their own admin approval; the optional parent stage is not required. Submit approved=true or false; message is optional. The decision and message are visible in job seeker login and /me responses. Rejection without a message uses a default message.
+// @Description Minors require a connected parent before review and remain pending until that parent also receives admin approval. Adults aged 18 and above need only their own admin approval; the optional parent stage is not required. Set status to approved or rejected. The message is optional. The decision and message are visible in job seeker login and /me responses. Rejection without a message uses a default message. Rejecting the fifth corrected submission deletes the account and returns status rejected.
+// @Description Approval example: {"status":"approved","correction_attempts":0}. Correction request example: {"status":"rejected","correction_attempts":0,"field_issues":[{"field":"identity_document","message":"Upload a clearer image"}]}.
+// @Description Maximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {"status":"rejected"} after account deletion.
 // @Tags Admin
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path int true "Job seeker ID"
 // @Param request body AdminReviewRequest true "Approval decision, field issues for rejection and the current correction count"
-// @Success 200 {object} AdminJobSeekerReviewResponse
+// @Success 200 {object} AdminJobSeekerReviewResponse "Review saved with message and data, or final rejection with status only"
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
 // @Router /admin/job-seekers/{id}/review [post]
 func (c *AdminController) ReviewJobSeeker(ctx *gin.Context) {
@@ -251,24 +276,25 @@ func (c *AdminController) ReviewJobSeeker(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	var in AdminReviewRequest
-	if !shared.ReceiveAccountJSON(ctx, &in) {
+	in, ok := receiveAdminReview(ctx)
+	if !ok {
 		return
 	}
-	row, err := c.service.ReviewJobSeeker(ctx.Request.Context(), id, usecase.AdminReviewDecision{Approved: *in.Approved, Message: in.Message, FieldIssues: in.FieldIssues, ExpectedCorrectionAttempt: in.CorrectionAttempts, Reviewer: middleware.CurrentAdmin(ctx)})
+	row, err := c.service.ReviewJobSeeker(ctx.Request.Context(), id, in)
 	if err != nil {
 		controllers.RespondError(ctx, err)
 		return
 	}
 	if row.SignupCancelled {
-		controllers.RespondJSON(ctx, http.StatusOK, AdminSignupCancellationResponse{Status: "cancelled"})
+		controllers.RespondJSON(ctx, http.StatusOK, AdminJobSeekerReviewResponse{Status: valueobjects.SignupReviewRejected})
 		return
 	}
 	message := controllers.Translate(ctx, "successMessage.jobSeekerApproved")
-	if !*in.Approved {
+	if in.Status == enums.AdminReviewRejected {
 		message = controllers.Translate(ctx, "successMessage.jobSeekerRejected")
 	}
-	controllers.RespondJSON(ctx, http.StatusOK, AdminJobSeekerReviewResponse{Message: message, Data: adminJobSeeker(row)})
+	data := adminJobSeeker(row)
+	controllers.RespondJSON(ctx, http.StatusOK, AdminJobSeekerReviewResponse{Message: message, Data: &data})
 }
 
 // Parents godoc
@@ -348,14 +374,16 @@ func (c *AdminController) ParentDocument(ctx *gin.Context) {
 
 // ReviewParent godoc
 // @Summary Approve or reject a parent
-// @Description Submit approved=true or false with an optional message. A parent's admin review does not overwrite their children's own admin review decisions, but controls overall acceptance for all linked minors. Rejecting a parent returns those minors to pending; adults do not depend on parent approval.
+// @Description Set status to approved or rejected with an optional message. A parent's admin review does not overwrite their children's own admin review decisions, but controls overall acceptance for all linked minors. Rejecting a parent returns those minors to pending; adults do not depend on parent approval. Rejecting the fifth corrected submission deletes the account and returns status rejected.
+// @Description Approval example: {"status":"approved","correction_attempts":0}. Correction request example: {"status":"rejected","correction_attempts":0,"field_issues":[{"field":"identity_document","message":"Upload a clearer image"}]}.
+// @Description Maximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {"status":"rejected"} after account deletion.
 // @Tags Admin
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path int true "Parent ID"
 // @Param request body AdminReviewRequest true "Approval decision, field issues for rejection and the current correction count"
-// @Success 200 {object} AdminParentReviewResponse
+// @Success 200 {object} AdminParentReviewResponse "Review saved with message and data, or final rejection with status only"
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
 // @Router /admin/parents/{id}/review [post]
 func (c *AdminController) ReviewParent(ctx *gin.Context) {
@@ -363,22 +391,23 @@ func (c *AdminController) ReviewParent(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	var in AdminReviewRequest
-	if !shared.ReceiveAccountJSON(ctx, &in) {
+	in, ok := receiveAdminReview(ctx)
+	if !ok {
 		return
 	}
-	row, err := c.service.ReviewParent(ctx.Request.Context(), id, usecase.AdminReviewDecision{Approved: *in.Approved, Message: in.Message, FieldIssues: in.FieldIssues, ExpectedCorrectionAttempt: in.CorrectionAttempts, Reviewer: middleware.CurrentAdmin(ctx)})
+	row, err := c.service.ReviewParent(ctx.Request.Context(), id, in)
 	if err != nil {
 		controllers.RespondError(ctx, err)
 		return
 	}
 	if row.SignupCancelled {
-		controllers.RespondJSON(ctx, http.StatusOK, AdminSignupCancellationResponse{Status: "cancelled"})
+		controllers.RespondJSON(ctx, http.StatusOK, AdminParentReviewResponse{Status: valueobjects.SignupReviewRejected})
 		return
 	}
 	message := controllers.Translate(ctx, "successMessage.parentApproved")
-	if !*in.Approved {
+	if in.Status == enums.AdminReviewRejected {
 		message = controllers.Translate(ctx, "successMessage.parentRejected")
 	}
-	controllers.RespondJSON(ctx, http.StatusOK, AdminParentReviewResponse{Message: message, Data: adminParent(row)})
+	data := adminParent(row)
+	controllers.RespondJSON(ctx, http.StatusOK, AdminParentReviewResponse{Message: message, Data: &data})
 }

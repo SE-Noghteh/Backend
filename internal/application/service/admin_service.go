@@ -166,6 +166,9 @@ func (s *AdminService) ParentDocumentURL(ctx context.Context, id uint64, kind st
 	}
 }
 func newAdminReview(in usecase.AdminReviewDecision, target string, role enums.AccountRole) (valueobjects.AdminReview, error) {
+	if in.Status != enums.AdminReviewApproved && in.Status != enums.AdminReviewRejected {
+		return valueobjects.AdminReview{}, domainerrors.ErrInvalidReview
+	}
 	message := strings.TrimSpace(in.Message)
 	if utf8.RuneCountInString(message) > 1000 || in.Reviewer == "" {
 		return valueobjects.AdminReview{}, fmt.Errorf("%w: message must be at most 1000 characters", domainerrors.ErrInvalidReview)
@@ -182,21 +185,17 @@ func newAdminReview(in usecase.AdminReviewDecision, target string, role enums.Ac
 		seen[issue.Field] = true
 		issues = append(issues, issue)
 	}
-	if in.Approved && len(issues) != 0 {
+	if in.Status == enums.AdminReviewApproved && len(issues) != 0 {
 		return valueobjects.AdminReview{}, fmt.Errorf("%w: field issues require a rejection", domainerrors.ErrInvalidReview)
 	}
 	if in.ExpectedCorrectionAttempt != nil && (*in.ExpectedCorrectionAttempt < 0 || *in.ExpectedCorrectionAttempt > valueobjects.MaxSignupCorrections) {
 		return valueobjects.AdminReview{}, domainerrors.ErrInvalidReview
 	}
 	now := time.Now().UTC()
-	status := enums.AdminReviewApproved
-	if !in.Approved {
-		status = enums.AdminReviewRejected
-		if message == "" {
-			message = target + " was not approved"
-		}
+	if in.Status == enums.AdminReviewRejected && message == "" {
+		message = target + " was not approved"
 	}
-	return valueobjects.AdminReview{SignupReviewMetadata: valueobjects.SignupReviewMetadata{FieldIssues: issues}, ExpectedCorrectionAttempt: in.ExpectedCorrectionAttempt, AdminApprovalStatus: status, AdminReviewMessage: message, AdminReviewedAt: &now, AdminReviewedBy: in.Reviewer}, nil
+	return valueobjects.AdminReview{SignupReviewMetadata: valueobjects.SignupReviewMetadata{FieldIssues: issues}, ExpectedCorrectionAttempt: in.ExpectedCorrectionAttempt, AdminApprovalStatus: in.Status, AdminReviewMessage: message, AdminReviewedAt: &now, AdminReviewedBy: in.Reviewer}, nil
 }
 func (s *AdminService) ReviewJobSeeker(ctx context.Context, id uint64, in usecase.AdminReviewDecision) (*entities.JobSeeker, error) {
 	review, err := newAdminReview(in, "Job seeker", enums.RoleJobSeeker)

@@ -9,22 +9,24 @@ import (
 
 const MaxSignupCorrections = 5
 
+const SignupReviewRejected = "rejected"
+
 type SignupFieldIssue struct {
-	Field   string `json:"field" binding:"required"`
-	Message string `json:"message" binding:"required"`
+	Field   string `json:"field" binding:"required" example:"identity_document"`
+	Message string `json:"message" binding:"required" maxLength:"1000" example:"Upload a clearer image"`
 }
 
 type SignupReviewStatus struct {
-	Status               string             `json:"status" enums:"pending,needs_correction,approved,cancelled"`
+	Status               string             `json:"status" enums:"pending,needs_correction,approved,rejected"`
 	TrackingCode         string             `json:"tracking_code"`
-	CreatedAt            time.Time          `json:"created_at"`
-	SubmittedAt          time.Time          `json:"submitted_at"`
-	ReviewedAt           *time.Time         `json:"reviewed_at,omitempty"`
+	CreatedAt            time.Time          `json:"created_at" format:"date-time"`
+	SubmittedAt          time.Time          `json:"submitted_at" format:"date-time"`
+	ReviewedAt           *time.Time         `json:"reviewed_at,omitempty" format:"date-time"`
 	ReviewMessage        string             `json:"review_message,omitempty"`
 	FieldIssues          []SignupFieldIssue `json:"field_issues"`
-	CorrectionAttempts   int                `json:"correction_attempts"`
-	CorrectionsRemaining int                `json:"corrections_remaining"`
-	MaxCorrections       int                `json:"max_corrections"`
+	CorrectionAttempts   int                `json:"correction_attempts" minimum:"0" maximum:"5" example:"1"`
+	CorrectionsRemaining int                `json:"corrections_remaining" minimum:"0" maximum:"5" example:"4"`
+	MaxCorrections       int                `json:"max_corrections" example:"5"`
 }
 
 type SignupReviewMetadata struct {

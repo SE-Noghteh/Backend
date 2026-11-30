@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -104,6 +105,9 @@ func (s *SignupReviewService) Resubmit(ctx context.Context, role enums.AccountRo
 		if err != nil {
 			return err
 		}
+		if len(changes) == 0 && len(files) == 0 {
+			return domainerrors.ErrInvalidSignup
+		}
 		if len(files) > 0 {
 			objects, err := uploadEmployerFiles(ctx, s.storage, s.media, signupUploadNamespace(role), files, &uploaded)
 			if err != nil {
@@ -170,6 +174,15 @@ func (s *SignupReviewService) signupChanges(role enums.AccountRole, account *por
 				return nil, nil, invalid(name)
 			}
 			merged[name] = value
+		case name == "phone":
+			var submitted, verified string
+			if json.Unmarshal(value, &submitted) != nil || json.Unmarshal(account.Fields[name], &verified) != nil {
+				return nil, nil, invalid(name)
+			}
+			phone, err := normalizePhone(submitted)
+			if err != nil || phone != verified {
+				return nil, nil, invalid(name)
+			}
 		case name == "password":
 			var password string
 			if err := json.Unmarshal(value, &password); err != nil {
@@ -189,8 +202,10 @@ func (s *SignupReviewService) signupChanges(role enums.AccountRole, account *por
 			changes["password_hash"] = hash
 			changes["session_version"] = account.SessionVersion + 1
 		case slices.Contains(documents, name) && isNull && optionalSignupDocument(name) && in.Files[name] == nil:
-			present[name] = false
-			changes[name] = nil
+			if present[name] {
+				present[name] = false
+				changes[name] = nil
+			}
 		default:
 			return nil, nil, invalid(name)
 		}
@@ -223,27 +238,42 @@ func (s *SignupReviewService) signupChanges(role enums.AccountRole, account *por
 		if !slices.Contains(fields, name) {
 			continue
 		}
-		switch name {
-		case "birth_date":
-			var birth valueobjects.JalaliDate
-			if err := json.Unmarshal(normalized[name], &birth); err != nil {
-				return nil, nil, err
-			}
-			changes[name] = birth.String()
-		case "interests", "activities":
+		value, err := signupFieldValue(name, normalized[name])
+		if err != nil {
+			return nil, nil, err
+		}
+		var saved any
+		if err := json.Unmarshal(account.Fields[name], &saved); err != nil {
+			return nil, nil, err
+		}
+		if reflect.DeepEqual(saved, value) {
+			continue
+		}
+		if name == "interests" || name == "activities" {
 			changes[name] = string(normalized[name])
-		default:
-			var value any
-			if err := json.Unmarshal(normalized[name], &value); err != nil {
-				return nil, nil, err
-			}
-			if optionalSignupField(name) && value == "" {
-				value = nil
-			}
+		} else {
 			changes[name] = value
 		}
 	}
 	return changes, uploads, nil
+}
+
+func signupFieldValue(name string, data json.RawMessage) (any, error) {
+	if name == "birth_date" {
+		var birth valueobjects.JalaliDate
+		if err := json.Unmarshal(data, &birth); err != nil {
+			return nil, err
+		}
+		return birth.String(), nil
+	}
+	var value any
+	if err := json.Unmarshal(data, &value); err != nil {
+		return nil, err
+	}
+	if optionalSignupField(name) && value == "" {
+		return nil, nil
+	}
+	return value, nil
 }
 
 func optionalSignupField(field string) bool {

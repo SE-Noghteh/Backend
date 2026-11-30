@@ -69,6 +69,7 @@ var ServiceProviderSet = wire.NewSet(
 	wire.Bind(new(usecase.JobSeekerService), new(*service.JobSeekerService)),
 	service.NewUserService,
 	service.NewEmployerJobPostingService,
+	wire.Bind(new(usecase.JobApplicationService), new(*service.EmployerJobPostingService)),
 	wire.Bind(new(ports.JobPostingAttachmentValidator), new(*media.Validator)),
 	wire.Bind(new(usecase.UserService), new(*service.UserService)),
 	wire.Bind(new(usecase.EmployerJobPostingService), new(*service.EmployerJobPostingService)),
@@ -90,6 +91,7 @@ var GeneralControllersProviderSet = wire.NewSet(
 	general.NewOpportunityController,
 	general.NewGeneralUserController,
 	employer.NewEmployerJobPostingController,
+	shared.NewJobApplicationController,
 	wire.Struct(new(GeneralControllers), "*"),
 )
 
@@ -120,6 +122,7 @@ type GeneralControllers struct {
 	ParentApprovalController       *jobseeker.ParentApprovalController
 	JobSeekerOpportunityController *jobseeker.JobSeekerOpportunityController
 	OpportunityController          *general.OpportunityController
+	JobApplicationController       *shared.JobApplicationController
 }
 
 type Controllers struct {

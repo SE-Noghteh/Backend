@@ -33,6 +33,7 @@ import (
 	employerapi "zedlancer/backend/internal/presentation/controllers/v1/employer"
 	"zedlancer/backend/internal/presentation/controllers/v1/general"
 	"zedlancer/backend/internal/presentation/controllers/v1/job_seeker"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/internal/presentation/routes"
 	"zedlancer/backend/wire"
 )
@@ -106,6 +107,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 		postingService := service.NewEmployerJobPostingService(uow, individualService, legalService, storage, media.NewValidator())
 		routes.SetUpRoutes(router, &wire.Application{AdminService: admin, JobSeekerAuthService: service.NewJobSeekerAuthService(uow, hasher, tokens), Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
 			AdminController:                adminapi.NewAdminController(admin),
+			JobApplicationController:       shared.NewJobApplicationController(postingService),
 			IndividualEmployerController:   employerapi.NewIndividualEmployerController(individualService),
 			LegalEmployerController:        employerapi.NewLegalEmployerController(legalService),
 			EmployerJobPostingController:   employerapi.NewEmployerJobPostingController(postingService),
@@ -193,7 +195,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 			}
 			employerBearer := "Bearer " + token.Value
 			const postingPath = "/v1/employer/job-postings"
-			if r := callAPI(router, "POST", reviewPath, `{"approved":true}`, employerBearer); r.Code != 401 {
+			if r := callAPI(router, "POST", reviewPath, `{"status":"approved"}`, employerBearer); r.Code != 401 {
 				t.Fatal("employer credentials were accepted for admin review")
 			}
 			const internshipPath = "/v1/employer/internship-postings"
@@ -210,7 +212,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 			checkPostingAccess("", 401)
 			checkPostingAccess(adminBearer, 401)
 			checkPostingAccess(employerBearer, 403)
-			if r := callAPI(router, "POST", reviewPath, `{"approved":true}`, adminBearer); r.Code != 200 || !strings.Contains(r.Body.String(), `"review_status":"approved"`) {
+			if r := callAPI(router, "POST", reviewPath, `{"status":"approved"}`, adminBearer); r.Code != 200 || !strings.Contains(r.Body.String(), `"review_status":"approved"`) {
 				t.Fatalf("approval failed: %d %s", r.Code, r.Body.String())
 			}
 			// An approved record with a missing phone verification must still be rejected,
@@ -227,7 +229,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 			}
 			workID, internshipID := checkPaidPublication(t, tx, router, storage, fixture.id, employerBearer, postingBody)
 			checkJobPostingReview(t, router, storage, workID, internshipID, postingBody, employerBearer)
-			if r := callAPI(router, "POST", reviewPath, `{"approved":false,"message":"Replace the uploaded identity image"}`, adminBearer); r.Code != 200 || !strings.Contains(r.Body.String(), `"review_status":"rejected"`) {
+			if r := callAPI(router, "POST", reviewPath, `{"status":"rejected","message":"Replace the uploaded identity image"}`, adminBearer); r.Code != 200 || !strings.Contains(r.Body.String(), `"review_status":"rejected"`) {
 				t.Fatalf("rejection failed: %d %s", r.Code, r.Body.String())
 			}
 			r := callAPI(router, "GET", "/v1/"+fixture.route+"/me", "", employerBearer)
@@ -422,11 +424,12 @@ func checkOpportunitySearch(t *testing.T, tx *gorm.DB, router http.Handler, stor
 	internshipID := seed(legalID, marker+" کارآموزی", "Internship summary", "published", now, internship)
 	draftID := seed(individualID, marker+" Draft", "", "draft", now, work)
 	checkEmployerPostingDashboard(t, router, tokens, individualID, legalID, workID, internshipID, draftID)
-	checkJobSeekerOpportunityDashboard(t, tx, router, tokens, marker, workID, internshipID, draftID)
+	seeker := checkJobSeekerOpportunityDashboard(t, tx, router, tokens, marker, workID, internshipID, draftID)
 	seed(individualID, "Different title", marker, "published", now, work)
 	expired := work
 	expired.ApplyDeadline = date(-2)
 	expiredID := seed(individualID, marker+" Expired", "", "published", now, expired)
+	checkJobApplications(t, router, tokens, seeker, individualID, legalID, workID, internshipID, expiredID, draftID)
 	publishedAt := now.Add(-30 * time.Minute)
 	const attachmentKey = "job-postings/test-detail.pdf"
 	if err := tx.Model(&models.JobPostingModel{}).Where("id = ?", workID).Updates(models.JobPostingModel{
@@ -572,7 +575,7 @@ func checkEmployerPostingDashboard(t *testing.T, router http.Handler, tokens *se
 	}
 }
 
-func checkJobSeekerOpportunityDashboard(t *testing.T, tx *gorm.DB, router http.Handler, tokens *security.JWTManager, marker string, workID, internshipID, draftID uint64) {
+func checkJobSeekerOpportunityDashboard(t *testing.T, tx *gorm.DB, router http.Handler, tokens *security.JWTManager, marker string, workID, internshipID, draftID uint64) string {
 	t.Helper()
 	newAccount := func() string {
 		t.Helper()
@@ -656,6 +659,7 @@ func checkJobSeekerOpportunityDashboard(t *testing.T, tx *gorm.DB, router http.H
 		t.Fatalf("clear skills: %d %s", r.Code, r.Body.String())
 	}
 	listTab(first, "for_me")
+	return first
 }
 
 func checkJobPostingReview(t *testing.T, router http.Handler, storage *employerTestStorage, workID, internshipID uint64, workBody, authorization string) {
