@@ -117,7 +117,7 @@ window.onload = function () {
       rank(operationOrder, a.get("method").toLowerCase() + " " + a.get("path")) -
       rank(operationOrder, b.get("method").toLowerCase() + " " + b.get("path")),
     requestInterceptor: function (request) {
-      if (/^\/v1\/(job-seekers|parents|individual-employers|legal-employers|employer|admin)\//.test(endpoint(request.url))) {
+      if (/^\/v1\/(job-seekers|parents|individual-employers|legal-employers|employer|admin|contracts)\//.test(endpoint(request.url))) {
         for (const name of Object.keys(request.headers || {})) {
           if (name.toLowerCase() === "authorization" && request.headers[name]) {
             request.headers[name] = bearer(request.headers[name]);

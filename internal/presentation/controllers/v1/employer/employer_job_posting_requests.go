@@ -40,7 +40,9 @@ func (r postingTermsRequest) details(kind entities.JobPostingType) *entities.Job
 type workPostingDetailsRequest struct {
 	postingTermsRequest
 	OpportunityType *entities.JobPostingType `json:"opportunity_type,omitempty" swaggertype:"string" enums:"work" example:"work"`
-	// Gregorian delivery deadline. Must be after apply_deadline.
+	// Gregorian start date. Must be after apply_deadline and before delivery_deadline.
+	StartDate string `json:"start_date" binding:"required" format:"date" example:"2027-01-15"`
+	// Gregorian delivery deadline. Must be after start_date.
 	DeliveryDeadline string `json:"delivery_deadline" binding:"required" format:"date" example:"2027-02-01"`
 	// Estimated time to complete the project, in days. Omit to use delivery_deadline minus apply_deadline.
 	DurationDays    int      `json:"duration_days,omitempty" minimum:"1" example:"7"`
@@ -89,6 +91,7 @@ func decodePostingInput(decoder *json.Decoder, kind entities.JobPostingType) (us
 			return usecase.SaveJobPosting{}, exceptions.NewFieldError("opportunity_type", "expectedWorkPosting")
 		}
 		details := request.Details.details(kind)
+		details.StartDate = request.Details.StartDate
 		details.BudgetToman = request.Details.BudgetToman
 		details.DeliveryDeadline = request.Details.DeliveryDeadline
 		details.DurationDays = request.Details.DurationDays

@@ -9,6 +9,7 @@ import (
 	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/ports"
 	"zedlancer/backend/internal/infrastructure/media"
+	"zedlancer/backend/internal/infrastructure/payment"
 	"zedlancer/backend/internal/infrastructure/persistence"
 	"zedlancer/backend/internal/infrastructure/security"
 	"zedlancer/backend/internal/infrastructure/sms"
@@ -69,6 +70,10 @@ var ServiceProviderSet = wire.NewSet(
 	wire.Bind(new(usecase.JobSeekerService), new(*service.JobSeekerService)),
 	service.NewUserService,
 	service.NewEmployerJobPostingService,
+	service.NewWorkAgreementService,
+	payment.NewWorkGateway,
+	wire.Bind(new(ports.WorkPaymentGateway), new(*payment.WorkGateway)),
+	wire.Bind(new(usecase.WorkAgreementService), new(*service.WorkAgreementService)),
 	wire.Bind(new(usecase.JobApplicationService), new(*service.EmployerJobPostingService)),
 	wire.Bind(new(ports.JobPostingAttachmentValidator), new(*media.Validator)),
 	wire.Bind(new(usecase.UserService), new(*service.UserService)),
@@ -92,6 +97,7 @@ var GeneralControllersProviderSet = wire.NewSet(
 	general.NewGeneralUserController,
 	employer.NewEmployerJobPostingController,
 	shared.NewJobApplicationController,
+	shared.NewWorkAgreementController,
 	wire.Struct(new(GeneralControllers), "*"),
 )
 
@@ -123,6 +129,7 @@ type GeneralControllers struct {
 	JobSeekerOpportunityController *jobseeker.JobSeekerOpportunityController
 	OpportunityController          *general.OpportunityController
 	JobApplicationController       *shared.JobApplicationController
+	WorkAgreementController        *shared.WorkAgreementController
 }
 
 type Controllers struct {

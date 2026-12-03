@@ -56,6 +56,10 @@ var domainErrorResponses = []struct {
 	{domainerrors.ErrJobApplicationsClosed, http.StatusConflict, "errors.jobApplicationsClosed"},
 	{domainerrors.ErrJobApplicationAlreadyExists, http.StatusConflict, "errors.jobApplicationAlreadyExists"},
 	{domainerrors.ErrJobApplicationNotFound, http.StatusNotFound, "errors.jobApplicationNotFound"},
+	{domainerrors.ErrAgreementNotFound, http.StatusNotFound, "errors.agreementNotFound"},
+	{domainerrors.ErrAgreementConflict, http.StatusConflict, "errors.agreementConflict"},
+	{domainerrors.ErrAgreementStartDate, http.StatusConflict, "errors.agreementStartDate"},
+	{domainerrors.ErrWorkPaymentUnavailable, http.StatusServiceUnavailable, "errors.workPaymentUnavailable"},
 	{domainerrors.ErrJobApplicationDecided, http.StatusConflict, "errors.jobApplicationDecided"},
 	{domainerrors.ErrInvalidOpportunityFilters, http.StatusBadRequest, "errors.invalidOpportunityFilters"},
 }

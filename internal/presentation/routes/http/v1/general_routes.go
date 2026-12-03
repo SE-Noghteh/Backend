@@ -15,4 +15,8 @@ func SetUpGeneralRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	opportunityController := app.Controllers.GeneralControllers.OpportunityController
 	v1.GET("/opportunities", opportunityController.ListOpportunities)
 	v1.GET("/opportunities/:id", opportunityController.GetOpportunity)
+
+	agreements := app.Controllers.GeneralControllers.WorkAgreementController
+	v1.GET("/contracts/:id", agreements.Read)
+	v1.POST("/payments/callback/gateway", agreements.Callback)
 }

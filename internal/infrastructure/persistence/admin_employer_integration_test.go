@@ -105,9 +105,13 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 		gin.SetMode(gin.TestMode)
 		router := gin.New()
 		postingService := service.NewEmployerJobPostingService(uow, individualService, legalService, storage, media.NewValidator())
-		routes.SetUpRoutes(router, &wire.Application{AdminService: admin, JobSeekerAuthService: service.NewJobSeekerAuthService(uow, hasher, tokens), Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
+		seekerAuth := service.NewJobSeekerAuthService(uow, hasher, tokens)
+		gateway := &testWorkGateway{}
+		agreements := service.NewWorkAgreementService(uow, individualService, legalService, seekerAuth, service.NewParentAccountService(uow, hasher, tokens), admin, gateway)
+		routes.SetUpRoutes(router, &wire.Application{AdminService: admin, JobSeekerAuthService: seekerAuth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
 			AdminController:                adminapi.NewAdminController(admin),
 			JobApplicationController:       shared.NewJobApplicationController(postingService),
+			WorkAgreementController:        shared.NewWorkAgreementController(agreements),
 			IndividualEmployerController:   employerapi.NewIndividualEmployerController(individualService),
 			LegalEmployerController:        employerapi.NewLegalEmployerController(legalService),
 			EmployerJobPostingController:   employerapi.NewEmployerJobPostingController(postingService),
@@ -115,6 +119,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 			JobSeekerOpportunityController: jobseeker.NewJobSeekerOpportunityController(postingService),
 		}}})
 		checkOpportunitySearch(t, tx, router, storage, individual.Employer.ID, legal.Employer.ID, phone, tokens)
+		checkWorkAgreementFlow(t, tx, router, tokens, gateway, individual.Employer.ID, adminBearer)
 
 		const path = "/v1/admin/employers"
 		individualPath := fmt.Sprintf("%s/%d", path, individual.Employer.ID)
@@ -179,7 +184,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 			t.Fatal("missing employer returned an unexpected status")
 		}
 
-		const postingBody = `{"title":"Review test","description":"Design work","details":{"opportunity_type":"work","category":"Design","work_mode":"online","minimum_age":18,"maximum_age":22,"apply_deadline":"2028-02-01","delivery_deadline":"2028-02-15","budget_toman":100000}}`
+		const postingBody = `{"title":"Review test","description":"Design work","details":{"opportunity_type":"work","category":"Design","work_mode":"online","minimum_age":18,"maximum_age":22,"apply_deadline":"2028-02-01","start_date":"2028-02-08","delivery_deadline":"2028-02-15","budget_toman":100000}}`
 		for _, fixture := range []struct {
 			id    uint64
 			route string
@@ -397,7 +402,7 @@ func checkOpportunitySearch(t *testing.T, tx *gorm.DB, router http.Handler, stor
 	work := entities.JobPostingDetails{
 		OpportunityType: entities.WorkPosting, Category: "طراحی گرافيك", SkillLevel: entities.PostingSkillBeginner,
 		WorkMode: "online", MinimumAge: 14, MaximumAge: 17, AcceptUnder18: true, RequiresParentApproval: true,
-		ApplyDeadline: date(10), DeliveryDeadline: date(12), BudgetToman: 2400000,
+		ApplyDeadline: date(10), StartDate: date(11), DeliveryDeadline: date(12), BudgetToman: 2400000,
 		Skills: []string{"طراحی پست"}, Deliverables: []string{"۱۰ پست"}, DeliveryFormats: []string{"PNG"},
 	}
 	internship := entities.JobPostingDetails{

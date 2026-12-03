@@ -22,6 +22,76 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/admin/contracts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "List work agreements for the authenticated role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by agreement status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.WorkAgreement"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/employers": {
             "get": {
                 "security": [
@@ -1023,6 +1093,65 @@ const docTemplate = `{
                 }
             }
         },
+        "/contracts/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to the employer, selected job seeker, associated parent or admin. A funded agreement is scheduled until its Tehran start date.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "Read a work agreement",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkAgreement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/employer/applications": {
             "get": {
                 "security": [
@@ -1051,7 +1180,9 @@ const docTemplate = `{
                         "enum": [
                             "pending",
                             "negotiating",
-                            "rejected"
+                            "rejected",
+                            "closed",
+                            "selected"
                         ],
                         "type": "string",
                         "description": "Filter by application status",
@@ -1111,7 +1242,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only the posting owner can decide a pending application. Approve moves it to negotiating. Reject moves it to rejected. Repeating the same decision returns the saved state.",
+                "description": "Only the posting owner can decide a pending application. Approving a work applicant reserves the posting and returns the pending agreement ID. A posting can have only one active agreement. Reject moves it to rejected. Repeating the same decision returns the saved state.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1175,6 +1306,219 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/contracts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "List work agreements for the authenticated role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by agreement status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.WorkAgreement"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/contracts/{id}/cancellation": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "Cancel an agreement before the job seeker decides",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkAgreement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/contracts/{id}/payments": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The amount comes from the work agreement. Retry the same request with the same idempotency key. In local simulation mode, the same endpoint returns simulated and schedules the agreement without charging or holding money.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "Create the employer checkout for the agreed wage",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Stable payment attempt key",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkPayment"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -3158,6 +3502,227 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/collaborations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Shows the agreement title, employer name, posting type, delivery deadline, status, and workflow progress. Active count is independent of the selected tab. Use contract_id with GET /contracts/{id}.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seekers"
+                ],
+                "summary": "List the signed-in job seeker's collaboration cards",
+                "parameters": [
+                    {
+                        "enum": [
+                            "all",
+                            "active",
+                            "completed",
+                            "cancelled"
+                        ],
+                        "type": "string",
+                        "default": "all",
+                        "description": "Collaboration tab",
+                        "name": "tab",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.JobSeekerCollaborationPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/contracts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "List work agreements for the authenticated role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by agreement status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.WorkAgreement"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/contracts/{id}/decision": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "Approve or decline a work agreement as the selected job seeker",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Job seeker's decision",
+                        "name": "decision",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/shared.agreementDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkAgreement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -6263,7 +6828,7 @@ const docTemplate = `{
         },
         "/opportunities/{id}": {
             "get": {
-                "description": "Returns the public posting including description, skills, work or internship terms, and signed attachment links valid for five minutes. Employer verification reflects admin approval. A published posting with a past deadline returns accepting_applications=false. Published_at is included when recorded.",
+                "description": "Returns the public posting including description, skills, work or internship terms, and signed attachment links valid for five minutes. Employer verification reflects admin approval. An expired or filled posting remains readable with accepting_applications=false and status expired or closed. Published_at is included when recorded.",
                 "produces": [
                     "application/json"
                 ],
@@ -6450,6 +7015,152 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/parents/contract-approvals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "List work agreements for the authenticated role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by agreement status (pending is shorthand for awaiting_parent_approval)",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.WorkAgreement"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/parents/contract-approvals/{id}/decision": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "Approve or decline the selected child's work agreement",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Parent decision on the saved agreement",
+                        "name": "decision",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/shared.agreementDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkAgreement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -7305,6 +8016,64 @@ const docTemplate = `{
                 }
             }
         },
+        "/payments/callback/gateway": {
+            "post": {
+                "description": "The gateway is queried server-side using the attempt ID. Verified timely payment schedules the work and closes the posting atomically.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work agreements"
+                ],
+                "summary": "Reconcile a work payment with the configured gateway",
+                "parameters": [
+                    {
+                        "description": "Payment attempt identifier",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/shared.paymentCallbackRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.paymentCallbackResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/provinces": {
             "get": {
                 "produces": [
@@ -7346,9 +8115,32 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "entities.CollaborationProgress": {
+            "type": "object",
+            "properties": {
+                "completed_steps": {
+                    "type": "integer",
+                    "maximum": 5,
+                    "minimum": 0
+                },
+                "total_steps": {
+                    "type": "integer",
+                    "example": 5
+                }
+            }
+        },
         "entities.EmployerJobApplication": {
             "type": "object",
             "properties": {
+                "closed_reason": {
+                    "type": "string"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "contract_status": {
+                    "$ref": "#/definitions/entities.WorkAgreementStatus"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -7418,6 +8210,10 @@ const docTemplate = `{
                 },
                 "published_at": {
                     "type": "string"
+                },
+                "start_date": {
+                    "type": "string",
+                    "format": "date"
                 },
                 "status": {
                     "type": "string"
@@ -7491,6 +8287,15 @@ const docTemplate = `{
         "entities.JobApplication": {
             "type": "object",
             "properties": {
+                "closed_reason": {
+                    "type": "string"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "contract_status": {
+                    "$ref": "#/definitions/entities.WorkAgreementStatus"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -7550,12 +8355,16 @@ const docTemplate = `{
             "enum": [
                 "pending",
                 "negotiating",
-                "rejected"
+                "rejected",
+                "closed",
+                "selected"
             ],
             "x-enum-varnames": [
                 "JobApplicationPending",
                 "JobApplicationNegotiating",
-                "JobApplicationRejected"
+                "JobApplicationRejected",
+                "JobApplicationClosed",
+                "JobApplicationSelected"
             ]
         },
         "entities.JobPostingDetails": {
@@ -7626,6 +8435,10 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "start_date": {
+                    "type": "string",
+                    "format": "date"
+                },
                 "work_mode": {
                     "type": "string",
                     "enum": [
@@ -7692,6 +8505,59 @@ const docTemplate = `{
                 "InternshipPosting"
             ]
         },
+        "entities.JobSeekerCollaboration": {
+            "type": "object",
+            "properties": {
+                "contract_id": {
+                    "type": "integer"
+                },
+                "delivery_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "employer_name": {
+                    "type": "string"
+                },
+                "job_posting_id": {
+                    "type": "integer"
+                },
+                "opportunity_type": {
+                    "$ref": "#/definitions/entities.JobPostingType"
+                },
+                "progress": {
+                    "$ref": "#/definitions/entities.CollaborationProgress"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.WorkAgreementStatus"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.JobSeekerCollaborationPage": {
+            "type": "object",
+            "properties": {
+                "active_count": {
+                    "type": "integer"
+                },
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.JobSeekerCollaboration"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "entities.Opportunity": {
             "type": "object",
             "properties": {
@@ -7754,6 +8620,10 @@ const docTemplate = `{
                         "advanced"
                     ]
                 },
+                "start_date": {
+                    "type": "string",
+                    "format": "date"
+                },
                 "title": {
                     "type": "string"
                 },
@@ -7798,6 +8668,180 @@ const docTemplate = `{
                 "PostingSkillBeginner",
                 "PostingSkillIntermediate",
                 "PostingSkillAdvanced"
+            ]
+        },
+        "entities.WorkAgreement": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "employer_id": {
+                    "type": "integer"
+                },
+                "funded_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "held_amount_toman": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "job_application_id": {
+                    "type": "integer"
+                },
+                "job_posting_id": {
+                    "type": "integer"
+                },
+                "job_seeker_id": {
+                    "type": "integer"
+                },
+                "parent_id": {
+                    "type": "integer"
+                },
+                "payment_status": {
+                    "$ref": "#/definitions/entities.WorkPaymentStatus"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "requires_parent_approval": {
+                    "type": "boolean"
+                },
+                "starts_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "status": {
+                    "enum": [
+                        "awaiting_job_seeker_approval",
+                        "awaiting_parent_approval",
+                        "awaiting_employer_payment",
+                        "scheduled",
+                        "in_progress",
+                        "job_seeker_rejected",
+                        "parent_rejected",
+                        "cancelled_by_employer",
+                        "expired",
+                        "completed",
+                        "cancelled"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkAgreementStatus"
+                        }
+                    ]
+                },
+                "terms": {
+                    "type": "object"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.WorkAgreementStatus": {
+            "type": "string",
+            "enum": [
+                "awaiting_job_seeker_approval",
+                "awaiting_parent_approval",
+                "awaiting_employer_payment",
+                "scheduled",
+                "in_progress",
+                "job_seeker_rejected",
+                "parent_rejected",
+                "cancelled_by_employer",
+                "expired",
+                "completed",
+                "cancelled"
+            ],
+            "x-enum-varnames": [
+                "AwaitingSeekerApproval",
+                "AwaitingParentApproval",
+                "AwaitingEmployerPayment",
+                "AgreementScheduled",
+                "AgreementInProgress",
+                "AgreementSeekerRejected",
+                "AgreementParentRejected",
+                "AgreementCancelled",
+                "AgreementExpired",
+                "AgreementCompleted",
+                "AgreementEndedCancelled"
+            ]
+        },
+        "entities.WorkPayment": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "payment_id": {
+                    "type": "string"
+                },
+                "payment_url": {
+                    "type": "string"
+                },
+                "status": {
+                    "enum": [
+                        "pending",
+                        "failed",
+                        "held",
+                        "simulated",
+                        "requires_reconciliation"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkPaymentStatus"
+                        }
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "verified_amount_toman": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.WorkPaymentStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "failed",
+                "held",
+                "simulated",
+                "requires_reconciliation"
+            ],
+            "x-enum-varnames": [
+                "PaymentPending",
+                "PaymentFailed",
+                "PaymentHeld",
+                "PaymentSimulated",
+                "PaymentReconciliation"
             ]
         },
         "enums.AdminReviewStatus": {
@@ -9308,6 +10352,7 @@ const docTemplate = `{
                 "delivery_deadline",
                 "maximum_age",
                 "minimum_age",
+                "start_date",
                 "work_mode"
             ],
             "properties": {
@@ -9345,7 +10390,7 @@ const docTemplate = `{
                     ]
                 },
                 "delivery_deadline": {
-                    "description": "Gregorian delivery deadline. Must be after apply_deadline.",
+                    "description": "Gregorian delivery deadline. Must be after start_date.",
                     "type": "string",
                     "format": "date",
                     "example": "2027-02-01"
@@ -9412,6 +10457,12 @@ const docTemplate = `{
                         "تایپوگرافی"
                     ]
                 },
+                "start_date": {
+                    "description": "Gregorian start date. Must be after apply_deadline and before delivery_deadline.",
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-01-15"
+                },
                 "work_mode": {
                     "type": "string",
                     "enum": [
@@ -9444,6 +10495,25 @@ const docTemplate = `{
                 }
             }
         },
+        "shared.agreementDecisionRequest": {
+            "type": "object",
+            "required": [
+                "decision"
+            ],
+            "properties": {
+                "decision": {
+                    "type": "string",
+                    "enum": [
+                        "approve",
+                        "reject"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000
+                }
+            }
+        },
         "shared.decideJobApplicationRequest": {
             "type": "object",
             "required": [
@@ -9452,6 +10522,25 @@ const docTemplate = `{
             "properties": {
                 "decision": {
                     "$ref": "#/definitions/entities.JobApplicationDecision"
+                }
+            }
+        },
+        "shared.paymentCallbackRequest": {
+            "type": "object",
+            "required": [
+                "payment_id"
+            ],
+            "properties": {
+                "payment_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "shared.paymentCallbackResponse": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "$ref": "#/definitions/entities.WorkPaymentStatus"
                 }
             }
         },
@@ -9602,6 +10691,18 @@ const docTemplate = `{
                         "beginner",
                         "intermediate",
                         "advanced"
+                    ]
+                },
+                "start_date": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "published",
+                        "expired",
+                        "closed"
                     ]
                 },
                 "title": {

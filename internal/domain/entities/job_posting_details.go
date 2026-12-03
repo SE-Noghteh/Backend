@@ -32,6 +32,7 @@ type JobPostingDetails struct {
 	MaximumAge             int               `json:"maximum_age" example:"18"`
 	AcceptUnder18          bool              `json:"accept_under_18"`
 	RequiresParentApproval bool              `json:"requires_parent_approval"`
+	StartDate              string            `json:"start_date,omitempty" format:"date"`
 	DeliveryDeadline       string            `json:"delivery_deadline,omitempty"`
 	DurationDays           int               `json:"duration_days,omitempty"`
 	Deliverables           []string          `json:"deliverables,omitempty"`

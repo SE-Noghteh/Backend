@@ -74,7 +74,7 @@ func (c *JobApplicationController) Submit(ctx *gin.Context) {
 // @Security BearerAuth
 // @Produce json
 // @Param job_posting_id query int false "Filter by posting ID" minimum(1)
-// @Param status query string false "Filter by application status" Enums(pending,negotiating,rejected)
+// @Param status query string false "Filter by application status" Enums(pending,negotiating,rejected,closed,selected)
 // @Param limit query int false "Page size" minimum(1) maximum(100) default(20)
 // @Param offset query int false "Number of results to skip" minimum(0) default(0)
 // @Success 200 {object} entities.JobApplicationPage
@@ -98,7 +98,7 @@ func (c *JobApplicationController) ListOwned(ctx *gin.Context) {
 // Decide godoc
 // @Summary Approve or reject a job application
 // @ID decideJobApplication
-// @Description Only the posting owner can decide a pending application. Approve moves it to negotiating. Reject moves it to rejected. Repeating the same decision returns the saved state.
+// @Description Only the posting owner can decide a pending application. Approving a work applicant reserves the posting and returns the pending agreement ID. A posting can have only one active agreement. Reject moves it to rejected. Repeating the same decision returns the saved state.
 // @Tags Job applications
 // @Security BearerAuth
 // @Accept json

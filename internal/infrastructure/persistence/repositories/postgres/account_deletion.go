@@ -89,7 +89,7 @@ func (r *AccountDeletionRepository) DeleteAccount(ctx context.Context, role enum
 		var removed []models.JobPostingModel
 		if err := r.db.WithContext(ctx).Where("employer_id = ?", id).
 			Clauses(clause.Returning{Columns: []clause.Column{{Name: "attachments"}}}).Delete(&removed).Error; err != nil {
-			return nil, err
+			return nil, agreementDeletionError(err)
 		}
 		for _, posting := range removed {
 			for _, attachment := range posting.Attachments {

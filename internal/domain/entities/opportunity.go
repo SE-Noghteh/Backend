@@ -80,6 +80,7 @@ type Opportunity struct {
 	MinimumAge             int               `json:"minimum_age"`
 	MaximumAge             int               `json:"maximum_age"`
 	RequiresParentApproval bool              `json:"requires_parent_approval"`
+	StartDate              string            `json:"start_date,omitempty" format:"date"`
 	ApplyDeadline          string            `json:"apply_deadline" format:"date"`
 	// Project budget or monthly internship stipend, in whole toman.
 	AmountToman  int64     `json:"amount_toman"`
@@ -99,6 +100,7 @@ type OpportunityPage struct {
 
 type PublishedOpportunity struct {
 	Opportunity
+	Status                string                 `json:"status" enums:"published,expired,closed"`
 	Description           string                 `json:"description"`
 	Details               *JobPostingDetails     `json:"details"`
 	EmployerVerified      bool                   `json:"employer_verified"`

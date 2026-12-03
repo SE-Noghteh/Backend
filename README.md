@@ -235,6 +235,22 @@ Use an admin JWT with these endpoints. Use the ID from the employer list for eit
 
 A review records the decision, message, reviewer, and time. Employer `/me` returns the current `review_status`, decision message, and review time. Approved employers can manage job postings. Phone-verified employers can still sign in and check their status while pending or rejected.
 
+## Work agreements and wage payments
+
+Work postings require Gregorian `details.start_date` with `apply_deadline < start_date < delivery_deadline`. Tehran time governs the end of the application window and the start date. Older postings keep their existing application window. Before selecting a worker, edit the posting to add a start date. If an old posting already has competing selections without agreements, reject the old selections you do not want before confirming the chosen worker.
+
+An employer's application approval reserves the work posting for one applicant and freezes the posting terms and wage in the agreement. Other applicants can apply until the application deadline or funding, whichever comes first. The employer can still select from existing applicants after the application deadline and before the start date. After the worker accepts, a worker under 18 needs consent from their linked parent. Worker or parent rejection, or employer cancellation before the worker decides, releases the place. Once a verified payment is recorded, the agreement is `scheduled` and the posting and other pending applications close. On the start date, agreement reads report `in_progress`. Agreements still awaiting action at the start date report `expired`.
+
+The **Work agreements** section in Swagger documents agreement details, role-based lists and decisions, and employer checkout. Employers create checkout using `POST /v1/employer/contracts/{id}/payments` with `Idempotency-Key`. A terminally failed attempt can be retried with a new key. The platform records the full confirmed amount as held and never releases or refunds wages in this flow. Late or mismatched verified payments are marked `requires_reconciliation`.
+
+For local tests, set `WORK_PAYMENT_SIMULATION=true` with both gateway credentials empty. On an agreement awaiting employer payment, the same checkout endpoint returns `status: simulated` and schedules the work without contacting a gateway. No actual payment or held amount is recorded. Retrying for the same agreement returns the existing simulation. Use this mode only with test data.
+
+The payment adapter requires `WORK_PAYMENT_GATEWAY_URL` (an HTTPS service base URL) and `WORK_PAYMENT_GATEWAY_TOKEN` (the private bearer token for that service). Its contract is:
+
+- `POST /payments` takes `payment_id`, `amount_toman` and RFC3339 `expires_at`, creates checkout idempotently by `payment_id`, and returns an HTTPS `payment_url`. Charge the given whole-toman amount and use the platform's merchant account.
+- `GET /payments/{payment_id}` returns authoritative `status` as `pending`, `failed` (terminal), or `paid`. For paid attempts it also returns the unique `reference`, the verified whole-toman `amount_toman`, and the RFC3339 `paid_at`. The amount and reference must come from the provider's verified transaction.
+- The adapter reports changes by posting `{"payment_id":"…"}` to `/v1/payments/callback/gateway` and retries delivery on transient errors. The backend verifies each callback with the adapter before updating its records. Set checkout expiry to the start cutoff if supported by the provider. Any positive payment arriving after the cutoff requires reconciliation.
+
 ### Employer dashboard postings
 
 `GET /v1/employer/postings` lists the signed-in individual or legal employer’s own work and internship postings, newest first, in all statuses. Send the employer bearer token. You can filter with `opportunity_type=work` or `opportunity_type=internship` and paginate with `limit` (default 20, maximum 100) and `offset`. The response includes `data`, `total`, `limit`, and `offset`.
@@ -262,7 +278,7 @@ PostgreSQL stores balances in `employer_wallets` and receipts in `job_posting_pu
 
 `GET /v1/opportunities` returns public work and internship postings whose status is `published` and whose application deadline is today or later in Iran. Search with `q` for a literal substring of the title. Persian and Arabic forms of ی and ک are equivalent, and a half-space matches a space.
 
-`GET /v1/opportunities/{id}` returns the public detail for a published posting. It includes the description, employer display name and approval status, skills, work or internship terms, and five-minute signed attachment links. Work postings can specify `details.deliverables` and `details.delivery_formats`. Expired published postings remain readable with `accepting_applications=false`. The response includes `published_at` when a publication timestamp was recorded. The public route returns 404 for unpublished postings.
+`GET /v1/opportunities/{id}` returns the public detail for a published posting. It includes the description, employer display name and approval status, skills, work or internship terms, and five-minute signed attachment links. Work postings can specify `details.deliverables` and `details.delivery_formats`. Expired or filled postings remain readable with `accepting_applications=false` and status `expired` or `closed`. The response includes `published_at` when a publication timestamp was recorded. The public route returns 404 for unpublished postings.
 
 - Sort with `newest` (default), `closest_deadline`, or `highest_amount`. Amount means the project budget for work or the monthly stipend for internships. Unpaid internships count as zero toman.
 - Repeat `category`, `work_mode`, `age_group`, `opportunity_type`, `skill_level`, `duration`, or `city` to match any selected value within that filter. Different filters are combined. The city comes from the employer profile. The age groups `under_18` and `18_to_23` match overlapping posting age ranges, and the under-18 group also requires parental approval.

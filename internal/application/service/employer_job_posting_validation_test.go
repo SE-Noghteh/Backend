@@ -16,7 +16,7 @@ func TestJobPostingTermsValidation(t *testing.T) {
 		"unpaid with stipend", "paid without stipend", "internship without responsibilities",
 	} {
 		t.Run(scenario, func(t *testing.T) {
-			d := &entities.JobPostingDetails{OpportunityType: "work", Category: "design", WorkMode: "online", ApplyDeadline: "2027-01-01", DeliveryDeadline: "2027-02-01", BudgetToman: 2400000, MinimumAge: 14, MaximumAge: 18, AcceptUnder18: true, RequiresParentApproval: true}
+			d := &entities.JobPostingDetails{OpportunityType: "work", Category: "design", WorkMode: "online", ApplyDeadline: "2027-01-01", StartDate: "2027-01-15", DeliveryDeadline: "2027-02-01", BudgetToman: 2400000, MinimumAge: 14, MaximumAge: 18, AcceptUnder18: true, RequiresParentApproval: true}
 			in := usecase.SaveJobPosting{Title: "طراحی پست", Description: "Design ten posts", Details: d}
 			switch scenario {
 			case "missing terms":

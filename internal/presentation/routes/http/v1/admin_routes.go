@@ -25,4 +25,6 @@ func SetUpAdminRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	admin.GET("/employers/:id", controller.Employer)
 	admin.GET("/employers/:id/documents/:kind", controller.EmployerDocument)
 	admin.POST("/employers/:id/review", controller.ReviewEmployer)
+
+	admin.GET("/contracts", app.Controllers.GeneralControllers.WorkAgreementController.AdminList)
 }

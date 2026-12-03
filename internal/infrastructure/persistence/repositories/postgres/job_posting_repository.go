@@ -34,16 +34,25 @@ func (r *JobPostingRepository) CreatePublished(ctx context.Context, posting *ent
 }
 
 func (r *JobPostingRepository) FindOwned(ctx context.Context, id, employerID uint64, kind entities.JobPostingType, lock bool) (*entities.JobPosting, error) {
-	query := r.db.WithContext(ctx).Where("id = ? AND employer_id = ? AND details->>'opportunity_type' = ?", id, employerID, kind)
+	query := r.db.WithContext(ctx).Model(&models.JobPostingModel{}).Where("id = ? AND employer_id = ? AND details->>'opportunity_type' = ?", id, employerID, kind)
 	if lock {
-		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		query = query.Select("job_postings.*").Clauses(clause.Locking{Strength: "UPDATE"})
+	} else {
+		query = query.Select("job_postings.*, " + postingStatusSQL + " AS displayed_status")
 	}
-	var model models.JobPostingModel
-	if err := query.Take(&model).Error; err != nil {
+	var row struct {
+		models.JobPostingModel
+		DisplayedStatus string
+	}
+	if err := query.Take(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, domainerrors.ErrJobPostingNotFound
 		}
 		return nil, err
+	}
+	model := row.JobPostingModel
+	if row.DisplayedStatus != "" {
+		model.Status = row.DisplayedStatus
 	}
 	return &entities.JobPosting{
 		ID: model.ID, EmployerID: model.EmployerID, Title: model.Title, Description: model.Description,
@@ -53,19 +62,37 @@ func (r *JobPostingRepository) FindOwned(ctx context.Context, id, employerID uin
 }
 
 func (r *JobPostingRepository) UpdateOwned(ctx context.Context, posting *entities.JobPosting) error {
+	var active int64
+	if err := r.db.WithContext(ctx).Model(&models.WorkAgreementRow{}).
+		Where("job_posting_id = ? AND active", posting.ID).Count(&active).Error; err != nil {
+		return err
+	}
+	if active != 0 {
+		return domainerrors.ErrAgreementConflict
+	}
 	fields := models.JobPostingModel{
 		Title: posting.Title, Description: posting.Description, Details: posting.Details, Attachments: posting.Attachments,
 	}
-	return r.db.WithContext(ctx).Model(&models.JobPostingModel{}).
+	result := r.db.WithContext(ctx).Model(&models.JobPostingModel{}).
 		Where("id = ? AND employer_id = ?", posting.ID, posting.EmployerID).
-		Select("Title", "Description", "Details", "Attachments").Updates(&fields).Error
+		Where("status <> 'published' OR ("+openOpportunityDeadline+") OR (?::jsonb->>'apply_deadline') < "+currentTehranDate, string(posting.Details)).
+		Select("Title", "Description", "Details", "Attachments").Updates(&fields)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return domainerrors.ErrAgreementConflict
+	}
+	return nil
 }
 
 func (r *JobPostingRepository) DeleteOwned(ctx context.Context, id, employerID uint64) (bool, error) {
 	result := r.db.WithContext(ctx).Where("id = ? AND employer_id = ?", id, employerID).
 		Delete(&models.JobPostingModel{})
-	return result.RowsAffected > 0, result.Error
+	return result.RowsAffected > 0, agreementDeletionError(result.Error)
 }
+
+const postingStatusSQL = "CASE WHEN status = 'published' AND NOT COALESCE(" + openOpportunityDeadline + ", false) THEN 'expired' ELSE status END"
 
 func (r *JobPostingRepository) ListOwned(ctx context.Context, employerID uint64, filters entities.EmployerPostingFilters) (*entities.EmployerPostingPage, error) {
 	query := r.db.WithContext(ctx).Model(&models.JobPostingModel{}).Where("employer_id = ?", employerID)
@@ -78,7 +105,8 @@ func (r *JobPostingRepository) ListOwned(ctx context.Context, employerID uint64,
 	if err := query.Session(&gorm.Session{}).Count(&page.Total).Error; err != nil {
 		return nil, err
 	}
-	err := query.Select(`id, title, status, details->>'opportunity_type' AS opportunity_type,
+	err := query.Select(`id, title, CASE WHEN status = 'published' AND NOT COALESCE(` + openOpportunityDeadline + `, false)
+		THEN 'expired' ELSE status END AS status, COALESCE(details->>'start_date', details#>>'{internship,start_date}') AS start_date, details->>'opportunity_type' AS opportunity_type,
 		details->>'apply_deadline' AS apply_deadline, published_at, created_at, updated_at`).
 		Order("created_at DESC, id DESC").Limit(filters.Limit).Offset(filters.Offset).Find(&page.Data).Error
 	return page, err

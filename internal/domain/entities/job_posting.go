@@ -33,6 +33,7 @@ type EmployerPostingFilters struct {
 }
 
 type EmployerPostingSummary struct {
+	StartDate       string         `json:"start_date,omitempty" format:"date"`
 	ID              uint64         `json:"id"`
 	Title           string         `json:"title"`
 	OpportunityType JobPostingType `json:"opportunity_type,omitempty"`

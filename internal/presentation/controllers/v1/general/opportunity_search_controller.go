@@ -22,7 +22,7 @@ func NewOpportunityController(service usecase.EmployerJobPostingService) *Opport
 // GetOpportunity godoc
 // @Summary Get a published work or internship opportunity
 // @ID getOpportunity
-// @Description Returns the public posting including description, skills, work or internship terms, and signed attachment links valid for five minutes. Employer verification reflects admin approval. A published posting with a past deadline returns accepting_applications=false. Published_at is included when recorded.
+// @Description Returns the public posting including description, skills, work or internship terms, and signed attachment links valid for five minutes. Employer verification reflects admin approval. An expired or filled posting remains readable with accepting_applications=false and status expired or closed. Published_at is included when recorded.
 // @Tags Opportunities
 // @Produce json
 // @Param id path int true "Opportunity ID from the public listing" minimum(1)
