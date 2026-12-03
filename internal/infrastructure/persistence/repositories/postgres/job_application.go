@@ -106,7 +106,15 @@ func (r *JobApplicationRepository) Decide(ctx context.Context, employerID, appli
 			}
 			return err
 		}
-		if err := tx.Table("job_applications").Take(&application, applicationID).Error; err != nil {
+		// Match agreement mutations by locking the posting before the application.
+		err = ownedApplications(tx, employerID).Select("job_applications.*").
+			Where("job_applications.id = ?", applicationID).
+			Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "job_applications"}}).
+			Take(&application).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return domainerrors.ErrJobApplicationNotFound
+		}
+		if err != nil {
 			return err
 		}
 		if status == entities.JobApplicationNegotiating {
