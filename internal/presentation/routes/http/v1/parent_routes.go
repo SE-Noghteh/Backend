@@ -26,4 +26,8 @@ func SetUpParentRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	parents.GET("/connection-requests", account.ConnectionRequests)
 	parents.POST("/connection-requests/:job_seeker_id/decision", account.DecideConnection)
 	setUpPasswordResetRoutes(parents, controllers.PasswordResetController, enums.RoleParent)
+
+	agreements := controllers.WorkAgreementController
+	parents.GET("/contract-approvals", agreements.ParentList)
+	parents.PUT("/contract-approvals/:id/decision", agreements.ParentDecision)
 }

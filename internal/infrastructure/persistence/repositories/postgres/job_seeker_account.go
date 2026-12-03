@@ -44,7 +44,7 @@ func (r *JobSeekerRepository) Delete(ctx context.Context, id uint64) error {
 	if err := r.db.WithContext(ctx).Where("job_seeker_id = ?", id).Delete(&models.ParentInvitationModel{}).Error; err != nil {
 		return err
 	}
-	return r.db.WithContext(ctx).Delete(&models.JobSeekerModel{}, id).Error
+	return agreementDeletionError(r.db.WithContext(ctx).Delete(&models.JobSeekerModel{}, id).Error)
 }
 
 func (r *JobSeekerRepository) UpdateSkills(ctx context.Context, id uint64, skills []string) error {

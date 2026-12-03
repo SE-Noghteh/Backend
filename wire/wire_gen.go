@@ -13,6 +13,7 @@ import (
 	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/ports"
 	"zedlancer/backend/internal/infrastructure/media"
+	"zedlancer/backend/internal/infrastructure/payment"
 	"zedlancer/backend/internal/infrastructure/persistence"
 	"zedlancer/backend/internal/infrastructure/security"
 	"zedlancer/backend/internal/infrastructure/sms"
@@ -72,6 +73,9 @@ func InitializeApplication(container *bootstrap.Config) (*Application, error) {
 	jobSeekerOpportunityController := jobseeker.NewJobSeekerOpportunityController(employerJobPostingService)
 	opportunityController := general.NewOpportunityController(employerJobPostingService)
 	jobApplicationController := shared.NewJobApplicationController(employerJobPostingService)
+	workGateway := payment.NewWorkGateway()
+	workAgreementService := service.NewWorkAgreementService(unitOfWork, individualEmployerService, legalEmployerService, jobSeekerAuthService, parentAccountService, adminService, workGateway)
+	workAgreementController := shared.NewWorkAgreementController(workAgreementService)
 	generalControllers := &GeneralControllers{
 		AdminController:                adminController,
 		SignupReviewController:         signupReviewController,
@@ -89,6 +93,7 @@ func InitializeApplication(container *bootstrap.Config) (*Application, error) {
 		JobSeekerOpportunityController: jobSeekerOpportunityController,
 		OpportunityController:          opportunityController,
 		JobApplicationController:       jobApplicationController,
+		WorkAgreementController:        workAgreementController,
 	}
 	controllers := &Controllers{
 		GeneralControllers: generalControllers,
@@ -101,9 +106,9 @@ func InitializeApplication(container *bootstrap.Config) (*Application, error) {
 
 var RepositoryProviderSet = wire.NewSet(persistence.NewRepositoryFactory, persistence.NewUnitOfWork, persistence.NewPostgresDatabase, wire.Bind(new(ports.RepositoryFactory), new(*persistence.RepositoryFactory)), wire.Bind(new(ports.UnitOfWork), new(*persistence.UnitOfWork)))
 
-var ServiceProviderSet = wire.NewSet(service.NewAdminService, service.NewSignupReviewService, service.NewAccountDeletionService, wire.Bind(new(usecase.AccountDeletionService), new(*service.AccountDeletionService)), wire.Bind(new(usecase.SignupReviewService), new(*service.SignupReviewService)), wire.Bind(new(usecase.AdminService), new(*service.AdminService)), wire.Bind(new(ports.AdminTokenManager), new(*security.JWTManager)), service.NewParentService, wire.Bind(new(ports.ParentInvitationCodeCipher), new(*security.JWTManager)), service.NewParentAccountService, service.NewPasswordResetService, wire.Bind(new(usecase.PasswordResetService), new(*service.PasswordResetService)), wire.Bind(new(ports.PasswordResetSender), new(*sms.FerzzSender)), wire.Bind(new(ports.EmployerTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.ParentAccountService), new(*service.ParentAccountService)), wire.Bind(new(ports.ParentTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.ParentService), new(*service.ParentService)), storage.NewS3Storage, media.NewValidator, service.NewIndividualEmployerService, service.NewLegalEmployerService, wire.Bind(new(usecase.LegalEmployerService), new(*service.LegalEmployerService)), wire.Bind(new(ports.Storage), new(*storage.S3Storage)), wire.Bind(new(ports.MediaValidator), new(*media.Validator)), wire.Bind(new(usecase.IndividualEmployerService), new(*service.IndividualEmployerService)), security.NewBcryptPasswordHasher, security.ProvideJWTManager, service.NewJobSeekerAuthService, wire.Bind(new(ports.PasswordHasher), new(*security.BcryptPasswordHasher)), wire.Bind(new(ports.TokenManager), new(*security.JWTManager)), wire.Bind(new(ports.JobSeekerTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.JobSeekerAuthService), new(*service.JobSeekerAuthService)), service.NewJobSeekerService, sms.NewFerzzSender, wire.Bind(new(ports.OTPSender), new(*sms.FerzzSender)), wire.Bind(new(usecase.JobSeekerService), new(*service.JobSeekerService)), service.NewUserService, service.NewEmployerJobPostingService, wire.Bind(new(usecase.JobApplicationService), new(*service.EmployerJobPostingService)), wire.Bind(new(ports.JobPostingAttachmentValidator), new(*media.Validator)), wire.Bind(new(usecase.UserService), new(*service.UserService)), wire.Bind(new(usecase.EmployerJobPostingService), new(*service.EmployerJobPostingService)))
+var ServiceProviderSet = wire.NewSet(service.NewAdminService, service.NewSignupReviewService, service.NewAccountDeletionService, wire.Bind(new(usecase.AccountDeletionService), new(*service.AccountDeletionService)), wire.Bind(new(usecase.SignupReviewService), new(*service.SignupReviewService)), wire.Bind(new(usecase.AdminService), new(*service.AdminService)), wire.Bind(new(ports.AdminTokenManager), new(*security.JWTManager)), service.NewParentService, wire.Bind(new(ports.ParentInvitationCodeCipher), new(*security.JWTManager)), service.NewParentAccountService, service.NewPasswordResetService, wire.Bind(new(usecase.PasswordResetService), new(*service.PasswordResetService)), wire.Bind(new(ports.PasswordResetSender), new(*sms.FerzzSender)), wire.Bind(new(ports.EmployerTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.ParentAccountService), new(*service.ParentAccountService)), wire.Bind(new(ports.ParentTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.ParentService), new(*service.ParentService)), storage.NewS3Storage, media.NewValidator, service.NewIndividualEmployerService, service.NewLegalEmployerService, wire.Bind(new(usecase.LegalEmployerService), new(*service.LegalEmployerService)), wire.Bind(new(ports.Storage), new(*storage.S3Storage)), wire.Bind(new(ports.MediaValidator), new(*media.Validator)), wire.Bind(new(usecase.IndividualEmployerService), new(*service.IndividualEmployerService)), security.NewBcryptPasswordHasher, security.ProvideJWTManager, service.NewJobSeekerAuthService, wire.Bind(new(ports.PasswordHasher), new(*security.BcryptPasswordHasher)), wire.Bind(new(ports.TokenManager), new(*security.JWTManager)), wire.Bind(new(ports.JobSeekerTokenManager), new(*security.JWTManager)), wire.Bind(new(usecase.JobSeekerAuthService), new(*service.JobSeekerAuthService)), service.NewJobSeekerService, sms.NewFerzzSender, wire.Bind(new(ports.OTPSender), new(*sms.FerzzSender)), wire.Bind(new(usecase.JobSeekerService), new(*service.JobSeekerService)), service.NewUserService, service.NewEmployerJobPostingService, service.NewWorkAgreementService, payment.NewWorkGateway, wire.Bind(new(ports.WorkPaymentGateway), new(*payment.WorkGateway)), wire.Bind(new(usecase.WorkAgreementService), new(*service.WorkAgreementService)), wire.Bind(new(usecase.JobApplicationService), new(*service.EmployerJobPostingService)), wire.Bind(new(ports.JobPostingAttachmentValidator), new(*media.Validator)), wire.Bind(new(usecase.UserService), new(*service.UserService)), wire.Bind(new(usecase.EmployerJobPostingService), new(*service.EmployerJobPostingService)))
 
-var GeneralControllersProviderSet = wire.NewSet(admin.NewAdminController, parent.NewParentController, parent.NewParentAccountController, shared.NewPasswordResetController, shared.NewSignupReviewController, shared.NewAccountDeletionController, employer.NewIndividualEmployerController, employer.NewLegalEmployerController, jobseeker.NewJobSeekerAuthController, jobseeker.NewJobSeekerController, jobseeker.NewParentApprovalController, jobseeker.NewJobSeekerOpportunityController, general.NewOpportunityController, general.NewGeneralUserController, employer.NewEmployerJobPostingController, shared.NewJobApplicationController, wire.Struct(new(GeneralControllers), "*"))
+var GeneralControllersProviderSet = wire.NewSet(admin.NewAdminController, parent.NewParentController, parent.NewParentAccountController, shared.NewPasswordResetController, shared.NewSignupReviewController, shared.NewAccountDeletionController, employer.NewIndividualEmployerController, employer.NewLegalEmployerController, jobseeker.NewJobSeekerAuthController, jobseeker.NewJobSeekerController, jobseeker.NewParentApprovalController, jobseeker.NewJobSeekerOpportunityController, general.NewOpportunityController, general.NewGeneralUserController, employer.NewEmployerJobPostingController, shared.NewJobApplicationController, shared.NewWorkAgreementController, wire.Struct(new(GeneralControllers), "*"))
 
 var ControllersProviderSet = wire.NewSet(wire.Struct(new(Controllers), "*"))
 
@@ -131,6 +136,7 @@ type GeneralControllers struct {
 	JobSeekerOpportunityController *jobseeker.JobSeekerOpportunityController
 	OpportunityController          *general.OpportunityController
 	JobApplicationController       *shared.JobApplicationController
+	WorkAgreementController        *shared.WorkAgreementController
 }
 
 type Controllers struct {

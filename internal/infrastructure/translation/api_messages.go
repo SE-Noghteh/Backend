@@ -59,6 +59,11 @@ var apiMessages = map[string]string{
 	"errors.jobPostingNotPublishable":  "مهلت ارسال درخواست برای این آگهی گذشته است.",
 	"errors.invalidOpportunityFilters": "فیلترهای جست‌وجوی فرصت‌ها معتبر نیستند.",
 
+	"errors.agreementNotFound":      "توافق همکاری پیدا نشد.",
+	"errors.agreementConflict":      "وضعیت فعلی آگهی، توافق یا پرداخت اجازهٔ این عملیات را نمی‌دهد.",
+	"errors.agreementStartDate":     "برای آگهی تاریخ شروع معتبر در آینده ثبت کنید.",
+	"errors.workPaymentUnavailable": "سرویس پرداخت دستمزد در دسترس نیست.",
+
 	"errors.invalidJobApplication":       "اطلاعات درخواست همکاری معتبر نیست.",
 	"errors.jobApplicationsClosed":       "مهلت ارسال درخواست برای این آگهی پایان یافته است.",
 	"errors.jobApplicationAlreadyExists": "برای این آگهی قبلاً درخواست همکاری ثبت کرده‌اید.",

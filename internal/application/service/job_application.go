@@ -22,7 +22,7 @@ func (s *EmployerJobPostingService) ListApplications(ctx context.Context, token 
 		return nil, err
 	}
 	switch filters.Status {
-	case "", entities.JobApplicationPending, entities.JobApplicationNegotiating, entities.JobApplicationRejected:
+	case "", entities.JobApplicationPending, entities.JobApplicationNegotiating, entities.JobApplicationRejected, entities.JobApplicationClosed, entities.JobApplicationSelected:
 	default:
 		return nil, domainerrors.ErrInvalidJobApplication
 	}

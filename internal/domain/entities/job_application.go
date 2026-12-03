@@ -8,6 +8,8 @@ const (
 	JobApplicationPending     JobApplicationStatus = "pending"
 	JobApplicationNegotiating JobApplicationStatus = "negotiating"
 	JobApplicationRejected    JobApplicationStatus = "rejected"
+	JobApplicationClosed      JobApplicationStatus = "closed"
+	JobApplicationSelected    JobApplicationStatus = "selected"
 )
 
 type JobApplicationDecision string
@@ -18,13 +20,16 @@ const (
 )
 
 type JobApplication struct {
-	ID           uint64               `json:"id"`
-	JobPostingID uint64               `json:"job_posting_id"`
-	JobSeekerID  uint64               `json:"job_seeker_id"`
-	Message      string               `json:"message"`
-	Status       JobApplicationStatus `json:"status"`
-	CreatedAt    time.Time            `json:"created_at"`
-	UpdatedAt    time.Time            `json:"updated_at"`
+	ID             uint64               `json:"id"`
+	JobPostingID   uint64               `json:"job_posting_id"`
+	JobSeekerID    uint64               `json:"job_seeker_id"`
+	ContractID     uint64               `json:"contract_id,omitempty" gorm:"-:migration;->"`
+	ContractStatus WorkAgreementStatus  `json:"contract_status,omitempty" gorm:"-:migration;->"`
+	ClosedReason   string               `json:"closed_reason,omitempty"`
+	Message        string               `json:"message"`
+	Status         JobApplicationStatus `json:"status"`
+	CreatedAt      time.Time            `json:"created_at"`
+	UpdatedAt      time.Time            `json:"updated_at"`
 }
 
 type EmployerJobApplication struct {

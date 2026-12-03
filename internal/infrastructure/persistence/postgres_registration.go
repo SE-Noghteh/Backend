@@ -62,6 +62,8 @@ func NewPostgresDatabase() *gorm.DB {
 			&models.JobPostingPublicationModel{},
 			&models.SavedJobPostingModel{},
 			&models.JobApplicationModel{},
+			&models.WorkAgreementModel{},
+			&models.WorkPaymentModel{},
 		); err != nil {
 			panic(err)
 		}

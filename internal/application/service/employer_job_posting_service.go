@@ -33,14 +33,18 @@ func NewEmployerJobPostingService(uow ports.UnitOfWork, individual usecase.Indiv
 }
 
 func (s *EmployerJobPostingService) authenticatedEmployer(ctx context.Context, token string) (uint64, enums.EmployerReviewStatus, error) {
-	employer, err := s.individual.Authenticate(ctx, token)
+	return authenticateEmployer(ctx, token, s.individual, s.legal)
+}
+
+func authenticateEmployer(ctx context.Context, token string, individual usecase.IndividualEmployerService, legal usecase.LegalEmployerService) (uint64, enums.EmployerReviewStatus, error) {
+	employer, err := individual.Authenticate(ctx, token)
 	if err == nil && employer != nil {
 		return employer.Employer.ID, employer.ReviewStatus, nil
 	}
 	if err != nil && !errors.Is(err, domainerrors.ErrUnauthenticated) {
 		return 0, "", err
 	}
-	legalEmployer, err := s.legal.Authenticate(ctx, token)
+	legalEmployer, err := legal.Authenticate(ctx, token)
 	if err == nil && legalEmployer != nil {
 		return legalEmployer.Employer.ID, legalEmployer.ReviewStatus, nil
 	}
@@ -132,9 +136,13 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 		if d.Internship != nil {
 			return invalid("work ads cannot contain internship terms")
 		}
-		deadline, err := time.Parse("2006-01-02", d.DeliveryDeadline)
-		if err != nil || !deadline.After(apply) {
-			return invalid("delivery_deadline must be after apply_deadline")
+		start, err := time.Parse(time.DateOnly, d.StartDate)
+		if err != nil || !start.After(apply) {
+			return invalid("start_date must be after apply_deadline")
+		}
+		deadline, err := time.Parse(time.DateOnly, d.DeliveryDeadline)
+		if err != nil || !deadline.After(start) {
+			return invalid("delivery_deadline must be after start_date")
 		}
 		if d.BudgetToman <= 0 {
 			return invalid("budget_toman must be positive")

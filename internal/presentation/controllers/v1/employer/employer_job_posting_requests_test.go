@@ -17,7 +17,7 @@ func TestBindJobPostingUsesRouteType(t *testing.T) {
 		details string
 		wantErr bool
 	}{
-		{"work", entities.WorkPosting, `"budget_toman":100000,"delivery_deadline":"2028-02-15"`, false},
+		{"work", entities.WorkPosting, `"budget_toman":100000,"start_date":"2028-02-08","delivery_deadline":"2028-02-15"`, false},
 		{"internship", entities.InternshipPosting, `"internship":{"learning_outcomes":"Plan content","has_monthly_stipend":false}`, false},
 		{"internship terms on work route", entities.WorkPosting, `"internship":null`, true},
 		{"work budget on internship route", entities.InternshipPosting, `"budget_toman":0`, true},

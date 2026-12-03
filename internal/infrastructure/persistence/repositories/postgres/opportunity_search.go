@@ -18,7 +18,7 @@ func normalizedOpportunityColumn(expression string) string {
 	return "btrim(regexp_replace(translate(lower(" + expression + "), 'يك‌', 'یک '), '[[:space:]]+', ' ', 'g'))"
 }
 
-const currentTehranDate = "to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD')"
+const currentTehranDate = "to_char(clock_timestamp() AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD')"
 const openOpportunityDeadline = "details->>'apply_deadline' >= " + currentTehranDate
 
 const opportunitySummaryColumns = `
@@ -34,6 +34,7 @@ const opportunitySummaryColumns = `
 			COALESCE((details->>'accept_under_18')::boolean, false) AS accept_under_18,
 			COALESCE((details->>'requires_parent_approval')::boolean, false) AS requires_parent_approval,
 			details->>'apply_deadline' AS apply_deadline,
+			COALESCE(details->>'start_date', details#>>'{internship,start_date}') AS start_date,
 			CASE details->>'opportunity_type'
 				WHEN 'work' THEN COALESCE((details->>'budget_toman')::bigint, 0)
 				WHEN 'internship' THEN COALESCE((details#>>'{internship,monthly_stipend_toman}')::bigint, 0)
@@ -44,11 +45,15 @@ const opportunitySummaryColumns = `
 				WHEN 'internship' THEN (details#>>'{internship,duration_months}')::integer * 30
 			END AS duration_days`
 
-func publishedOpportunities(db *gorm.DB) *gorm.DB {
+func publicOpportunities(db *gorm.DB) *gorm.DB {
 	return db.Model(&models.JobPostingModel{}).
 		Joins("LEFT JOIN individual_employers AS individual ON individual.employer_id = job_postings.employer_id").
 		Joins("LEFT JOIN legal_employers AS legal ON legal.employer_id = job_postings.employer_id").
-		Where("job_postings.status = ? AND details->>'opportunity_type' IN ?", "published", []entities.JobPostingType{entities.WorkPosting, entities.InternshipPosting})
+		Where("details->>'opportunity_type' IN ?", []entities.JobPostingType{entities.WorkPosting, entities.InternshipPosting})
+}
+
+func publishedOpportunities(db *gorm.DB) *gorm.DB {
+	return publicOpportunities(db).Where("job_postings.status = 'published'")
 }
 
 func (r *JobPostingRepository) ListPublished(ctx context.Context, filters entities.OpportunityFilters) (*entities.OpportunityPage, error) {
@@ -141,16 +146,19 @@ func (r *JobPostingRepository) FindPublishedOpportunity(ctx context.Context, id 
 		entities.Opportunity
 		Description           string
 		Details               *entities.JobPostingDetails `gorm:"serializer:json"`
+		Status                string
 		EmployerVerified      bool
 		AcceptingApplications bool
 		PublishedAt           *time.Time
 		Attachments           []entities.JobPostingAttachment `gorm:"serializer:json"`
 	}
-	err := publishedOpportunities(r.db.WithContext(ctx)).
+	err := publicOpportunities(r.db.WithContext(ctx)).Where("job_postings.status IN (?)", []string{"published", "closed"}).
 		Select(opportunitySummaryColumns+`,
 			job_postings.description, job_postings.details, job_postings.published_at, job_postings.attachments,
 			COALESCE(legal.review_status, individual.review_status, '') = 'approved' AS employer_verified,
-			COALESCE(`+openOpportunityDeadline+`, false) AS accepting_applications`).
+			CASE WHEN job_postings.status = 'published' AND NOT COALESCE(`+openOpportunityDeadline+`, false)
+				THEN 'expired' ELSE job_postings.status END AS status,
+			COALESCE(job_postings.status = 'published' AND `+openOpportunityDeadline+`, false) AS accepting_applications`).
 		Where("job_postings.id = ?", id).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, domainerrors.ErrJobPostingNotFound
@@ -159,7 +167,7 @@ func (r *JobPostingRepository) FindPublishedOpportunity(ctx context.Context, id 
 		return nil, err
 	}
 	return &entities.PublishedOpportunity{
-		Opportunity: row.Opportunity, Description: row.Description, Details: row.Details,
+		Opportunity: row.Opportunity, Status: row.Status, Description: row.Description, Details: row.Details,
 		EmployerVerified: row.EmployerVerified, AcceptingApplications: row.AcceptingApplications,
 		PublishedAt: row.PublishedAt, Attachments: row.Attachments,
 	}, nil
