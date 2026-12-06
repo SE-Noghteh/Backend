@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"gorm.io/gorm"
@@ -28,9 +29,10 @@ func (r *JobApplicationRepository) Submit(ctx context.Context, seekerID, posting
 		var posting struct {
 			ID                    uint64
 			AcceptingApplications bool
+			Details               json.RawMessage
 		}
 		err := tx.Model(&models.JobPostingModel{}).
-			Select("id, COALESCE(status = 'published' AND "+openOpportunityDeadline+", false) AS accepting_applications").
+			Select("id, details, COALESCE(status = 'published' AND "+openOpportunityDeadline+", false) AS accepting_applications").
 			Where("id = ? AND status IN ('published', 'closed') AND details->>'opportunity_type' IN ('work', 'internship')", postingID).
 			Clauses(clause.Locking{Strength: "SHARE"}).Take(&posting).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -41,6 +43,26 @@ func (r *JobApplicationRepository) Submit(ctx context.Context, seekerID, posting
 		}
 		if !posting.AcceptingApplications {
 			return domainerrors.ErrJobApplicationsClosed
+		}
+
+		var details entities.JobPostingDetails
+		if err := json.Unmarshal(posting.Details, &details); err != nil {
+			return err
+		}
+		seeker, err := NewJobSeekerRepository(tx).FindByID(ctx, seekerID)
+		if err != nil {
+			return err
+		}
+		if seeker == nil {
+			return domainerrors.ErrUnauthenticated
+		}
+		age, err := seeker.AgeAt(tx.NowFunc())
+		if err != nil {
+			return err
+		}
+		if age < details.MinimumAge || (details.MaximumAge > 0 && age > details.MaximumAge) ||
+			(age < 18 && (!details.AcceptUnder18 || !details.RequiresParentApproval)) {
+			return domainerrors.ErrJobApplicationAgeIneligible
 		}
 
 		result := tx.Table("job_applications").Clauses(clause.OnConflict{
@@ -78,9 +100,23 @@ func (r *JobApplicationRepository) ListOwned(ctx context.Context, employerID uin
 	if err := query.Session(&gorm.Session{}).Count(&page.Total).Error; err != nil {
 		return nil, err
 	}
-	err := query.Joins("JOIN job_seekers ON job_seekers.id = job_applications.job_seeker_id").Joins("LEFT JOIN work_agreements ON work_agreements.job_application_id = job_applications.id").
-		Select("job_applications.*, job_postings.title AS job_posting_title, job_seekers.first_name, job_seekers.last_name, work_agreements.id AS contract_id, " + agreementStatusSQL + " AS contract_status").
-		Order("job_applications.created_at DESC, job_applications.id DESC").
+	postingSkill := normalizedOpportunityColumn("posting_skill.name")
+	seekerSkill := normalizedOpportunityColumn("seeker_skill.name")
+	match := `(SELECT COALESCE(100 * COUNT(DISTINCT ` + postingSkill + `) FILTER (WHERE EXISTS (
+			SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(job_seekers.skills) = 'array'
+				THEN job_seekers.skills ELSE '[]'::jsonb END) AS seeker_skill(name)
+			WHERE ` + seekerSkill + ` = ` + postingSkill + `)) / NULLIF(COUNT(DISTINCT ` + postingSkill + `), 0), 0)
+		FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(job_postings.details->'skills') = 'array'
+			THEN job_postings.details->'skills' ELSE '[]'::jsonb END) AS posting_skill(name)
+		WHERE ` + postingSkill + ` <> '') AS match_percent`
+	query = query.Joins("JOIN job_seekers ON job_seekers.id = job_applications.job_seeker_id").
+		Joins("LEFT JOIN work_agreements ON work_agreements.job_application_id = job_applications.id").
+		Select("job_applications.*, job_postings.title AS job_posting_title, job_seekers.first_name, job_seekers.last_name, work_agreements.id AS contract_id, " +
+			agreementStatusSQL + " AS contract_status, " + match)
+	if filters.Sort == "best_match" {
+		query = query.Order("match_percent DESC")
+	}
+	err := query.Order("job_applications.created_at DESC, job_applications.id DESC").
 		Limit(filters.Limit).Offset(filters.Offset).Find(&page.Data).Error
 	if err != nil {
 		return nil, err

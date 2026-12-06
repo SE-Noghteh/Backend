@@ -2,6 +2,404 @@ basePath: /v1
 consumes:
 - application/json
 definitions:
+  entities.AgreementApproval:
+    properties:
+      actor_id:
+        type: integer
+      created_at:
+        type: string
+      decision:
+        type: string
+      reason:
+        type: string
+      role:
+        $ref: '#/definitions/enums.AccountRole'
+    type: object
+  entities.AgreementAttachment:
+    properties:
+      content_type:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      size:
+        type: integer
+    type: object
+  entities.AgreementChangeInput:
+    properties:
+      reason:
+        maxLength: 2000
+        type: string
+      terms:
+        $ref: '#/definitions/entities.AgreementTerms'
+      version_id:
+        type: integer
+    required:
+    - terms
+    - version_id
+    type: object
+  entities.AgreementChangeRequest:
+    properties:
+      created_at:
+        type: string
+      decided_at:
+        type: string
+      decisions:
+        items:
+          $ref: '#/definitions/entities.AgreementApproval'
+        type: array
+      financial_reference:
+        type: string
+      id:
+        type: integer
+      previous_terms:
+        $ref: '#/definitions/entities.AgreementTerms'
+      proposed_by:
+        $ref: '#/definitions/enums.AccountRole'
+      proposer_id:
+        type: integer
+      reason:
+        type: string
+      status:
+        type: string
+      terms:
+        $ref: '#/definitions/entities.AgreementTerms'
+      version_id:
+        type: integer
+    type: object
+  entities.AgreementDecisionInput:
+    properties:
+      comment:
+        maxLength: 2000
+        type: string
+      decision:
+        enum:
+        - approve
+        - request_revision
+        - reject
+        - continue
+        - cancel
+        - resolve
+        type: string
+      employer_amount_toman:
+        minimum: 0
+        type: integer
+      revision_deadline:
+        type: string
+      seeker_amount_toman:
+        minimum: 0
+        type: integer
+    required:
+    - decision
+    type: object
+  entities.AgreementDelivery:
+    properties:
+      attachments:
+        items:
+          $ref: '#/definitions/entities.AgreementAttachment'
+        type: array
+      channel:
+        type: string
+      comment:
+        type: string
+      created_at:
+        type: string
+      decided_at:
+        type: string
+      decision:
+        type: string
+      description:
+        type: string
+      files:
+        items:
+          type: string
+        type: array
+      id:
+        type: integer
+      links:
+        items:
+          type: string
+        type: array
+      received_on:
+        type: string
+      revision_deadline:
+        type: string
+      submitted_by:
+        $ref: '#/definitions/enums.AccountRole'
+    type: object
+  entities.AgreementDeliveryInput:
+    properties:
+      channel:
+        enum:
+        - platform
+        - onsite
+        - external
+        type: string
+      description:
+        maxLength: 5000
+        type: string
+      files:
+        items:
+          type: string
+        maxItems: 20
+        type: array
+      links:
+        items:
+          type: string
+        maxItems: 20
+        type: array
+      received_on:
+        type: string
+    type: object
+  entities.AgreementDispute:
+    properties:
+      comment:
+        type: string
+      created_at:
+        type: string
+      decided_at:
+        type: string
+      decided_by:
+        type: string
+      decision:
+        type: string
+      delivery_id:
+        type: integer
+      employer_amount_toman:
+        type: integer
+      id:
+        type: integer
+      opened_by:
+        $ref: '#/definitions/enums.AccountRole'
+      reason:
+        type: string
+      seeker_amount_toman:
+        type: integer
+      status:
+        type: string
+    type: object
+  entities.AgreementInstallment:
+    properties:
+      amount_toman:
+        type: integer
+      contract_id:
+        type: integer
+      due_at:
+        type: string
+      funded_at:
+        type: string
+      funding_status:
+        type: string
+      id:
+        type: integer
+      number:
+        type: integer
+      paid_out_at:
+        type: string
+      payout_due_at:
+        type: string
+      payout_reference:
+        type: string
+      payout_status:
+        type: string
+    type: object
+  entities.AgreementPaymentSchedule:
+    properties:
+      funded_toman:
+        type: integer
+      installments:
+        items:
+          $ref: '#/definitions/entities.AgreementInstallment'
+        type: array
+      mode:
+        $ref: '#/definitions/entities.InternshipPaymentMode'
+      paid_out_toman:
+        type: integer
+      total_toman:
+        type: integer
+    type: object
+  entities.AgreementRating:
+    properties:
+      comment:
+        type: string
+      created_at:
+        type: string
+      role:
+        $ref: '#/definitions/enums.AccountRole'
+      score:
+        type: integer
+    type: object
+  entities.AgreementRatingInput:
+    properties:
+      comment:
+        maxLength: 2000
+        type: string
+      score:
+        maximum: 5
+        minimum: 1
+        type: integer
+    required:
+    - score
+    type: object
+  entities.AgreementReasonInput:
+    properties:
+      reason:
+        maxLength: 2000
+        type: string
+    type: object
+  entities.AgreementReport:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      links:
+        items:
+          type: string
+        type: array
+      reported_by:
+        $ref: '#/definitions/enums.AccountRole'
+      status:
+        type: string
+      subject:
+        type: string
+    type: object
+  entities.AgreementReportInput:
+    properties:
+      description:
+        maxLength: 5000
+        type: string
+      links:
+        items:
+          type: string
+        maxItems: 20
+        type: array
+      subject:
+        maxLength: 200
+        type: string
+    required:
+    - description
+    - subject
+    type: object
+  entities.AgreementSettlement:
+    properties:
+      employer_amount_toman:
+        type: integer
+      recorded_at:
+        type: string
+      recorded_by:
+        type: string
+      reference:
+        type: string
+      seeker_amount_toman:
+        type: integer
+      status:
+        type: string
+    type: object
+  entities.AgreementSettlementInput:
+    properties:
+      change_request_id:
+        type: integer
+      employer_amount_toman:
+        minimum: 0
+        type: integer
+      installment_id:
+        type: integer
+      reference:
+        maxLength: 255
+        type: string
+      seeker_amount_toman:
+        minimum: 0
+        type: integer
+      status:
+        enum:
+        - completed
+        - failed
+        type: string
+    required:
+    - status
+    type: object
+  entities.AgreementTerms:
+    properties:
+      amount_toman:
+        minimum: 0
+        type: integer
+      deliverables:
+        items:
+          type: string
+        maxItems: 30
+        type: array
+      delivery_deadline:
+        type: string
+      description:
+        maxLength: 50000
+        minLength: 1
+        type: string
+      duration_months:
+        maximum: 24
+        minimum: 1
+        type: integer
+      payment_mode:
+        allOf:
+        - $ref: '#/definitions/entities.InternshipPaymentMode'
+        enum:
+        - unpaid
+        - monthly
+        - funded_monthly
+        - upfront
+        - end
+      start_date:
+        type: string
+    required:
+    - deliverables
+    type: object
+  entities.AgreementVersion:
+    properties:
+      approvals:
+        items:
+          $ref: '#/definitions/entities.AgreementApproval'
+        type: array
+      created_at:
+        type: string
+      id:
+        type: integer
+      terms:
+        $ref: '#/definitions/entities.AgreementTerms'
+    type: object
+  entities.AgreementWorkflow:
+    properties:
+      change_requests:
+        items:
+          $ref: '#/definitions/entities.AgreementChangeRequest'
+        type: array
+      deliveries:
+        items:
+          $ref: '#/definitions/entities.AgreementDelivery'
+        type: array
+      dispute:
+        $ref: '#/definitions/entities.AgreementDispute'
+      disputes:
+        items:
+          $ref: '#/definitions/entities.AgreementDispute'
+        type: array
+      ratings:
+        items:
+          $ref: '#/definitions/entities.AgreementRating'
+        type: array
+      reports:
+        items:
+          $ref: '#/definitions/entities.AgreementReport'
+        type: array
+      settlement:
+        $ref: '#/definitions/entities.AgreementSettlement'
+      versions:
+        items:
+          $ref: '#/definitions/entities.AgreementVersion'
+        type: array
+    type: object
   entities.CollaborationProgress:
     properties:
       completed_steps:
@@ -34,6 +432,8 @@ definitions:
         type: integer
       last_name:
         type: string
+      match_percent:
+        type: integer
       message:
         type: string
       status:
@@ -76,6 +476,20 @@ definitions:
       updated_at:
         type: string
     type: object
+  entities.InternshipPaymentMode:
+    enum:
+    - unpaid
+    - monthly
+    - funded_monthly
+    - upfront
+    - end
+    type: string
+    x-enum-varnames:
+    - InternshipUnpaid
+    - InternshipMonthly
+    - InternshipFundedMonthly
+    - InternshipUpfront
+    - InternshipEnd
   entities.InternshipTerms:
     properties:
       duration_months:
@@ -99,11 +513,20 @@ definitions:
         example: برنامه‌ریزی تقویم محتوا، نوشتن کپشن و کار با ابزارهای طراحی.
         type: string
       monthly_stipend_toman:
-        description: Whole toman. Positive when has_monthly_stipend is true. Omit
-          or use zero when false.
         example: 500000
         minimum: 0
         type: integer
+      payment_mode:
+        allOf:
+        - $ref: '#/definitions/entities.InternshipPaymentMode'
+        description: Whole toman. Positive when has_monthly_stipend is true. Omit
+          or use zero when false.
+        enum:
+        - unpaid
+        - monthly
+        - funded_monthly
+        - upfront
+        - end
       prerequisites:
         example: آشنایی مقدماتی با کانوا
         type: string
@@ -393,14 +816,30 @@ definitions:
     - PostingSkillAdvanced
   entities.WorkAgreement:
     properties:
+      active_version_id:
+        type: integer
+      allowed_actions:
+        items:
+          type: string
+        type: array
       amount_toman:
         type: integer
       created_at:
         type: string
+      delivery_deadline:
+        type: string
+      delivery_overdue:
+        type: boolean
+      delivery_status:
+        type: string
       description:
+        type: string
+      dispute_status:
         type: string
       employer_id:
         type: integer
+      ends_at:
+        type: string
       funded_at:
         format: date-time
         type: string
@@ -414,14 +853,30 @@ definitions:
         type: integer
       job_seeker_id:
         type: integer
+      opportunity_type:
+        $ref: '#/definitions/entities.JobPostingType'
+      parent_decision_deadline:
+        type: string
       parent_id:
         type: integer
+      payment_deadline:
+        type: string
+      payment_mode:
+        $ref: '#/definitions/entities.InternshipPaymentMode'
+      payment_schedule:
+        $ref: '#/definitions/entities.AgreementPaymentSchedule'
       payment_status:
         $ref: '#/definitions/entities.WorkPaymentStatus'
       reason:
         type: string
       requires_parent_approval:
         type: boolean
+      revision_deadline:
+        type: string
+      seeker_decision_deadline:
+        type: string
+      settlement_status:
+        type: string
       starts_at:
         format: date-time
         type: string
@@ -440,12 +895,15 @@ definitions:
         - expired
         - completed
         - cancelled
+        - cancelled_by_job_seeker
       terms:
         type: object
       title:
         type: string
       updated_at:
         type: string
+      workflow:
+        $ref: '#/definitions/entities.AgreementWorkflow'
     type: object
   entities.WorkAgreementStatus:
     enum:
@@ -460,6 +918,7 @@ definitions:
     - expired
     - completed
     - cancelled
+    - cancelled_by_job_seeker
     type: string
     x-enum-varnames:
     - AwaitingSeekerApproval
@@ -473,9 +932,12 @@ definitions:
     - AgreementExpired
     - AgreementCompleted
     - AgreementEndedCancelled
+    - AgreementSeekerCancelled
   entities.WorkPayment:
     properties:
       amount_toman:
+        type: integer
+      change_request_id:
         type: integer
       contract_id:
         type: integer
@@ -484,6 +946,8 @@ definitions:
       expires_at:
         format: date-time
         type: string
+      installment_id:
+        type: integer
       paid_at:
         type: string
       payment_id:
@@ -518,6 +982,20 @@ definitions:
     - PaymentHeld
     - PaymentSimulated
     - PaymentReconciliation
+  enums.AccountRole:
+    enum:
+    - parent
+    - admin
+    - job_seeker
+    - individual_employer
+    - legal_employer
+    type: string
+    x-enum-varnames:
+    - RoleParent
+    - RoleAdmin
+    - RoleJobSeeker
+    - RoleIndividualEmployer
+    - RoleLegalEmployer
   enums.AdminReviewStatus:
     enum:
     - pending
@@ -1694,6 +2172,8 @@ definitions:
       reason:
         maxLength: 1000
         type: string
+      version_id:
+        type: integer
     required:
     - decision
     type: object
@@ -2032,6 +2512,112 @@ paths:
       summary: List work agreements for the authenticated role
       tags:
       - Work agreements
+  /admin/contracts/{id}/settlement:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementSettlementInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.AgreementSettlement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Record an externally verified settlement, payout, or refund
+      tags:
+      - Work agreements
+  /admin/disputes/{id}/decision:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Dispute ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementDecisionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.AgreementDispute'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Resolve an agreement dispute as an admin
+      tags:
+      - Admin
   /admin/employers:
     get:
       description: Lists phone-verified employers oldest first. Defaults to pending_review
@@ -2750,6 +3336,696 @@ paths:
       summary: Read a work agreement
       tags:
       - Work agreements
+  /contracts/{id}/change-requests:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.AgreementChangeRequest'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List agreement change requests
+      tags:
+      - Work agreements
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementChangeInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.AgreementChangeRequest'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Propose a new agreement version
+      tags:
+      - Work agreements
+  /contracts/{id}/change-requests/{requestId}/decision:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Resource ID
+        in: path
+        minimum: 1
+        name: requestId
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementDecisionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.AgreementChangeRequest'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Decide an agreement change request
+      tags:
+      - Work agreements
+  /contracts/{id}/deliveries:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.AgreementDelivery'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List agreement delivery versions
+      tags:
+      - Work agreements
+  /contracts/{id}/deliveries/{deliveryId}/attachments/{attachmentId}:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Delivery ID
+        in: path
+        minimum: 1
+        name: deliveryId
+        required: true
+        type: integer
+      - description: Attachment ID
+        in: path
+        minimum: 1
+        name: attachmentId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/general.DocumentURLResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a private delivery attachment download URL
+      tags:
+      - Work agreements
+  /contracts/{id}/disputes:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.AgreementDispute'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the current dispute
+      tags:
+      - Work agreements
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementReasonInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.AgreementDispute'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Open a dispute
+      tags:
+      - Work agreements
+  /contracts/{id}/payment-schedule:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.AgreementPaymentSchedule'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get an internship payment schedule
+      tags:
+      - Work agreements
+  /contracts/{id}/ratings:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.AgreementRating'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List agreement ratings
+      tags:
+      - Work agreements
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementRatingInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.AgreementRating'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Rate the other party after completion
+      tags:
+      - Work agreements
+  /contracts/{id}/reports:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.AgreementReport'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List reports for an agreement
+      tags:
+      - Work agreements
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementReportInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.AgreementReport'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Report an agreement problem
+      tags:
+      - Work agreements
+  /contracts/{id}/settlement:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.AgreementSettlement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the current settlement
+      tags:
+      - Work agreements
+  /contracts/{id}/versions:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.AgreementVersion'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List agreement versions
+      tags:
+      - Work agreements
   /employer/applications:
     get:
       description: Returns applications for the authenticated individual or legal
@@ -2770,6 +4046,13 @@ paths:
         - selected
         in: query
         name: status
+        type: string
+      - description: Sort applicants
+        enum:
+        - newest
+        - best_match
+        in: query
+        name: sort
         type: string
       - default: 20
         description: Page size
@@ -2813,9 +4096,9 @@ paths:
       consumes:
       - application/json
       description: Only the posting owner can decide a pending application. Approving
-        a work applicant reserves the posting and returns the pending agreement ID.
-        A posting can have only one active agreement. Reject moves it to rejected.
-        Repeating the same decision returns the saved state.
+        an applicant reserves the posting and returns the pending agreement ID. A
+        posting can have only one active agreement. Reject moves it to rejected. Repeating
+        the same decision returns the saved state.
       operationId: decideJobApplication
       parameters:
       - description: Application ID
@@ -2947,6 +4230,234 @@ paths:
       security:
       - BearerAuth: []
       summary: Cancel an agreement before the job seeker decides
+      tags:
+      - Work agreements
+  /employer/contracts/{id}/change-requests/{requestId}/payments:
+    post:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Resource ID
+        in: path
+        minimum: 1
+        name: requestId
+        required: true
+        type: integer
+      - description: Stable payment attempt key
+        in: header
+        maxLength: 128
+        name: Idempotency-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkPayment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create checkout for the difference on an approved work agreement change
+      tags:
+      - Work agreements
+  /employer/contracts/{id}/deliveries/{deliveryId}/decision:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Resource ID
+        in: path
+        minimum: 1
+        name: deliveryId
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementDecisionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.AgreementDelivery'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve, request revisions, or reject a delivery
+      tags:
+      - Work agreements
+  /employer/contracts/{id}/delivery-receipts:
+    post:
+      consumes:
+      - application/json
+      description: Also accepts multipart/form-data with a delivery JSON text field
+        and up to five attachments fields (PDF, PNG or JPEG).
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: JSON delivery
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementDeliveryInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.AgreementDelivery'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Record an onsite or external delivery
+      tags:
+      - Work agreements
+  /employer/contracts/{id}/installments/{installmentId}/payments:
+    post:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Resource ID
+        in: path
+        minimum: 1
+        name: installmentId
+        required: true
+        type: integer
+      - description: Stable payment attempt key
+        in: header
+        maxLength: 128
+        name: Idempotency-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkPayment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create checkout for an internship installment
       tags:
       - Work agreements
   /employer/contracts/{id}/payments:
@@ -4463,6 +5974,59 @@ paths:
       summary: List work agreements for the authenticated role
       tags:
       - Work agreements
+  /job-seekers/contracts/{id}/cancellation:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementReasonInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Cancel the agreement as the job seeker after the payment deadline
+      tags:
+      - Work agreements
   /job-seekers/contracts/{id}/decision:
     put:
       consumes:
@@ -4510,6 +6074,61 @@ paths:
       security:
       - BearerAuth: []
       summary: Approve or decline a work agreement as the selected job seeker
+      tags:
+      - Work agreements
+  /job-seekers/contracts/{id}/deliveries:
+    post:
+      consumes:
+      - application/json
+      description: Also accepts multipart/form-data with a delivery JSON text field
+        and up to five attachments fields (PDF, PNG or JPEG).
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: JSON delivery
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementDeliveryInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.AgreementDelivery'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Submit a delivery version as the job seeker
       tags:
       - Work agreements
   /job-seekers/documents/video:
@@ -4908,7 +6527,8 @@ paths:
       consumes:
       - application/json
       description: The authenticated job seeker can apply once per published work
-        or internship opportunity while applications are open. The message is optional.
+        or internship opportunity while applications are open and age requirements
+        are met. The message is optional.
       operationId: submitJobApplication
       parameters:
       - description: Opportunity ID
@@ -4935,6 +6555,10 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/general.ErrorResponse'
         "404":

@@ -64,9 +64,20 @@ func NewPostgresDatabase() *gorm.DB {
 			&models.JobApplicationModel{},
 			&models.WorkAgreementModel{},
 			&models.WorkPaymentModel{},
+			&models.AgreementWorkflowRow{},
+			&models.AgreementInstallmentRow{},
+			&models.AgreementDisputeIndex{},
+			&models.AgreementTransferRow{},
 		); err != nil {
 			panic(err)
 		}
+		// Replace the original work-only constraint after the replacement constraint is installed.
+		if db.Migrator().HasConstraint(&models.WorkAgreementModel{}, "agreement_positive_amount") {
+			if err := db.Migrator().DropConstraint(&models.WorkAgreementModel{}, "agreement_positive_amount"); err != nil {
+				panic(err)
+			}
+		}
+
 		// Parent connection is the flow state; remove the obsolete stage column.
 		if err := db.Exec("ALTER TABLE job_seekers DROP COLUMN IF EXISTS signup_status").Error; err != nil {
 			panic(err)

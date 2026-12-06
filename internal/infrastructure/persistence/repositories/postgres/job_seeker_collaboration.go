@@ -17,7 +17,7 @@ var activeCollaborationStatuses = []entities.WorkAgreementStatus{
 
 var cancelledCollaborationStatuses = []entities.WorkAgreementStatus{
 	entities.AgreementCancelled, entities.AgreementSeekerRejected, entities.AgreementParentRejected,
-	entities.AgreementExpired, entities.AgreementEndedCancelled,
+	entities.AgreementExpired, entities.AgreementEndedCancelled, entities.AgreementSeekerCancelled,
 }
 
 type jobSeekerCollaborationRow struct {
@@ -61,7 +61,7 @@ func (r *WorkAgreementRepository) JobSeekerCollaborations(ctx context.Context, s
 				COALESCE(NULLIF(legal.company_name, ''), NULLIF(individual.business_name, ''),
 					CONCAT_WS(' ', individual.first_name, individual.last_name)) AS employer_name,
 				cards.terms->>'opportunity_type' AS opportunity_type,
-				cards.terms->>'delivery_deadline' AS delivery_deadline`).
+				COALESCE(cards.terms->>'delivery_deadline', to_char(cards.ends_at AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD')) AS delivery_deadline`).
 			Order("cards.created_at DESC, cards.id DESC").Limit(filters.Limit).Offset(filters.Offset).Scan(&rows).Error
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {

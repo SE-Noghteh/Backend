@@ -54,5 +54,6 @@ type InternshipTerms struct {
 	// False for an unpaid internship.
 	HasMonthlyStipend bool `json:"has_monthly_stipend" example:"true"`
 	// Whole toman. Positive when has_monthly_stipend is true. Omit or use zero when false.
-	MonthlyStipendToman int64 `json:"monthly_stipend_toman,omitempty" minimum:"0" example:"500000"`
+	PaymentMode         InternshipPaymentMode `json:"payment_mode,omitempty" binding:"omitempty,oneof=unpaid monthly funded_monthly upfront end"`
+	MonthlyStipendToman int64                 `json:"monthly_stipend_toman,omitempty" minimum:"0" example:"500000"`
 }

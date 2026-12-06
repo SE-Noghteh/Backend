@@ -36,18 +36,26 @@ type JobSeeker struct {
 // ApprovalAt derives acceptance from current reviews; it is not a cached flag.
 func (s *JobSeeker) ApprovalAt(now time.Time) (valueobjects.JobSeekerApproval, error) {
 	approval := valueobjects.JobSeekerApproval{ParentConnected: s.ParentID != nil, AdminApproved: s.AdminApprovalStatus == enums.AdminReviewApproved, AdminApprovedParent: s.ParentID != nil && s.ParentAdminApprovalStatus == enums.AdminReviewApproved, SignupStatus: valueobjects.JobSeekerPending, ParentApprovalRequired: true}
-	birth, err := s.BirthDate.Gregorian()
+	age, err := s.AgeAt(now)
 	if err != nil {
 		return approval, err
-	}
-	now = now.UTC()
-	age := now.Year() - birth.Year()
-	if now.Before(birth.AddDate(age, 0, 0)) {
-		age--
 	}
 	approval.ParentApprovalRequired = age < 18
 	if approval.AdminApproved && (!approval.ParentApprovalRequired || (approval.ParentConnected && approval.AdminApprovedParent)) {
 		approval.SignupStatus = valueobjects.JobSeekerApproved
 	}
 	return approval, nil
+}
+
+func (s *JobSeeker) AgeAt(now time.Time) (int, error) {
+	birth, err := s.BirthDate.Gregorian()
+	if err != nil {
+		return 0, err
+	}
+	now = now.UTC()
+	age := now.Year() - birth.Year()
+	if now.Before(birth.AddDate(age, 0, 0)) {
+		age--
+	}
+	return age, nil
 }

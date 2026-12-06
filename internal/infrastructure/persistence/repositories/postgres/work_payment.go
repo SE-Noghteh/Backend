@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -14,47 +15,187 @@ import (
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 )
 
-func (r *WorkAgreementRepository) ReservePayment(ctx context.Context, employerID, agreementID uint64, key string) (*entities.WorkPayment, error) {
-	var payment models.WorkPaymentRow
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		agreement, err := lockAgreement(tx, agreementID)
-		if err != nil {
-			return err
-		}
-		if agreement.EmployerID != employerID {
-			return domainerrors.ErrAgreementNotFound
-		}
-		err = tx.Where("work_agreement_id = ? AND idempotency_key = ?", agreementID, key).Take(&payment).Error
-		if err == nil {
-			if payment.Status == entities.PaymentPending && (agreement.Status != entities.AwaitingEmployerPayment || !tx.NowFunc().Before(agreement.StartsAt)) {
-				return domainerrors.ErrAgreementConflict
-			}
-			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		if agreement.Status != entities.AwaitingEmployerPayment || !tx.NowFunc().Before(agreement.StartsAt) {
-			return domainerrors.ErrAgreementConflict
-		}
-		var count int64
-		if err := tx.Model(&models.WorkPaymentRow{}).Where("work_agreement_id = ? AND status <> ?", agreementID, entities.PaymentFailed).
-			Count(&count).Error; err != nil {
-			return err
-		}
-		if count != 0 {
-			return domainerrors.ErrAgreementConflict
-		}
-		payment = models.WorkPaymentRow{
-			ID: rand.Text(), WorkAgreementID: agreementID, IdempotencyKey: key,
-			AmountToman: agreement.AmountToman, ExpiresAt: agreement.StartsAt, Status: entities.PaymentPending,
-		}
-		return tx.Create(&payment).Error
-	})
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		err = domainerrors.ErrAgreementNotFound
+type agreementPaymentTarget struct {
+	amount      int64
+	expiresAt   time.Time
+	installment *models.AgreementInstallmentRow
+	workflow    *models.AgreementWorkflowRow
+	change      *entities.AgreementChangeRequest
+}
+
+func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, installmentID, changeID uint64) (agreementPaymentTarget, error) {
+	now := tx.NowFunc()
+	if !agreement.Active {
+		return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
 	}
-	return payment.Entity(), err
+	if installmentID == 0 && changeID == 0 {
+		cutoff := paymentCutoff(agreement)
+		if agreement.OpportunityType == entities.InternshipPosting || agreement.Status != entities.AwaitingEmployerPayment ||
+			!now.Before(cutoff) || !now.Before(agreement.StartsAt) {
+			return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
+		}
+		return agreementPaymentTarget{amount: agreement.AmountToman, expiresAt: cutoff}, nil
+	}
+	workflow, err := loadWorkflow(tx, agreement)
+	if err != nil {
+		return agreementPaymentTarget{}, err
+	}
+	if openAgreementDispute(&workflow.State) {
+		return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
+	}
+	if changeID != 0 {
+		if changeID > uint64(len(workflow.State.Changes)) {
+			return agreementPaymentTarget{}, domainerrors.ErrAgreementNotFound
+		}
+		change := &workflow.State.Changes[changeID-1]
+		if change.Status != "awaiting_funding" || workflow.State.Settlement != nil {
+			return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
+		}
+		return agreementPaymentTarget{amount: *change.Terms.AmountToman - agreement.AmountToman, expiresAt: now.Add(48 * time.Hour),
+			workflow: workflow, change: change}, nil
+	}
+	var installment models.AgreementInstallmentRow
+	if err := tx.Where("contract_id = ?", agreement.ID).Take(&installment, installmentID).Error; err != nil {
+		return agreementPaymentTarget{}, err
+	}
+	if installment.FundingStatus == "held" || installment.FundingStatus == "simulated" ||
+		(agreement.PaymentMode == entities.InternshipFundedMonthly && installment.Number != 1) {
+		return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
+	}
+	target := agreementPaymentTarget{
+		amount: installment.AmountToman, expiresAt: now.Add(48 * time.Hour), workflow: workflow, installment: &installment,
+	}
+	if agreement.Status == entities.AwaitingEmployerPayment {
+		if installment.Number != 1 || !now.Before(paymentCutoff(agreement)) || !now.Before(agreement.StartsAt) {
+			return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
+		}
+		if agreement.PaymentMode == entities.InternshipFundedMonthly {
+			target.amount = agreement.AmountToman
+		}
+		target.expiresAt = paymentCutoff(agreement)
+		return target, nil
+	}
+	if !agreementInWork(agreement, now) || now.Before(installment.DueAt) ||
+		(agreement.PaymentMode == entities.InternshipEnd && workflow.State.Settlement == nil) {
+		return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
+	}
+	return target, nil
+}
+
+func paymentTargetID(value *uint64) uint64 {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
+
+func reserveAgreementPayment(tx *gorm.DB, employerID, agreementID, installmentID, changeID uint64, key string, simulated bool) (*entities.WorkPayment, error) {
+	agreement, err := lockAgreement(tx, agreementID)
+	if err != nil {
+		return nil, err
+	}
+	if agreement.EmployerID != employerID {
+		return nil, domainerrors.ErrAgreementNotFound
+	}
+	if installmentID == 0 && changeID == 0 && agreement.OpportunityType == entities.InternshipPosting {
+		var first models.AgreementInstallmentRow
+		if err := tx.Where("contract_id = ? AND number = 1", agreement.ID).Take(&first).Error; err != nil {
+			return nil, err
+		}
+		if agreement.PaymentMode == entities.InternshipEnd {
+			return nil, domainerrors.ErrAgreementConflict
+		}
+		installmentID = first.ID
+	}
+	var payment models.WorkPaymentRow
+	err = tx.Where("work_agreement_id = ? AND idempotency_key = ?", agreementID, key).Take(&payment).Error
+	if err == nil {
+		if paymentTargetID(payment.InstallmentID) != installmentID || paymentTargetID(payment.ChangeRequestID) != changeID {
+			return nil, domainerrors.ErrAgreementConflict
+		}
+		if payment.Status == entities.PaymentPending && !tx.NowFunc().Before(payment.ExpiresAt) {
+			return payment.Entity(), nil
+		}
+		if payment.Status == entities.PaymentPending {
+			if _, err := currentPaymentTarget(tx, agreement, installmentID, changeID); err != nil {
+				return nil, err
+			}
+		}
+		return payment.Entity(), nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	target, err := currentPaymentTarget(tx, agreement, installmentID, changeID)
+	if err != nil {
+		return nil, err
+	}
+	query := tx.Model(&models.WorkPaymentRow{}).Where("work_agreement_id = ? AND COALESCE(installment_id, 0) = ? AND COALESCE(change_request_id, 0) = ? AND status <> ?",
+		agreementID, installmentID, changeID, entities.PaymentFailed)
+	if simulated {
+		query = query.Where("status <> ? OR COALESCE(payment_url, '') <> ''", entities.PaymentPending)
+	}
+	var count int64
+	if err := query.Count(&count).Error; err != nil {
+		return nil, err
+	}
+	if count != 0 {
+		return nil, domainerrors.ErrAgreementConflict
+	}
+	payment = models.WorkPaymentRow{
+		ID: rand.Text(), WorkAgreementID: agreementID, IdempotencyKey: key,
+		AmountToman: target.amount, ExpiresAt: target.expiresAt, Status: entities.PaymentPending,
+	}
+	if installmentID != 0 {
+		payment.InstallmentID = &installmentID
+	}
+	if changeID != 0 {
+		payment.ChangeRequestID = &changeID
+	}
+	if simulated {
+		payment.Status = entities.PaymentSimulated
+	}
+	if err := tx.Create(&payment).Error; err != nil {
+		return nil, err
+	}
+	if !simulated && target.installment != nil && target.installment.FundingStatus == "failed" {
+		if err := tx.Model(target.installment).Update("funding_status", "pending").Error; err != nil {
+			return nil, err
+		}
+	}
+	if simulated {
+		if err := applyConfirmedPayment(tx, agreement, target, true); err != nil {
+			return nil, err
+		}
+	}
+	return payment.Entity(), nil
+}
+
+func (r *WorkAgreementRepository) ReservePayment(ctx context.Context, employerID, agreementID, installmentID, changeID uint64, key string) (*entities.WorkPayment, error) {
+	var payment *entities.WorkPayment
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		payment, err = reserveAgreementPayment(tx, employerID, agreementID, installmentID, changeID, key, false)
+		return err
+	})
+	return payment, mapAgreementError(err)
+}
+
+func (r *WorkAgreementRepository) SimulatePayment(ctx context.Context, employerID, agreementID, installmentID, changeID uint64) (*entities.WorkPayment, error) {
+	if changeID != 0 {
+		return nil, domainerrors.ErrAgreementConflict
+	}
+	var payment *entities.WorkPayment
+	key := "$simulation"
+	if installmentID != 0 {
+		key = fmt.Sprintf("$simulation:%d", installmentID)
+	}
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		payment, err = reserveAgreementPayment(tx, employerID, agreementID, installmentID, 0, key, true)
+		return err
+	})
+	return payment, mapAgreementError(err)
 }
 
 func (r *WorkAgreementRepository) SavePaymentURL(ctx context.Context, id, url string) (*entities.WorkPayment, error) {
@@ -87,34 +228,81 @@ func (r *WorkAgreementRepository) ConfirmPayment(ctx context.Context, id string,
 		if err := tx.Take(&payment, "id = ?", id).Error; err != nil {
 			return err
 		}
-		if payment.Status == entities.PaymentHeld || payment.Status == entities.PaymentSimulated || payment.Status == entities.PaymentReconciliation || verified.Status == "pending" {
+		if payment.Status == entities.PaymentHeld || payment.Status == entities.PaymentSimulated ||
+			payment.Status == entities.PaymentReconciliation || verified.Status == "pending" {
 			return nil
 		}
 		if verified.Status == "failed" {
 			payment.Status, payment.PaymentURL = entities.PaymentFailed, ""
+			if payment.InstallmentID != nil {
+				if err := tx.Model(&models.AgreementInstallmentRow{}).Where("id = ? AND funding_status = ?", *payment.InstallmentID, "pending").
+					Update("funding_status", "failed").Error; err != nil {
+					return err
+				}
+			}
 			return tx.Save(&payment).Error
 		}
-		now := tx.NowFunc()
 		wasPending := payment.Status == entities.PaymentPending
 		payment.GatewayReference, payment.PaidAt, payment.VerifiedAmountToman = &verified.Reference, &verified.PaidAt, &verified.AmountToman
 		payment.Status, payment.PaymentURL = entities.PaymentReconciliation, ""
-		if payment.AmountToman == verified.AmountToman && verified.PaidAt.Before(agreement.StartsAt) && !verified.PaidAt.After(now) &&
-			now.Before(agreement.StartsAt) && agreement.Status == entities.AwaitingEmployerPayment && payment.AmountToman == agreement.AmountToman &&
-			wasPending {
-			payment.Status = entities.PaymentHeld
-			agreement.FundedAt, agreement.HeldAmountToman = &now, payment.AmountToman
-			if err := schedulePaidAgreement(tx, agreement, now); err != nil {
+		now := tx.NowFunc()
+		if wasPending && payment.AmountToman == verified.AmountToman && verified.PaidAt.Before(payment.ExpiresAt) && !verified.PaidAt.After(now) {
+			target, err := currentPaymentTarget(tx, agreement, paymentTargetID(payment.InstallmentID), paymentTargetID(payment.ChangeRequestID))
+			if err != nil && !errors.Is(err, domainerrors.ErrAgreementConflict) && !errors.Is(err, gorm.ErrRecordNotFound) &&
+				!errors.Is(err, domainerrors.ErrAgreementNotFound) {
 				return err
+			}
+			if err == nil && target.amount == payment.AmountToman {
+				payment.Status = entities.PaymentHeld
+				if err := tx.Save(&payment).Error; err != nil {
+					return err
+				}
+				return applyConfirmedPayment(tx, agreement, target, false)
 			}
 		}
 		return tx.Save(&payment).Error
 	})
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		err = domainerrors.ErrAgreementNotFound
-	}
-	return payment.Entity(), err
+	return payment.Entity(), mapAgreementError(err)
 }
 
+func applyConfirmedPayment(tx *gorm.DB, row *models.WorkAgreementRow, target agreementPaymentTarget, simulated bool) error {
+	now := tx.NowFunc()
+	if !simulated {
+		row.HeldAmountToman += target.amount
+		if row.FundedAt == nil {
+			row.FundedAt = &now
+		}
+	}
+	if target.change != nil {
+		if err := activateAgreementChange(tx, row, &target.workflow.State, target.change); err != nil {
+			return err
+		}
+		return tx.Save(target.workflow).Error
+	}
+	if target.installment == nil {
+		return schedulePaidAgreement(tx, row, now)
+	}
+	target.installment.FundingStatus = "held"
+	if simulated {
+		target.installment.FundingStatus = "simulated"
+	} else {
+		target.installment.FundedAt = &now
+	}
+	if row.Status == entities.AwaitingEmployerPayment && row.PaymentMode == entities.InternshipFundedMonthly {
+		if err := tx.Model(&models.AgreementInstallmentRow{}).Where("contract_id = ?", row.ID).
+			Updates(map[string]any{"funding_status": target.installment.FundingStatus, "funded_at": target.installment.FundedAt}).Error; err != nil {
+			return err
+		}
+		return schedulePaidAgreement(tx, row, now)
+	}
+	if err := tx.Save(target.installment).Error; err != nil {
+		return err
+	}
+	if row.Status == entities.AwaitingEmployerPayment {
+		return schedulePaidAgreement(tx, row, now)
+	}
+	return tx.Save(row).Error
+}
 func schedulePaidAgreement(tx *gorm.DB, agreement *models.WorkAgreementRow, now time.Time) error {
 	agreement.Status = entities.AgreementScheduled
 	if err := tx.Save(agreement).Error; err != nil {
@@ -132,52 +320,4 @@ func schedulePaidAgreement(tx *gorm.DB, agreement *models.WorkAgreementRow, now 
 		return err
 	}
 	return nil
-}
-
-func (r *WorkAgreementRepository) SimulatePayment(ctx context.Context, employerID, agreementID uint64) (*entities.WorkPayment, error) {
-	var payment models.WorkPaymentRow
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		agreement, err := lockAgreement(tx, agreementID)
-		if err != nil {
-			return err
-		}
-		if agreement.EmployerID != employerID {
-			return domainerrors.ErrAgreementNotFound
-		}
-
-		const simulationKey = "$simulation"
-		err = tx.Where("work_agreement_id = ? AND idempotency_key = ?", agreementID, simulationKey).Take(&payment).Error
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		now := tx.NowFunc()
-		if agreement.Status != entities.AwaitingEmployerPayment || !now.Before(agreement.StartsAt) {
-			return domainerrors.ErrAgreementConflict
-		}
-		// In the local simulator, a reservation from an earlier unavailable gateway
-		// can be bypassed. A checkout URL or verified transaction always blocks it.
-		var count int64
-		if err := tx.Model(&models.WorkPaymentRow{}).Where("work_agreement_id = ? AND status <> ? AND (status <> ? OR COALESCE(payment_url, '') <> '')",
-			agreementID, entities.PaymentFailed, entities.PaymentPending).Count(&count).Error; err != nil {
-			return err
-		}
-		if count != 0 {
-			return domainerrors.ErrAgreementConflict
-		}
-		payment = models.WorkPaymentRow{
-			ID: rand.Text(), WorkAgreementID: agreementID, IdempotencyKey: simulationKey,
-			AmountToman: agreement.AmountToman, ExpiresAt: agreement.StartsAt, Status: entities.PaymentSimulated,
-		}
-		if err := tx.Create(&payment).Error; err != nil {
-			return err
-		}
-		return schedulePaidAgreement(tx, agreement, now)
-	})
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		err = domainerrors.ErrAgreementNotFound
-	}
-	return payment.Entity(), err
 }

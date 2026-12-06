@@ -18,5 +18,19 @@ func SetUpGeneralRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 
 	agreements := app.Controllers.GeneralControllers.WorkAgreementController
 	v1.GET("/contracts/:id", agreements.Read)
+	v1.POST("/contracts/:id/change-requests", agreements.ProposeChange)
+	v1.GET("/contracts/:id/change-requests", agreements.ChangeRequests)
+	v1.PUT("/contracts/:id/change-requests/:requestId/decision", agreements.DecideChange)
+	v1.GET("/contracts/:id/versions", agreements.Versions)
+	v1.GET("/contracts/:id/deliveries", agreements.Deliveries)
+	v1.GET("/contracts/:id/deliveries/:deliveryId/attachments/:attachmentId", agreements.AttachmentURL)
+	v1.POST("/contracts/:id/reports", agreements.ReportProblem)
+	v1.GET("/contracts/:id/reports", agreements.Reports)
+	v1.POST("/contracts/:id/disputes", agreements.OpenDispute)
+	v1.GET("/contracts/:id/disputes", agreements.Disputes)
+	v1.GET("/contracts/:id/settlement", agreements.Settlement)
+	v1.POST("/contracts/:id/ratings", agreements.RateAgreement)
+	v1.GET("/contracts/:id/ratings", agreements.Ratings)
+	v1.GET("/contracts/:id/payment-schedule", agreements.PaymentSchedule)
 	v1.POST("/payments/callback/gateway", agreements.Callback)
 }

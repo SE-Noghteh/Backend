@@ -10,45 +10,63 @@ import (
 type WorkAgreementStatus string
 
 const (
-	AwaitingSeekerApproval  WorkAgreementStatus = "awaiting_job_seeker_approval"
-	AwaitingParentApproval  WorkAgreementStatus = "awaiting_parent_approval"
-	AwaitingEmployerPayment WorkAgreementStatus = "awaiting_employer_payment"
-	AgreementScheduled      WorkAgreementStatus = "scheduled"
-	AgreementInProgress     WorkAgreementStatus = "in_progress"
-	AgreementSeekerRejected WorkAgreementStatus = "job_seeker_rejected"
-	AgreementParentRejected WorkAgreementStatus = "parent_rejected"
-	AgreementCancelled      WorkAgreementStatus = "cancelled_by_employer"
-	AgreementExpired        WorkAgreementStatus = "expired"
-	AgreementCompleted      WorkAgreementStatus = "completed"
-	AgreementEndedCancelled WorkAgreementStatus = "cancelled"
+	AwaitingSeekerApproval   WorkAgreementStatus = "awaiting_job_seeker_approval"
+	AwaitingParentApproval   WorkAgreementStatus = "awaiting_parent_approval"
+	AwaitingEmployerPayment  WorkAgreementStatus = "awaiting_employer_payment"
+	AgreementScheduled       WorkAgreementStatus = "scheduled"
+	AgreementInProgress      WorkAgreementStatus = "in_progress"
+	AgreementSeekerRejected  WorkAgreementStatus = "job_seeker_rejected"
+	AgreementParentRejected  WorkAgreementStatus = "parent_rejected"
+	AgreementCancelled       WorkAgreementStatus = "cancelled_by_employer"
+	AgreementExpired         WorkAgreementStatus = "expired"
+	AgreementCompleted       WorkAgreementStatus = "completed"
+	AgreementEndedCancelled  WorkAgreementStatus = "cancelled"
+	AgreementSeekerCancelled WorkAgreementStatus = "cancelled_by_job_seeker"
 )
 
 type AgreementActor struct {
-	Role enums.AccountRole
-	ID   uint64
+	Role     enums.AccountRole
+	ID       uint64
+	Username string
 }
 
 type WorkAgreement struct {
-	ID                     uint64              `json:"id"`
-	JobApplicationID       uint64              `json:"job_application_id"`
-	JobPostingID           uint64              `json:"job_posting_id"`
-	EmployerID             uint64              `json:"employer_id"`
-	JobSeekerID            uint64              `json:"job_seeker_id"`
-	ParentID               *uint64             `json:"parent_id,omitempty"`
-	RequiresParentApproval bool                `json:"requires_parent_approval"`
-	Title                  string              `json:"title"`
-	Description            string              `json:"description"`
-	Terms                  json.RawMessage     `json:"terms" swaggertype:"object"`
-	AmountToman            int64               `json:"amount_toman"`
-	StartsAt               time.Time           `json:"starts_at" format:"date-time"`
-	Status                 WorkAgreementStatus `json:"status" enums:"awaiting_job_seeker_approval,awaiting_parent_approval,awaiting_employer_payment,scheduled,in_progress,job_seeker_rejected,parent_rejected,cancelled_by_employer,expired,completed,cancelled"`
-	Active                 bool                `json:"-"`
-	Reason                 string              `json:"reason,omitempty"`
-	FundedAt               *time.Time          `json:"funded_at,omitempty" format:"date-time"`
-	PaymentStatus          WorkPaymentStatus   `json:"payment_status,omitempty"`
-	HeldAmountToman        int64               `json:"held_amount_toman"`
-	CreatedAt              time.Time           `json:"created_at"`
-	UpdatedAt              time.Time           `json:"updated_at"`
+	ID                     uint64                    `json:"id"`
+	JobApplicationID       uint64                    `json:"job_application_id"`
+	JobPostingID           uint64                    `json:"job_posting_id"`
+	EmployerID             uint64                    `json:"employer_id"`
+	JobSeekerID            uint64                    `json:"job_seeker_id"`
+	ParentID               *uint64                   `json:"parent_id,omitempty"`
+	RequiresParentApproval bool                      `json:"requires_parent_approval"`
+	Title                  string                    `json:"title"`
+	Description            string                    `json:"description"`
+	Terms                  json.RawMessage           `json:"terms" swaggertype:"object"`
+	AmountToman            int64                     `json:"amount_toman"`
+	StartsAt               time.Time                 `json:"starts_at" format:"date-time"`
+	Status                 WorkAgreementStatus       `json:"status" enums:"awaiting_job_seeker_approval,awaiting_parent_approval,awaiting_employer_payment,scheduled,in_progress,job_seeker_rejected,parent_rejected,cancelled_by_employer,expired,completed,cancelled,cancelled_by_job_seeker"`
+	Active                 bool                      `json:"-"`
+	Reason                 string                    `json:"reason,omitempty"`
+	FundedAt               *time.Time                `json:"funded_at,omitempty" format:"date-time"`
+	PaymentStatus          WorkPaymentStatus         `json:"payment_status,omitempty"`
+	HeldAmountToman        int64                     `json:"held_amount_toman"`
+	CreatedAt              time.Time                 `json:"created_at"`
+	UpdatedAt              time.Time                 `json:"updated_at"`
+	OpportunityType        JobPostingType            `json:"opportunity_type"`
+	PaymentMode            InternshipPaymentMode     `json:"payment_mode,omitempty"`
+	EndsAt                 *time.Time                `json:"ends_at,omitempty"`
+	SeekerDecisionDeadline *time.Time                `json:"seeker_decision_deadline,omitempty"`
+	ParentDecisionDeadline *time.Time                `json:"parent_decision_deadline,omitempty"`
+	PaymentDeadline        *time.Time                `json:"payment_deadline,omitempty"`
+	ActiveVersionID        uint64                    `json:"active_version_id"`
+	AllowedActions         []string                  `json:"allowed_actions,omitempty"`
+	Workflow               *AgreementWorkflow        `json:"workflow,omitempty"`
+	PaymentSchedule        *AgreementPaymentSchedule `json:"payment_schedule,omitempty"`
+	DeliveryStatus         string                    `json:"delivery_status,omitempty"`
+	DeliveryDeadline       string                    `json:"delivery_deadline,omitempty"`
+	RevisionDeadline       *time.Time                `json:"revision_deadline,omitempty"`
+	SettlementStatus       string                    `json:"settlement_status,omitempty"`
+	DisputeStatus          string                    `json:"dispute_status,omitempty"`
+	DeliveryOverdue        bool                      `json:"delivery_overdue"`
 }
 
 func (a WorkAgreement) At(now time.Time) WorkAgreement {
@@ -76,6 +94,8 @@ const (
 
 type WorkPayment struct {
 	ID                  string            `json:"payment_id"`
+	ChangeRequestID     *uint64           `json:"change_request_id,omitempty"`
+	InstallmentID       *uint64           `json:"installment_id,omitempty"`
 	WorkAgreementID     uint64            `json:"contract_id"`
 	ExpiresAt           time.Time         `json:"expires_at" format:"date-time"`
 	IdempotencyKey      string            `json:"-"`

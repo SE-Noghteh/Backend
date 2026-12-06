@@ -33,7 +33,7 @@ type decideJobApplicationRequest struct {
 // Submit godoc
 // @Summary Submit an application for an opportunity
 // @ID submitJobApplication
-// @Description The authenticated job seeker can apply once per published work or internship opportunity while applications are open. The message is optional.
+// @Description The authenticated job seeker can apply once per published work or internship opportunity while applications are open and age requirements are met. The message is optional.
 // @Tags Job seekers
 // @Security BearerAuth
 // @Accept json
@@ -41,7 +41,7 @@ type decideJobApplicationRequest struct {
 // @Param id path int true "Opportunity ID" minimum(1)
 // @Param request body submitJobApplicationRequest false "Optional application message"
 // @Success 201 {object} entities.JobApplication
-// @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
+// @Failure 400,401,403,404,409,500 {object} controllers.ErrorResponse
 // @Router /job-seekers/opportunities/{id}/applications [post]
 func (c *JobApplicationController) Submit(ctx *gin.Context) {
 	seeker, ok := middleware.CurrentJobSeeker(ctx)
@@ -75,6 +75,7 @@ func (c *JobApplicationController) Submit(ctx *gin.Context) {
 // @Produce json
 // @Param job_posting_id query int false "Filter by posting ID" minimum(1)
 // @Param status query string false "Filter by application status" Enums(pending,negotiating,rejected,closed,selected)
+// @Param sort query string false "Sort applicants" Enums(newest,best_match)
 // @Param limit query int false "Page size" minimum(1) maximum(100) default(20)
 // @Param offset query int false "Number of results to skip" minimum(0) default(0)
 // @Success 200 {object} entities.JobApplicationPage
@@ -98,7 +99,7 @@ func (c *JobApplicationController) ListOwned(ctx *gin.Context) {
 // Decide godoc
 // @Summary Approve or reject a job application
 // @ID decideJobApplication
-// @Description Only the posting owner can decide a pending application. Approving a work applicant reserves the posting and returns the pending agreement ID. A posting can have only one active agreement. Reject moves it to rejected. Repeating the same decision returns the saved state.
+// @Description Only the posting owner can decide a pending application. Approving an applicant reserves the posting and returns the pending agreement ID. A posting can have only one active agreement. Reject moves it to rejected. Repeating the same decision returns the saved state.
 // @Tags Job applications
 // @Security BearerAuth
 // @Accept json

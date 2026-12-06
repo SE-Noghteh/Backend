@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -59,25 +61,44 @@ func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, applic
 	if reserved {
 		return nil, domainerrors.ErrAgreementConflict
 	}
-	if details.OpportunityType != entities.WorkPosting {
-		return nil, nil
-	}
-
 	agreement = models.WorkAgreementRow{
 		JobPostingID: posting.ID, JobApplicationID: application.ID, EmployerID: posting.EmployerID,
 		JobSeekerID: application.JobSeekerID, Title: posting.Title, Description: posting.Description,
-		AmountToman: details.BudgetToman, Terms: posting.Details,
-		Status: entities.AwaitingSeekerApproval, Active: true,
+		AmountToman: details.BudgetToman, Terms: posting.Details, OpportunityType: details.OpportunityType,
+		Status: entities.AwaitingSeekerApproval, Active: true, ActiveVersionID: 1,
 	}
-	if details.StartDate == "" {
+	startDate := details.StartDate
+	if details.OpportunityType == entities.InternshipPosting {
+		if details.Internship == nil {
+			return nil, domainerrors.ErrAgreementConflict
+		}
+		internship := details.Internship
+		startDate = internship.StartDate
+		agreement.PaymentMode = internship.PaymentMode
+		if !internship.HasMonthlyStipend {
+			agreement.PaymentMode = entities.InternshipUnpaid
+		} else {
+			if internship.DurationMonths < 1 || internship.DurationMonths > 24 ||
+				internship.MonthlyStipendToman < 1 || internship.MonthlyStipendToman > math.MaxInt64/int64(internship.DurationMonths) {
+				return nil, domainerrors.ErrAgreementConflict
+			}
+			if agreement.PaymentMode == "" {
+				agreement.PaymentMode = entities.InternshipMonthly
+			}
+			agreement.AmountToman = internship.MonthlyStipendToman * int64(internship.DurationMonths)
+		}
+	}
+	now := tx.NowFunc()
+	start, dateErr := agreementDate(startDate)
+	if dateErr != nil || !now.Before(start) {
 		return nil, domainerrors.ErrAgreementStartDate
 	}
-	if err := tx.Raw("SELECT ?::date::timestamp AT TIME ZONE 'Asia/Tehran'", details.StartDate).Row().Scan(&agreement.StartsAt); err != nil {
-		return nil, err
+	agreement.StartsAt = start
+	if details.Internship != nil {
+		end := agreementMonth(start, details.Internship.DurationMonths)
+		agreement.EndsAt = &end
 	}
-	if !tx.NowFunc().Before(agreement.StartsAt) {
-		return nil, domainerrors.ErrAgreementStartDate
-	}
+	agreement.SeekerDecisionDeadline = agreementDeadline(now, start)
 	seeker, err := NewJobSeekerRepository(tx).FindByID(tx.Statement.Context, application.JobSeekerID)
 	if err != nil {
 		return nil, err
@@ -113,13 +134,19 @@ func scopedAgreements(db *gorm.DB, actor entities.AgreementActor) *gorm.DB {
 }
 
 func (r *WorkAgreementRepository) Agreement(ctx context.Context, actor entities.AgreementActor, id uint64) (*entities.WorkAgreement, error) {
-	var agreement models.WorkAgreementRow
-	err := scopedAgreements(r.db.WithContext(ctx), actor).Select(agreementReadColumns).Take(&agreement, id).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, domainerrors.ErrAgreementNotFound
+	var view entities.WorkAgreement
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var agreement models.WorkAgreementRow
+		if err := scopedAgreements(tx, actor).Select(agreementReadColumns).Take(&agreement, id).Error; err != nil {
+			return err
+		}
+		view = agreement.Entity().At(tx.NowFunc())
+		return r.loadAgreementDetails(tx, actor, &agreement, &view)
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, mapAgreementError(err)
 	}
-	view := agreement.Entity().At(r.db.NowFunc())
-	return &view, err
+	return &view, nil
 }
 
 func (r *WorkAgreementRepository) Agreements(ctx context.Context, actor entities.AgreementActor, status entities.WorkAgreementStatus, limit, offset int) ([]entities.WorkAgreement, error) {
@@ -128,7 +155,7 @@ func (r *WorkAgreementRepository) Agreements(ctx context.Context, actor entities
 	if status != "" {
 		query = query.Where("("+agreementStatusSQL+") = ?", status)
 	}
-	err := query.Select("work_agreements.*, " + agreementStatusSQL + " AS status").
+	err := query.Select(agreementReadColumns + ", " + agreementStatusSQL + " AS status").
 		Order("id DESC").Limit(limit).Offset(offset).Find(&rows).Error
 	agreements := make([]entities.WorkAgreement, 0, len(rows))
 	for i := range rows {
@@ -150,7 +177,7 @@ func lockAgreement(tx *gorm.DB, id uint64) (*models.WorkAgreementRow, error) {
 	return &agreement, tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&agreement, id).Error
 }
 
-func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor entities.AgreementActor, id uint64, decision entities.JobApplicationDecision, reason string) (*entities.WorkAgreement, error) {
+func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor entities.AgreementActor, id uint64, decision entities.JobApplicationDecision, reason string, versionID uint64) (*entities.WorkAgreement, error) {
 	var result *entities.WorkAgreement
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := scopedAgreements(tx, actor).Select("id").Take(&models.WorkAgreementRow{}, id).Error; err != nil {
@@ -170,20 +197,46 @@ func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor
 				return domainerrors.ErrAgreementNotFound
 			}
 		}
+		if versionID != 0 && versionID != agreement.ActiveVersionID {
+			return domainerrors.ErrAgreementConflict
+		}
+		if versionID == 0 && agreement.ActiveVersionID > 1 && !employerActor(actor) {
+			return domainerrors.ErrAgreementConflict
+		}
 		expected, next := agreementDecision(*agreement.Entity(), actor.Role, decision)
 		if agreement.Status == next {
 			result = agreement.Entity()
 			return nil
 		}
-		if agreement.Status != expected || !tx.NowFunc().Before(agreement.StartsAt) {
+		now := tx.NowFunc()
+		if agreement.Status != expected || (actor.Role != enums.RoleIndividualEmployer && actor.Role != enums.RoleLegalEmployer &&
+			(!now.Before(agreement.StartsAt) || (actor.Role == enums.RoleJobSeeker && !now.Before(seekerCutoff(agreement))))) {
 			return domainerrors.ErrAgreementConflict
+		}
+		workflow, err := loadWorkflow(tx, agreement)
+		if err != nil {
+			return err
+		}
+		version := &workflow.State.Versions[len(workflow.State.Versions)-1]
+		version.Approvals = append(version.Approvals, entities.AgreementApproval{
+			Role: actor.Role, ActorID: actor.ID, Decision: string(decision), Reason: reason, CreatedAt: now,
+		})
+		if err := tx.Save(workflow).Error; err != nil {
+			return err
 		}
 		agreement.Status, agreement.Reason = next, reason
 		if actor.Role == enums.RoleParent {
 			agreement.ParentID = &actor.ID
 		}
 		agreement.Active = next == entities.AwaitingEmployerPayment || next == entities.AwaitingParentApproval
-		if err := tx.Save(agreement).Error; err != nil {
+		if next == entities.AwaitingParentApproval {
+			agreement.ParentDecisionDeadline = agreementDeadline(now, agreement.StartsAt)
+		}
+		if next == entities.AwaitingEmployerPayment {
+			if err := setupApprovedAgreement(tx, agreement, now); err != nil {
+				return err
+			}
+		} else if err := tx.Save(agreement).Error; err != nil {
 			return err
 		}
 		if !agreement.Active {
@@ -192,7 +245,8 @@ func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor
 				return err
 			}
 		}
-		result = agreement.Entity()
+		view := agreement.Entity().At(now)
+		result = &view
 		return nil
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
