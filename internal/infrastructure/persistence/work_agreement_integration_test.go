@@ -138,6 +138,7 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 		t.Helper()
 		call("PUT", fmt.Sprintf("/v1/%s/%d/%s", group, id, kind), body, auth, status, nil)
 	}
+	apply(posting.ID, seeker(23, nil), 403)
 	first, second := apply(posting.ID, minor, 201), apply(posting.ID, adult, 201)
 	selected := selectApplicant(first.ID, 200)
 	if selected.ContractID == 0 || selected.ContractStatus != entities.AwaitingSeekerApproval {
@@ -291,4 +292,20 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	if page.Total != 1 || page.ActiveCount != 0 || len(page.Data) != 1 || page.Data[0].Progress.CompletedSteps != 5 {
 		t.Fatalf("completed collaborations: %+v", page)
 	}
+
+	checkFundedAgreementWorkflow(t, router, call, gateway, funded.ID, funded.AmountToman, employer, other, admin)
+	checkInternshipAgreementWorkflow(t, tx, router, call, gateway, employerID, employer, adult, admin)
+	posting = post()
+	first, second = apply(posting.ID, adult, 201), apply(posting.ID, other, 201)
+	selected = selectApplicant(first.ID, 200)
+	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"approve"}`, adult, 200)
+	if err := tx.Model(&models.WorkAgreementRow{}).Where("id = ?", selected.ContractID).
+		Update("payment_deadline", now.Add(-time.Minute)).Error; err != nil {
+		t.Fatal(err)
+	}
+	pay("after-deadline", 409)
+	change("job-seekers/contracts", "cancellation", selected.ContractID, "", adult, 200)
+	contract(selected.ContractID, adult, entities.AgreementSeekerCancelled)
+	selectApplicant(second.ID, 200)
+
 }

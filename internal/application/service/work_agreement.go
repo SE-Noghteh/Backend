@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"zedlancer/backend/internal/application/usecase"
@@ -15,17 +16,19 @@ import (
 )
 
 type WorkAgreementService struct {
-	uow        ports.UnitOfWork
-	individual usecase.IndividualEmployerService
-	legal      usecase.LegalEmployerService
-	seeker     usecase.JobSeekerAuthService
-	parent     usecase.ParentAccountService
-	admin      usecase.AdminService
-	gateway    ports.WorkPaymentGateway
+	uow         ports.UnitOfWork
+	individual  usecase.IndividualEmployerService
+	legal       usecase.LegalEmployerService
+	seeker      usecase.JobSeekerAuthService
+	parent      usecase.ParentAccountService
+	admin       usecase.AdminService
+	gateway     ports.WorkPaymentGateway
+	storage     ports.Storage
+	attachments ports.JobPostingAttachmentValidator
 }
 
-func NewWorkAgreementService(uow ports.UnitOfWork, individual usecase.IndividualEmployerService, legal usecase.LegalEmployerService, seeker usecase.JobSeekerAuthService, parent usecase.ParentAccountService, admin usecase.AdminService, gateway ports.WorkPaymentGateway) *WorkAgreementService {
-	return &WorkAgreementService{uow: uow, individual: individual, legal: legal, seeker: seeker, parent: parent, admin: admin, gateway: gateway}
+func NewWorkAgreementService(uow ports.UnitOfWork, individual usecase.IndividualEmployerService, legal usecase.LegalEmployerService, seeker usecase.JobSeekerAuthService, parent usecase.ParentAccountService, admin usecase.AdminService, gateway ports.WorkPaymentGateway, storage ports.Storage, attachments ports.JobPostingAttachmentValidator) *WorkAgreementService {
+	return &WorkAgreementService{uow: uow, individual: individual, legal: legal, seeker: seeker, parent: parent, admin: admin, gateway: gateway, storage: storage, attachments: attachments}
 }
 
 func (s *WorkAgreementService) repository() ports.WorkAgreementRepository {
@@ -48,7 +51,8 @@ func (s *WorkAgreementService) actor(ctx context.Context, token string, role enu
 		}
 		actor.ID = parent.ID
 	case enums.RoleAdmin:
-		_, err := s.admin.Authenticate(ctx, token)
+		username, err := s.admin.Authenticate(ctx, token)
+		actor.Username = username
 		return actor, err
 	case enums.RoleIndividualEmployer:
 		id, _, err := authenticateEmployer(ctx, token, s.individual, s.legal)
@@ -79,18 +83,50 @@ func (s *WorkAgreementService) JobSeekerCollaborations(ctx context.Context, toke
 	return s.repository().JobSeekerCollaborations(ctx, actor.ID, filters)
 }
 
-func (s *WorkAgreementService) Read(ctx context.Context, token string, id uint64) (*entities.WorkAgreement, error) {
+func (s *WorkAgreementService) contractActor(ctx context.Context, token string) (entities.AgreementActor, error) {
 	for _, role := range []enums.AccountRole{enums.RoleJobSeeker, enums.RoleParent, enums.RoleIndividualEmployer, enums.RoleAdmin} {
 		actor, err := s.actor(ctx, token, role)
 		if errors.Is(err, domainerrors.ErrUnauthenticated) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return entities.AgreementActor{}, err
 		}
-		return s.repository().Agreement(ctx, actor, id)
+		return actor, nil
 	}
-	return nil, domainerrors.ErrUnauthenticated
+	return entities.AgreementActor{}, domainerrors.ErrUnauthenticated
+}
+
+func (s *WorkAgreementService) Read(ctx context.Context, token string, id uint64) (*entities.WorkAgreement, error) {
+	actor, err := s.contractActor(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository().Agreement(ctx, actor, id)
+}
+
+func (s *WorkAgreementService) Workflow(ctx context.Context, token string, id uint64) (*entities.AgreementWorkflow, error) {
+	actor, err := s.contractActor(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository().Workflow(ctx, actor, id)
+}
+
+func (s *WorkAgreementService) PaymentSchedule(ctx context.Context, token string, id uint64) (*entities.AgreementPaymentSchedule, error) {
+	actor, err := s.contractActor(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository().PaymentSchedule(ctx, actor, id)
+}
+
+func (s *WorkAgreementService) ApplyWorkflow(ctx context.Context, token string, id uint64, op entities.AgreementOperation, command entities.AgreementCommand) (any, error) {
+	actor, err := s.contractActor(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository().ApplyWorkflow(ctx, actor, id, op, command)
 }
 
 func (s *WorkAgreementService) List(ctx context.Context, token string, role enums.AccountRole, status entities.WorkAgreementStatus, limit, offset int) ([]entities.WorkAgreement, error) {
@@ -100,14 +136,14 @@ func (s *WorkAgreementService) List(ctx context.Context, token string, role enum
 	}
 	switch status {
 	case "", entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingEmployerPayment, entities.AgreementScheduled,
-		entities.AgreementInProgress, entities.AgreementSeekerRejected, entities.AgreementParentRejected, entities.AgreementCancelled, entities.AgreementExpired, entities.AgreementCompleted, entities.AgreementEndedCancelled:
+		entities.AgreementInProgress, entities.AgreementSeekerRejected, entities.AgreementParentRejected, entities.AgreementCancelled, entities.AgreementExpired, entities.AgreementCompleted, entities.AgreementEndedCancelled, entities.AgreementSeekerCancelled:
 	default:
 		return nil, domainerrors.ErrInvalidJobApplication
 	}
 	return s.repository().Agreements(ctx, actor, status, limit, offset)
 }
 
-func (s *WorkAgreementService) Decide(ctx context.Context, token string, role enums.AccountRole, id uint64, decision entities.JobApplicationDecision, reason string) (*entities.WorkAgreement, error) {
+func (s *WorkAgreementService) Decide(ctx context.Context, token string, role enums.AccountRole, id uint64, decision entities.JobApplicationDecision, reason string, versionID uint64) (*entities.WorkAgreement, error) {
 	actor, err := s.actor(ctx, token, role)
 	if err != nil {
 		return nil, err
@@ -117,13 +153,25 @@ func (s *WorkAgreementService) Decide(ctx context.Context, token string, role en
 		utf8.RuneCountInString(reason) > 1000 || strings.ContainsRune(reason, 0) || (reason != "" && decision == entities.ApproveJobApplication) {
 		return nil, domainerrors.ErrInvalidJobApplication
 	}
-	return s.repository().TransitionAgreement(ctx, actor, id, decision, reason)
+	return s.repository().TransitionAgreement(ctx, actor, id, decision, reason, versionID)
 }
 
 var workPaymentKey = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 var workPaymentID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
 func (s *WorkAgreementService) Pay(ctx context.Context, token string, id uint64, key string) (*entities.WorkPayment, error) {
+	return s.pay(ctx, token, id, 0, 0, key)
+}
+
+func (s *WorkAgreementService) PayInstallment(ctx context.Context, token string, id, installmentID uint64, key string) (*entities.WorkPayment, error) {
+	return s.pay(ctx, token, id, installmentID, 0, key)
+}
+
+func (s *WorkAgreementService) PayChange(ctx context.Context, token string, id, changeID uint64, key string) (*entities.WorkPayment, error) {
+	return s.pay(ctx, token, id, 0, changeID, key)
+}
+
+func (s *WorkAgreementService) pay(ctx context.Context, token string, id, installmentID, changeID uint64, key string) (*entities.WorkPayment, error) {
 	actor, err := s.actor(ctx, token, enums.RoleIndividualEmployer)
 	if err != nil {
 		return nil, err
@@ -133,15 +181,22 @@ func (s *WorkAgreementService) Pay(ctx context.Context, token string, id uint64,
 	}
 	repo := s.repository()
 	if s.gateway.SimulationEnabled() {
-		return repo.SimulatePayment(ctx, actor.ID, id)
+		return repo.SimulatePayment(ctx, actor.ID, id, installmentID, changeID)
 	}
-	payment, err := repo.ReservePayment(ctx, actor.ID, id, key)
+	payment, err := repo.ReservePayment(ctx, actor.ID, id, installmentID, changeID, key)
 	if err != nil {
 		return nil, err
 	}
 	if payment.Status != entities.PaymentPending {
 		payment.PaymentURL = ""
 		return payment, nil
+	}
+	if !time.Now().Before(payment.ExpiresAt) {
+		confirmed, err := s.Confirm(ctx, payment.ID)
+		if confirmed != nil {
+			confirmed.PaymentURL = ""
+		}
+		return confirmed, err
 	}
 	if payment.PaymentURL != "" {
 		return payment, nil

@@ -74,7 +74,7 @@ func InitializeApplication(container *bootstrap.Config) (*Application, error) {
 	opportunityController := general.NewOpportunityController(employerJobPostingService)
 	jobApplicationController := shared.NewJobApplicationController(employerJobPostingService)
 	workGateway := payment.NewWorkGateway()
-	workAgreementService := service.NewWorkAgreementService(unitOfWork, individualEmployerService, legalEmployerService, jobSeekerAuthService, parentAccountService, adminService, workGateway)
+	workAgreementService := service.NewWorkAgreementService(unitOfWork, individualEmployerService, legalEmployerService, jobSeekerAuthService, parentAccountService, adminService, workGateway, s3Storage, validator)
 	workAgreementController := shared.NewWorkAgreementController(workAgreementService)
 	generalControllers := &GeneralControllers{
 		AdminController:                adminController,

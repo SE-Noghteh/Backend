@@ -53,6 +53,7 @@ var domainErrorResponses = []struct {
 	{domainerrors.ErrPublicationKeyConflict, http.StatusConflict, "errors.publicationKeyConflict"},
 	{domainerrors.ErrJobPostingNotPublishable, http.StatusConflict, "errors.jobPostingNotPublishable"},
 	{domainerrors.ErrInvalidJobApplication, http.StatusBadRequest, "errors.invalidJobApplication"},
+	{domainerrors.ErrJobApplicationAgeIneligible, http.StatusForbidden, "errors.jobApplicationAgeIneligible"},
 	{domainerrors.ErrJobApplicationsClosed, http.StatusConflict, "errors.jobApplicationsClosed"},
 	{domainerrors.ErrJobApplicationAlreadyExists, http.StatusConflict, "errors.jobApplicationAlreadyExists"},
 	{domainerrors.ErrJobApplicationNotFound, http.StatusNotFound, "errors.jobApplicationNotFound"},

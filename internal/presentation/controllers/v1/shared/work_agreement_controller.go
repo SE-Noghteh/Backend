@@ -20,8 +20,9 @@ func NewWorkAgreementController(service usecase.WorkAgreementService) *WorkAgree
 }
 
 type agreementDecisionRequest struct {
-	Decision entities.JobApplicationDecision `json:"decision" binding:"required,oneof=approve reject" swaggertype:"string" enums:"approve,reject"`
-	Reason   string                          `json:"reason,omitempty" maxLength:"1000"`
+	Decision  entities.JobApplicationDecision `json:"decision" binding:"required,oneof=approve reject" swaggertype:"string" enums:"approve,reject"`
+	VersionID uint64                          `json:"version_id,omitempty"`
+	Reason    string                          `json:"reason,omitempty" maxLength:"1000"`
 }
 
 type paymentCallbackRequest struct {
@@ -103,7 +104,7 @@ func (c *WorkAgreementController) decide(ctx *gin.Context, role enums.AccountRol
 	if !ReceiveAccountJSON(ctx, &request) {
 		return
 	}
-	agreement, err := c.service.Decide(ctx.Request.Context(), token, role, id, request.Decision, request.Reason)
+	agreement, err := c.service.Decide(ctx.Request.Context(), token, role, id, request.Decision, request.Reason, request.VersionID)
 	respondJobApplication(ctx, http.StatusOK, agreement, err)
 }
 
@@ -121,7 +122,7 @@ func (c *WorkAgreementController) Cancel(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	agreement, err := c.service.Decide(ctx.Request.Context(), token, enums.RoleIndividualEmployer, id, entities.RejectJobApplication, "")
+	agreement, err := c.service.Decide(ctx.Request.Context(), token, enums.RoleIndividualEmployer, id, entities.RejectJobApplication, "", 0)
 	respondJobApplication(ctx, http.StatusOK, agreement, err)
 }
 

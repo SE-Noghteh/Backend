@@ -5,13 +5,23 @@ import (
 
 	"zedlancer/backend/internal/domain/entities"
 	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/domain/ports"
 )
 
 type WorkAgreementService interface {
+	SubmitDelivery(context.Context, string, uint64, entities.AgreementOperation, entities.AgreementDeliveryInput, []ports.UploadFile) (*entities.AgreementDelivery, error)
+	AgreementAttachmentURL(context.Context, string, uint64, uint64, uint64) (string, error)
+
+	Workflow(context.Context, string, uint64) (*entities.AgreementWorkflow, error)
+	PaymentSchedule(context.Context, string, uint64) (*entities.AgreementPaymentSchedule, error)
+	PayChange(context.Context, string, uint64, uint64, string) (*entities.WorkPayment, error)
+	ApplyWorkflow(context.Context, string, uint64, entities.AgreementOperation, entities.AgreementCommand) (any, error)
+	PayInstallment(context.Context, string, uint64, uint64, string) (*entities.WorkPayment, error)
+
 	JobSeekerCollaborations(context.Context, string, entities.JobSeekerCollaborationFilters) (*entities.JobSeekerCollaborationPage, error)
 	Read(context.Context, string, uint64) (*entities.WorkAgreement, error)
 	List(context.Context, string, enums.AccountRole, entities.WorkAgreementStatus, int, int) ([]entities.WorkAgreement, error)
-	Decide(context.Context, string, enums.AccountRole, uint64, entities.JobApplicationDecision, string) (*entities.WorkAgreement, error)
+	Decide(context.Context, string, enums.AccountRole, uint64, entities.JobApplicationDecision, string, uint64) (*entities.WorkAgreement, error)
 	Pay(context.Context, string, uint64, string) (*entities.WorkPayment, error)
 	Confirm(context.Context, string) (*entities.WorkPayment, error)
 }

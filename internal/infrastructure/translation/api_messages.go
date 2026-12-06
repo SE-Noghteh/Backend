@@ -65,6 +65,7 @@ var apiMessages = map[string]string{
 	"errors.workPaymentUnavailable": "سرویس پرداخت دستمزد در دسترس نیست.",
 
 	"errors.invalidJobApplication":       "اطلاعات درخواست همکاری معتبر نیست.",
+	"errors.jobApplicationAgeIneligible": "شرایط سنی این آگهی با حساب کارجو سازگار نیست.",
 	"errors.jobApplicationsClosed":       "مهلت ارسال درخواست برای این آگهی پایان یافته است.",
 	"errors.jobApplicationAlreadyExists": "برای این آگهی قبلاً درخواست همکاری ثبت کرده‌اید.",
 	"errors.jobApplicationNotFound":      "درخواست همکاری پیدا نشد.",

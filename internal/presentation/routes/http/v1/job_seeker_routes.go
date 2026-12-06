@@ -46,4 +46,6 @@ func SetUpJobSeekerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	jobSeekers.GET("/contracts", agreements.SeekerList)
 	jobSeekers.GET("/collaborations", agreements.JobSeekerCollaborations)
 	jobSeekers.PUT("/contracts/:id/decision", agreements.SeekerDecision)
+	jobSeekers.POST("/contracts/:id/deliveries", agreements.SubmitDelivery)
+	jobSeekers.PUT("/contracts/:id/cancellation", agreements.CancelBySeeker)
 }

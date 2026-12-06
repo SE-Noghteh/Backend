@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -184,6 +185,22 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 		if (i.HasMonthlyStipend && i.MonthlyStipendToman <= 0) || (!i.HasMonthlyStipend && i.MonthlyStipendToman != 0) {
 			return invalid("monthly stipend must match has_monthly_stipend")
 		}
+		switch i.PaymentMode {
+		case "":
+		case entities.InternshipUnpaid:
+			if i.HasMonthlyStipend {
+				return invalid("unpaid internships cannot have a stipend")
+			}
+		case entities.InternshipMonthly, entities.InternshipFundedMonthly, entities.InternshipUpfront, entities.InternshipEnd:
+			if !i.HasMonthlyStipend {
+				return invalid("paid internship payment modes require a stipend")
+			}
+		default:
+			return invalid("unsupported internship payment mode")
+		}
+		if i.MonthlyStipendToman > math.MaxInt64/int64(i.DurationMonths) {
+			return invalid("total internship stipend exceeds the allowed amount")
+		}
 	}
 	return nil
 }
@@ -288,12 +305,16 @@ func (s *EmployerJobPostingService) ReplaceAttachments(ctx context.Context, toke
 }
 
 func (s *EmployerJobPostingService) validatePostingAttachments(files []ports.UploadFile) ([]*ports.ValidatedFile, error) {
+	return validateAttachments(s.media, files)
+}
+
+func validateAttachments(validator ports.JobPostingAttachmentValidator, files []ports.UploadFile) ([]*ports.ValidatedFile, error) {
 	if len(files) > usecase.MaxJobPostingAttachments {
 		return nil, fmt.Errorf("%w: maximum %d attachments", domainerrors.ErrInvalidUpload, usecase.MaxJobPostingAttachments)
 	}
 	validated := make([]*ports.ValidatedFile, 0, len(files))
 	for _, file := range files {
-		result, err := s.media.JobPostingAttachment(file, usecase.MaxJobPostingAttachmentBytes)
+		result, err := validator.JobPostingAttachment(file, usecase.MaxJobPostingAttachmentBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -303,6 +324,10 @@ func (s *EmployerJobPostingService) validatePostingAttachments(files []ports.Upl
 }
 
 func (s *EmployerJobPostingService) uploadPostingAttachments(ctx context.Context, files []*ports.ValidatedFile) ([]entities.JobPostingAttachment, []string, error) {
+	return uploadAttachments(ctx, s.storage, "job-postings/", files)
+}
+
+func uploadAttachments(ctx context.Context, storage ports.Storage, prefix string, files []*ports.ValidatedFile) ([]entities.JobPostingAttachment, []string, error) {
 	attachments := make([]entities.JobPostingAttachment, 0, len(files))
 	keys := make([]string, 0, len(files))
 	for _, file := range files {
@@ -310,9 +335,9 @@ func (s *EmployerJobPostingService) uploadPostingAttachments(ctx context.Context
 		if _, err := rand.Read(nonce[:]); err != nil {
 			return nil, keys, err
 		}
-		key := "job-postings/" + hex.EncodeToString(nonce[:]) + file.Extension
+		key := prefix + hex.EncodeToString(nonce[:]) + file.Extension
 		keys = append(keys, key)
-		object, err := s.storage.Put(ctx, key, file.Body, file.ContentType, file.Size)
+		object, err := storage.Put(ctx, key, file.Body, file.ContentType, file.Size)
 		if err != nil {
 			return nil, keys, domainerrors.ErrStorageUnavailable
 		}

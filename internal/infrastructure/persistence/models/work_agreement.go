@@ -18,7 +18,7 @@ type WorkAgreementRow struct {
 	Title                  string
 	Description            string
 	Terms                  json.RawMessage `gorm:"type:jsonb;not null"`
-	AmountToman            int64           `gorm:"not null;check:agreement_positive_amount,amount_toman > 0"`
+	AmountToman            int64           `gorm:"not null;check:agreement_nonnegative_amount,amount_toman >= 0"`
 	StartsAt               time.Time
 	Status                 entities.WorkAgreementStatus
 	Active                 bool `gorm:"not null"`
@@ -28,6 +28,22 @@ type WorkAgreementRow struct {
 	HeldAmountToman        int64
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
+	OpportunityType        entities.JobPostingType `gorm:"not null;default:work"`
+	PaymentMode            entities.InternshipPaymentMode
+	EndsAt                 *time.Time
+	SeekerDecisionDeadline *time.Time
+	ParentDecisionDeadline *time.Time
+	PaymentDeadline        *time.Time
+	ActiveVersionID        uint64                             `gorm:"not null;default:1"`
+	AllowedActions         []string                           `gorm:"-"`
+	Workflow               *entities.AgreementWorkflow        `gorm:"-"`
+	PaymentSchedule        *entities.AgreementPaymentSchedule `gorm:"-"`
+	DeliveryStatus         string                             `gorm:"-"`
+	DeliveryDeadline       string                             `gorm:"-"`
+	RevisionDeadline       *time.Time                         `gorm:"-"`
+	SettlementStatus       string                             `gorm:"-"`
+	DisputeStatus          string                             `gorm:"-"`
+	DeliveryOverdue        bool                               `gorm:"-"`
 }
 
 func (WorkAgreementRow) TableName() string { return "work_agreements" }
@@ -37,8 +53,10 @@ func (row *WorkAgreementRow) Entity() *entities.WorkAgreement {
 }
 
 type WorkPaymentRow struct {
-	ID                  string `gorm:"primaryKey"`
-	WorkAgreementID     uint64 `gorm:"not null;index;uniqueIndex:work_payment_key,priority:1"`
+	ID                  string  `gorm:"primaryKey"`
+	ChangeRequestID     *uint64 `gorm:"index"`
+	InstallmentID       *uint64 `gorm:"index"`
+	WorkAgreementID     uint64  `gorm:"not null;index;uniqueIndex:work_payment_key,priority:1"`
 	ExpiresAt           time.Time
 	IdempotencyKey      string `gorm:"not null;uniqueIndex:work_payment_key,priority:2"`
 	AmountToman         int64

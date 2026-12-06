@@ -37,11 +37,13 @@ type EmployerJobApplication struct {
 	JobPostingTitle string `json:"job_posting_title"`
 	FirstName       string `json:"first_name"`
 	LastName        string `json:"last_name"`
+	MatchPercent    int    `json:"match_percent"`
 }
 
 type JobApplicationFilters struct {
 	JobPostingID uint64               `form:"job_posting_id" binding:"max=9223372036854775807"`
 	Status       JobApplicationStatus `form:"status"`
+	Sort         string               `form:"sort" binding:"omitempty,oneof=newest best_match"`
 	Limit        int                  `form:"limit,default=20" binding:"min=1,max=100"`
 	Offset       int                  `form:"offset" binding:"min=0"`
 }

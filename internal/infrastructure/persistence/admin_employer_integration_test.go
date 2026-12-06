@@ -107,7 +107,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 		postingService := service.NewEmployerJobPostingService(uow, individualService, legalService, storage, media.NewValidator())
 		seekerAuth := service.NewJobSeekerAuthService(uow, hasher, tokens)
 		gateway := &testWorkGateway{}
-		agreements := service.NewWorkAgreementService(uow, individualService, legalService, seekerAuth, service.NewParentAccountService(uow, hasher, tokens), admin, gateway)
+		agreements := service.NewWorkAgreementService(uow, individualService, legalService, seekerAuth, service.NewParentAccountService(uow, hasher, tokens), admin, gateway, storage, media.NewValidator())
 		routes.SetUpRoutes(router, &wire.Application{AdminService: admin, JobSeekerAuthService: seekerAuth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
 			AdminController:                adminapi.NewAdminController(admin),
 			JobApplicationController:       shared.NewJobApplicationController(postingService),
@@ -120,6 +120,12 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 		}}})
 		checkOpportunitySearch(t, tx, router, storage, individual.Employer.ID, legal.Employer.ID, phone, tokens)
 		checkWorkAgreementFlow(t, tx, router, tokens, gateway, individual.Employer.ID, adminBearer)
+		// The publication fixtures check their own storage counts after the agreement flow.
+		for key := range storage.objects {
+			if strings.HasPrefix(key, "contracts/") {
+				delete(storage.objects, key)
+			}
+		}
 
 		const path = "/v1/admin/employers"
 		individualPath := fmt.Sprintf("%s/%d", path, individual.Employer.ID)
@@ -401,7 +407,7 @@ func checkOpportunitySearch(t *testing.T, tx *gorm.DB, router http.Handler, stor
 	date := func(days int) string { return now.AddDate(0, 0, days).Format(time.DateOnly) }
 	work := entities.JobPostingDetails{
 		OpportunityType: entities.WorkPosting, Category: "طراحی گرافيك", SkillLevel: entities.PostingSkillBeginner,
-		WorkMode: "online", MinimumAge: 14, MaximumAge: 17, AcceptUnder18: true, RequiresParentApproval: true,
+		WorkMode: "online", MinimumAge: 14, MaximumAge: 25, AcceptUnder18: true, RequiresParentApproval: true,
 		ApplyDeadline: date(10), StartDate: date(11), DeliveryDeadline: date(12), BudgetToman: 2400000,
 		Skills: []string{"طراحی پست"}, Deliverables: []string{"۱۰ پست"}, DeliveryFormats: []string{"PNG"},
 	}

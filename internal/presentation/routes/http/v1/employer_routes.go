@@ -63,4 +63,8 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	contracts.GET("", agreements.EmployerList)
 	contracts.PUT("/:id/cancellation", agreements.Cancel)
 	contracts.POST("/:id/payments", agreements.Pay)
+	contracts.POST("/:id/delivery-receipts", agreements.RecordReceipt)
+	contracts.PUT("/:id/deliveries/:deliveryId/decision", agreements.DecideDelivery)
+	contracts.POST("/:id/installments/:installmentId/payments", agreements.PayInstallment)
+	contracts.POST("/:id/change-requests/:requestId/payments", agreements.PayChange)
 }
