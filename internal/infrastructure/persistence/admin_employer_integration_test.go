@@ -611,6 +611,24 @@ func checkJobSeekerOpportunityDashboard(t *testing.T, tx *gorm.DB, router http.H
 	first, second := newAccount(), newAccount()
 	const list = "/v1/job-seekers/opportunities"
 	const skills = "/v1/job-seekers/me/skills"
+	skillOwner := newAccount()
+	assertSkills := func(method, body, auth, want string) {
+		t.Helper()
+		response := callAPI(router, method, skills, body, auth)
+		if response.Code != 200 || strings.TrimSpace(response.Body.String()) != want {
+			t.Fatalf("%s skills: %d %s", method, response.Code, response.Body)
+		}
+	}
+	assertSkills("GET", "", skillOwner, `{"skills":["طراحی"]}`)
+	assertSkills("POST", `{"skills":["طراحي","فتوشاپ"]}`, skillOwner, `{"skills":["طراحی","فتوشاپ"]}`)
+	assertSkills("POST", `{"skills":["فتوشاپ"]}`, skillOwner, `{"skills":["طراحی","فتوشاپ"]}`)
+	assertSkills("GET", "", skillOwner, `{"skills":["طراحی","فتوشاپ"]}`)
+	assertSkills("GET", "", second, `{"skills":["طراحی"]}`)
+	if r := callAPI(router, "PUT", skills, `{"skills":[]}`, skillOwner); r.Code != 204 {
+		t.Fatalf("clear skills: %d %s", r.Code, r.Body.String())
+	}
+	assertSkills("GET", "", skillOwner, `{"skills":[]}`)
+
 	if r := callAPI(router, "GET", list, "", ""); r.Code != 401 {
 		t.Fatalf("anonymous dashboard request returned %d", r.Code)
 	}

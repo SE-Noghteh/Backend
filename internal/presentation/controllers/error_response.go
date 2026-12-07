@@ -65,6 +65,7 @@ var domainErrorResponses = []struct {
 	{domainerrors.ErrAgreementStartDate, http.StatusConflict, "errors.agreementStartDate"},
 	{domainerrors.ErrWorkPaymentUnavailable, http.StatusServiceUnavailable, "errors.workPaymentUnavailable"},
 	{domainerrors.ErrJobApplicationDecided, http.StatusConflict, "errors.jobApplicationDecided"},
+	{domainerrors.ErrInvalidJobSeekerSkills, http.StatusBadRequest, "errors.invalidSkills"},
 	{domainerrors.ErrInvalidOpportunityFilters, http.StatusBadRequest, "errors.invalidOpportunityFilters"},
 }
 

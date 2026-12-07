@@ -26,6 +26,14 @@ func (s *SkillPassportService) AboutMe(ctx context.Context, seeker uint64) (stri
 	return s.repo.AboutMe(ctx, seeker)
 }
 
+func (s *SkillPassportService) Collaborations(ctx context.Context, seeker uint64, limit, offset int) (*entities.PassportCollaborationPage, error) {
+	return s.repo.Collaborations(ctx, seeker, limit, offset)
+}
+
+func (s *SkillPassportService) EmployerReviews(ctx context.Context, seeker uint64, limit, offset int) (*entities.PassportEmployerReviewPage, error) {
+	return s.repo.EmployerReviews(ctx, seeker, limit, offset)
+}
+
 func (s *SkillPassportService) Projects(ctx context.Context, seeker uint64, limit, offset int) ([]entities.PassportProject, error) {
 	return s.repo.Projects(ctx, seeker, limit, offset)
 }

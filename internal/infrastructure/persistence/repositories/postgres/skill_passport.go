@@ -56,9 +56,22 @@ func passportProjects(db *gorm.DB, seeker uint64) *gorm.DB {
 		Where("a.job_seeker_id = ? AND a.status = ?", seeker, entities.AgreementCompleted)
 }
 
-const passportProjectColumns = `a.id AS contract_id, a.title, a.opportunity_type,
-	(SELECT (rating->>'score')::int FROM jsonb_array_elements(COALESCE(NULLIF(w.state->'ratings', 'null'::jsonb), '[]'::jsonb)) AS rating
-	WHERE rating->>'role' IN ('individual_employer', 'legal_employer') LIMIT 1) AS rating`
+const passportRatingsArray = `COALESCE(NULLIF(w.state->'ratings', 'null'::jsonb), '[]'::jsonb)`
+const passportEmployerRating = `rating->>'role' IN ('individual_employer', 'legal_employer')`
+
+const passportEmployerScore = `(SELECT (rating->>'score')::int FROM jsonb_array_elements(` + passportRatingsArray + `) AS rating
+	WHERE ` + passportEmployerRating + ` LIMIT 1)`
+
+const passportProjectColumns = `a.id AS contract_id, a.title, a.opportunity_type, ` + passportEmployerScore + ` AS rating`
+
+func (r *SkillPassportRepository) SkillEvidence(ctx context.Context, seeker uint64) ([]entities.PassportSkillEvidence, error) {
+	var evidence []entities.PassportSkillEvidence
+	err := passportProjects(r.db.WithContext(ctx), seeker).
+		Select(`a.terms->'skills' AS skills, ` + passportEmployerScore +
+			` AS rating, to_char(a.starts_at AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD') AS starts_on`).
+		Order("a.starts_at DESC, a.id DESC").Scan(&evidence).Error
+	return evidence, err
+}
 
 func (r *SkillPassportRepository) Projects(ctx context.Context, seeker uint64, limit, offset int) ([]entities.PassportProject, error) {
 	projects := []entities.PassportProject{}

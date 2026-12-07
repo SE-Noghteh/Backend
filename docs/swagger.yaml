@@ -872,6 +872,85 @@ definitions:
       year:
         type: integer
     type: object
+  entities.PassportCollaboration:
+    properties:
+      certificate_included:
+        type: boolean
+      contract_id:
+        type: integer
+      delivered_on:
+        format: date
+        type: string
+      delivery_delay_days:
+        type: integer
+      duration_days:
+        type: integer
+      employer_name:
+        type: string
+      ends_on:
+        format: date
+        type: string
+      extension_count:
+        type: integer
+      opportunity_type:
+        $ref: '#/definitions/entities.JobPostingType'
+      organization_name:
+        type: string
+      rating:
+        type: integer
+      revision_count:
+        type: integer
+      starts_on:
+        format: date
+        type: string
+      title:
+        type: string
+    type: object
+  entities.PassportCollaborationPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/entities.PassportCollaboration'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
+  entities.PassportEmployerReview:
+    properties:
+      comment:
+        type: string
+      contract_id:
+        type: integer
+      created_at:
+        type: string
+      employer_name:
+        type: string
+      opportunity_type:
+        $ref: '#/definitions/entities.JobPostingType'
+      organization_name:
+        type: string
+      score:
+        type: integer
+      title:
+        type: string
+    type: object
+  entities.PassportEmployerReviewPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/entities.PassportEmployerReview'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
   entities.PassportPortfolioFile:
     properties:
       content_type:
@@ -956,6 +1035,23 @@ definitions:
           type: string
         type: array
       title:
+        type: string
+    type: object
+  entities.PassportSkill:
+    properties:
+      average_rating:
+        type: number
+        x-nullable: true
+      collaboration_count:
+        type: integer
+      last_collaboration_started_on:
+        format: date
+        type: string
+      name:
+        type: string
+      source:
+        enum:
+        - verified
         type: string
     type: object
   entities.PostingSkillLevel:
@@ -2343,6 +2439,13 @@ definitions:
         type: string
     required:
     - description
+    type: object
+  jobseeker.passportSkillsResponse:
+    properties:
+      skills:
+        items:
+          $ref: '#/definitions/entities.PassportSkill'
+        type: array
     type: object
   shared.DeleteAccountRequest:
     properties:
@@ -6694,6 +6797,79 @@ paths:
       summary: Read activity by Jalali month
       tags:
       - Job seekers
+  /job-seekers/me/skill-passport/collaborations:
+    get:
+      description: Lists completed work and internships in descending order of start
+        date. Dates use the Gregorian calendar in Tehran. Delivery delay is negative
+        for early deliveries. Certificate inclusion comes from the internship terms.
+      parameters:
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.PassportCollaborationPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List completed collaborations on the job seeker's skill passport
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/employer-reviews:
+    get:
+      description: Returns employer ratings and any accompanying comments on completed
+        agreements, newest review first.
+      parameters:
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.PassportEmployerReviewPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List reviews received from employers
+      tags:
+      - Job seekers
   /job-seekers/me/skill-passport/portfolio:
     get:
       parameters:
@@ -6982,8 +7158,29 @@ paths:
       summary: Preview a completed project's final files and employer rating
       tags:
       - Job seekers
+  /job-seekers/me/skill-passport/skills:
+    get:
+      description: Counts completed work and internship agreements containing each
+        skill. The average uses only employer ratings and is null when no employer
+        rating exists. Dates use the Gregorian calendar in Tehran.
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/jobseeker.passportSkillsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the job seeker's skill passport evidence
+      tags:
+      - Job seekers
   /job-seekers/me/skills:
     get:
+      description: The initial list comes from the job seeker's signup selections.
+        Once saved, this returns the profile's skill list.
       produces:
       - application/json
       responses:
@@ -7002,6 +7199,43 @@ paths:
       security:
       - BearerAuth: []
       summary: Read the current job seeker's skills
+      tags:
+      - Job seekers
+    post:
+      consumes:
+      - application/json
+      description: Appends skill names to the existing list and returns the full list.
+        Existing skills are kept in order and repeated names already in the profile
+        are skipped. The profile supports up to 30 skills.
+      parameters:
+      - description: One or more skill names to add
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/general.jobSeekerSkills'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/general.jobSeekerSkills'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add skills to the current job seeker's profile
       tags:
       - Job seekers
     put:
