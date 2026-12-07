@@ -145,8 +145,8 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 			return invalid("start_date must be on or after apply_deadline")
 		}
 		deadline, err := time.Parse(time.DateOnly, d.DeliveryDeadline)
-		if err != nil || !deadline.After(start) {
-			return invalid("delivery_deadline must be after start_date")
+		if err != nil || deadline.Before(start) {
+			return invalid("delivery_deadline must be on or after start_date")
 		}
 		if d.BudgetToman <= 0 {
 			return invalid("budget_toman must be positive")

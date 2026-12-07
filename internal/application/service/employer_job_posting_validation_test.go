@@ -11,7 +11,7 @@ import (
 
 func TestJobPostingTermsValidation(t *testing.T) {
 	for _, scenario := range []string{
-		"work", "work starts on deadline", "work starts before deadline",
+		"work", "all work dates match", "work starts on deadline", "work starts before deadline",
 		"paid internship", "unpaid internship", "internship starts on deadline", "internship starts before deadline",
 		"missing terms", "work without description",
 		"minor without consent", "adult range with minor settings", "reversed deadlines",
@@ -31,6 +31,8 @@ func TestJobPostingTermsValidation(t *testing.T) {
 				d.MinimumAge, d.MaximumAge = 18, 22
 			case "reversed deadlines":
 				d.DeliveryDeadline = "2026-12-01"
+			case "all work dates match":
+				d.ApplyDeadline, d.DeliveryDeadline = d.StartDate, d.StartDate
 			case "work starts on deadline":
 				d.StartDate = d.ApplyDeadline
 			case "work starts before deadline":
@@ -55,7 +57,7 @@ func TestJobPostingTermsValidation(t *testing.T) {
 				}
 			}
 			err := validateJobPosting(in)
-			valid := scenario == "work" || scenario == "paid internship" || scenario == "unpaid internship" ||
+			valid := scenario == "work" || scenario == "all work dates match" || scenario == "paid internship" || scenario == "unpaid internship" ||
 				scenario == "work starts on deadline" || scenario == "internship starts on deadline"
 			if valid && err != nil {
 				t.Fatal(err)

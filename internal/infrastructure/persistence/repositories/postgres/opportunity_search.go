@@ -41,6 +41,7 @@ const opportunitySummaryColumns = `
 			END AS amount_toman,
 			CASE details->>'opportunity_type'
 				WHEN 'work' THEN COALESCE(NULLIF((details->>'duration_days')::bigint, 0),
+					CASE WHEN details->>'delivery_deadline' = details->>'apply_deadline' THEN 1 END,
 					(details->>'delivery_deadline')::date - (details->>'apply_deadline')::date)
 				WHEN 'internship' THEN (details#>>'{internship,duration_months}')::integer * 30
 			END AS duration_days`

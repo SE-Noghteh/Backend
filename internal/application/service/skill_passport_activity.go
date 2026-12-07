@@ -58,6 +58,9 @@ func (s *SkillPassportService) Activity(ctx context.Context, seeker uint64, now 
 			if err != nil {
 				return nil, err
 			}
+			if end.Equal(start) {
+				end = end.AddDate(0, 0, 1)
+			}
 		}
 		if !end.After(start) {
 			continue

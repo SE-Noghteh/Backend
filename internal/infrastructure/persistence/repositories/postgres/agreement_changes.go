@@ -82,7 +82,7 @@ func validateAgreementTerms(row *models.WorkAgreementRow, current, proposed enti
 		}
 	} else {
 		end, err := agreementDate(terms.DeliveryDeadline)
-		if err != nil || !end.After(start) || *terms.AmountToman <= 0 || proposed.PaymentMode != "" || proposed.DurationMonths != 0 {
+		if err != nil || end.Before(start) || *terms.AmountToman <= 0 || proposed.PaymentMode != "" || proposed.DurationMonths != 0 {
 			return terms, domainerrors.ErrInvalidJobApplication
 		}
 	}
