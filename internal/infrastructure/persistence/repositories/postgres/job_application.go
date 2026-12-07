@@ -88,6 +88,54 @@ func ownedApplications(db *gorm.DB, employerID uint64) *gorm.DB {
 		Where("job_postings.employer_id = ?", employerID)
 }
 
+func jobSeekerApplications(db *gorm.DB, seekerID uint64) *gorm.DB {
+	return db.Table("job_applications").
+		Where("job_applications.job_seeker_id = ?", seekerID)
+}
+
+func withJobSeekerApplicationDetails(query *gorm.DB) *gorm.DB {
+	return query.Joins("JOIN job_postings ON job_postings.id = job_applications.job_posting_id").
+		Joins("LEFT JOIN work_agreements ON work_agreements.job_application_id = job_applications.id").
+		Select("job_applications.*, job_postings.title AS job_posting_title, work_agreements.id AS contract_id, " +
+			agreementStatusSQL + " AS contract_status")
+}
+
+func (r *JobApplicationRepository) ListByJobSeeker(ctx context.Context, seekerID uint64, filters entities.JobSeekerJobApplicationFilters) (*entities.JobSeekerJobApplicationPage, error) {
+	query := jobSeekerApplications(r.db.WithContext(ctx), seekerID)
+	if filters.JobPostingID != 0 {
+		query = query.Where("job_applications.job_posting_id = ?", filters.JobPostingID)
+	}
+	if filters.Status != "" {
+		query = query.Where("job_applications.status = ?", filters.Status)
+	}
+	page := &entities.JobSeekerJobApplicationPage{
+		Data: []entities.JobSeekerJobApplication{}, Limit: filters.Limit, Offset: filters.Offset,
+	}
+	if err := query.Session(&gorm.Session{}).Count(&page.Total).Error; err != nil {
+		return nil, err
+	}
+	err := withJobSeekerApplicationDetails(query).
+		Order("job_applications.created_at DESC, job_applications.id DESC").
+		Limit(filters.Limit).Offset(filters.Offset).Find(&page.Data).Error
+	if err != nil {
+		return nil, err
+	}
+	return page, nil
+}
+
+func (r *JobApplicationRepository) GetByJobSeeker(ctx context.Context, seekerID, applicationID uint64) (*entities.JobSeekerJobApplication, error) {
+	var application entities.JobSeekerJobApplication
+	err := withJobSeekerApplicationDetails(jobSeekerApplications(r.db.WithContext(ctx), seekerID)).
+		Where("job_applications.id = ?", applicationID).Take(&application).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domainerrors.ErrJobApplicationNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &application, nil
+}
+
 func (r *JobApplicationRepository) ListOwned(ctx context.Context, employerID uint64, filters entities.JobApplicationFilters) (*entities.JobApplicationPage, error) {
 	query := ownedApplications(r.db.WithContext(ctx), employerID)
 	if filters.JobPostingID != 0 {

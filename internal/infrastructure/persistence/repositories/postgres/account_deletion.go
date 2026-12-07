@@ -81,6 +81,19 @@ func (r *AccountDeletionRepository) LockAccount(ctx context.Context, role enums.
 
 func (r *AccountDeletionRepository) DeleteAccount(ctx context.Context, role enums.AccountRole, id uint64, phone string) ([]string, error) {
 	var keys []string
+	if role == enums.RoleJobSeeker {
+		if err := NewPasswordResetRepository(r.db).Delete(ctx, role, phone); err != nil {
+			return nil, err
+		}
+		repo := NewJobSeekerRepository(r.db)
+		if err := repo.DeletePhoneChangeOTP(ctx, id); err != nil {
+			return nil, err
+		}
+		if err := NewLoginAttemptRepository(r.db).DeleteLoginAttempt(ctx, phone); err != nil {
+			return nil, err
+		}
+		return repo.Delete(ctx, id)
+	}
 	if role == enums.RoleIndividualEmployer || role == enums.RoleLegalEmployer {
 		if err := r.clearEmployerWallet(ctx, id); err != nil {
 			return nil, err
@@ -124,15 +137,6 @@ func (r *AccountDeletionRepository) deleteAccount(ctx context.Context, role enum
 	}
 
 	switch role {
-	case enums.RoleJobSeeker:
-		repo := NewJobSeekerRepository(r.db)
-		if err := repo.DeletePhoneChangeOTP(ctx, id); err != nil {
-			return err
-		}
-		if err := NewLoginAttemptRepository(r.db).DeleteLoginAttempt(ctx, phone); err != nil {
-			return err
-		}
-		return repo.Delete(ctx, id)
 	case enums.RoleParent:
 		if err := db.Model(&models.JobSeekerModel{}).Where("parent_id = ?", id).
 			Updates(map[string]any{"parent_id": nil, "parent_relationship": ""}).Error; err != nil {

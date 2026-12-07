@@ -130,6 +130,9 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 	if err != nil {
 		return invalid("apply_deadline must use YYYY-MM-DD")
 	}
+	if d.AgreedHours != nil && (*d.AgreedHours < 1 || *d.AgreedHours > 100000) {
+		return invalid("agreed_hours must be 1-100000")
+	}
 	if d.OpportunityType == entities.WorkPosting {
 		if strings.TrimSpace(in.Description) == "" {
 			return invalid("description is required for work ads")
@@ -138,8 +141,8 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 			return invalid("work ads cannot contain internship terms")
 		}
 		start, err := time.Parse(time.DateOnly, d.StartDate)
-		if err != nil || !start.After(apply) {
-			return invalid("start_date must be after apply_deadline")
+		if err != nil || start.Before(apply) {
+			return invalid("start_date must be on or after apply_deadline")
 		}
 		deadline, err := time.Parse(time.DateOnly, d.DeliveryDeadline)
 		if err != nil || !deadline.After(start) {
@@ -176,8 +179,8 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 			return invalid("responsibilities cannot exceed 50000 bytes")
 		}
 		start, err := time.Parse("2006-01-02", i.StartDate)
-		if err != nil || !start.After(apply) {
-			return invalid("start_date must be after apply_deadline")
+		if err != nil || start.Before(apply) {
+			return invalid("start_date must be on or after apply_deadline")
 		}
 		if i.DurationMonths < 1 || i.DurationMonths > 24 || i.HoursPerWeek < 1 || i.HoursPerWeek > 168 {
 			return invalid("duration must be 1-24 months and hours_per_week 1-168")

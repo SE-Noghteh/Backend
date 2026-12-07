@@ -16,7 +16,7 @@ type JobSeekerRepository interface {
 	LockAccount(context.Context, uint64) error
 	UpdatePhone(context.Context, uint64, string) error
 	UpdateSkills(context.Context, uint64, []string) error
-	Delete(context.Context, uint64) error
+	Delete(context.Context, uint64) ([]string, error)
 	GetPhoneChangeOTP(context.Context, uint64) (*entities.SignupOTP, error)
 	SavePhoneChangeOTP(context.Context, uint64, *entities.SignupOTP) error
 	DeletePhoneChangeOTP(context.Context, uint64) error

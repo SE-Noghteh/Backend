@@ -41,6 +41,7 @@ func NewPostgresDatabase() *gorm.DB {
 			&models.CancelledSignupModel{},
 			&models.AdminLoginAttemptModel{},
 			&models.JobSeekerModel{},
+			&models.SkillPassportPortfolioRow{},
 			&models.SignupOTPModel{},
 			&models.JobSeekerPhoneChangeOTPModel{},
 			&models.PasswordResetModel{},

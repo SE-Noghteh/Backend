@@ -11,7 +11,7 @@ import (
 	"zedlancer/backend/internal/infrastructure/security"
 )
 
-func checkJobApplications(t *testing.T, router http.Handler, tokens *security.JWTManager, seeker string, individualID, legalID, workID, internshipID, expiredID, draftID uint64) {
+func checkJobApplications(t *testing.T, router http.Handler, tokens *security.JWTManager, seeker, otherSeeker string, individualID, legalID, workID, internshipID, expiredID, draftID uint64) {
 	t.Helper()
 	bearer := func(id uint64, role enums.AccountRole) string {
 		t.Helper()
@@ -70,6 +70,36 @@ func checkJobApplications(t *testing.T, router http.Handler, tokens *security.JW
 		t.Fatalf("unexpected applications: %+v, %+v", work, internship)
 	}
 
+	const seekerApplicationsPath = "/v1/job-seekers/applications"
+	workPath := fmt.Sprintf("%s/%d", seekerApplicationsPath, work.ID)
+	internshipPath := fmt.Sprintf("%s/%d", seekerApplicationsPath, internship.ID)
+	seekerList := func(query, auth string, total int64, ids ...uint64) {
+		t.Helper()
+		body := request(http.MethodGet, seekerApplicationsPath+query, "", auth, http.StatusOK)
+		var result entities.JobSeekerJobApplicationPage
+		if err := json.Unmarshal(body, &result); err != nil || result.Total != total || result.Data == nil || len(result.Data) != len(ids) {
+			t.Fatalf("unexpected job seeker applications: %s (%v)", body, err)
+		}
+		for i, id := range ids {
+			if result.Data[i].ID != id || result.Data[i].JobPostingTitle == "" {
+				t.Fatalf("unexpected job seeker application at index %d: %+v", i, result.Data[i])
+			}
+		}
+	}
+	request(http.MethodGet, seekerApplicationsPath, "", "", http.StatusUnauthorized)
+	request(http.MethodGet, workPath, "", individual, http.StatusUnauthorized)
+	request(http.MethodGet, workPath, "", otherSeeker, http.StatusNotFound)
+	request(http.MethodGet, seekerApplicationsPath+"/0", "", seeker, http.StatusBadRequest)
+	request(http.MethodGet, seekerApplicationsPath+"?status=invalid", "", seeker, http.StatusBadRequest)
+	seekerList("", otherSeeker, 0)
+	seekerList("", seeker, 2, internship.ID, work.ID)
+	seekerList("?status=pending&limit=1&offset=1", seeker, 2, work.ID)
+	seekerList(fmt.Sprintf("?job_posting_id=%d", workID), seeker, 1, work.ID)
+	pending := application(request(http.MethodGet, workPath, "", seeker, http.StatusOK), entities.JobApplicationPending)
+	if pending.ID != work.ID || pending.Message != work.Message || pending.ContractID != 0 {
+		t.Fatalf("unexpected pending application: %+v", pending)
+	}
+
 	request(http.MethodGet, applicationsPath, "", seeker, http.StatusUnauthorized)
 	list(fmt.Sprintf("?job_posting_id=%d", workID), legal, 0)
 	page := list("?status=pending", individual, 1)
@@ -91,4 +121,11 @@ func checkJobApplications(t *testing.T, router http.Handler, tokens *security.JW
 	list("?status=pending", individual, 0)
 	list("?status=negotiating", individual, 1)
 	list("?status=rejected", legal, 1)
+	seekerList("?status=pending", seeker, 0)
+	seekerList("?status=rejected", seeker, 1, internship.ID)
+	negotiating := application(request(http.MethodGet, workPath, "", seeker, http.StatusOK), entities.JobApplicationNegotiating)
+	if negotiating.ContractID == 0 || negotiating.ContractID != approved.ContractID || negotiating.ContractStatus != approved.ContractStatus {
+		t.Fatalf("unexpected linked contract: %+v", negotiating)
+	}
+	application(request(http.MethodGet, internshipPath, "", seeker, http.StatusOK), entities.JobApplicationRejected)
 }

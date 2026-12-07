@@ -32,6 +32,11 @@ type JobApplication struct {
 	UpdatedAt      time.Time            `json:"updated_at"`
 }
 
+type JobSeekerJobApplication struct {
+	JobApplication
+	JobPostingTitle string `json:"job_posting_title"`
+}
+
 type EmployerJobApplication struct {
 	JobApplication
 	JobPostingTitle string `json:"job_posting_title"`
@@ -53,4 +58,18 @@ type JobApplicationPage struct {
 	Total  int64                    `json:"total"`
 	Limit  int                      `json:"limit"`
 	Offset int                      `json:"offset"`
+}
+
+type JobSeekerJobApplicationFilters struct {
+	JobPostingID uint64               `form:"job_posting_id" binding:"max=9223372036854775807"`
+	Status       JobApplicationStatus `form:"status"`
+	Limit        int                  `form:"limit,default=20" binding:"min=1,max=100"`
+	Offset       int                  `form:"offset" binding:"min=0"`
+}
+
+type JobSeekerJobApplicationPage struct {
+	Data   []JobSeekerJobApplication `json:"data"`
+	Total  int64                     `json:"total"`
+	Limit  int                       `json:"limit"`
+	Offset int                       `json:"offset"`
 }

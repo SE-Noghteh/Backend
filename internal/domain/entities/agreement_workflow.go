@@ -7,6 +7,7 @@ import (
 )
 
 type AgreementTerms struct {
+	AgreedHours      *int                  `json:"agreed_hours,omitempty" binding:"omitempty,min=1,max=100000"`
 	AmountToman      *int64                `json:"amount_toman,omitempty" binding:"omitempty,min=0"`
 	StartDate        string                `json:"start_date,omitempty" binding:"omitempty,datetime=2006-01-02"`
 	DeliveryDeadline string                `json:"delivery_deadline,omitempty" binding:"omitempty,datetime=2006-01-02"`

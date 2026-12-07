@@ -33,12 +33,12 @@ func (m *signupMemory) UpdateSkills(ctx context.Context, id uint64, skills []str
 	m.seeker.Skills = append([]string{}, skills...)
 	return nil
 }
-func (m *signupMemory) Delete(ctx context.Context, id uint64) error {
+func (m *signupMemory) Delete(ctx context.Context, id uint64) ([]string, error) {
 	if err := m.LockAccount(ctx, id); err != nil {
-		return err
+		return nil, err
 	}
 	m.seeker = nil
-	return nil
+	return nil, nil
 }
 func (m *signupMemory) GetPhoneChangeOTP(ctx context.Context, id uint64) (*entities.SignupOTP, error) {
 	if err := m.LockAccount(ctx, id); err != nil {

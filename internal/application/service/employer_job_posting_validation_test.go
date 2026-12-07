@@ -11,7 +11,9 @@ import (
 
 func TestJobPostingTermsValidation(t *testing.T) {
 	for _, scenario := range []string{
-		"work", "paid internship", "unpaid internship", "missing terms", "work without description",
+		"work", "work starts on deadline", "work starts before deadline",
+		"paid internship", "unpaid internship", "internship starts on deadline", "internship starts before deadline",
+		"missing terms", "work without description",
 		"minor without consent", "adult range with minor settings", "reversed deadlines",
 		"unpaid with stipend", "paid without stipend", "internship without responsibilities",
 	} {
@@ -29,7 +31,12 @@ func TestJobPostingTermsValidation(t *testing.T) {
 				d.MinimumAge, d.MaximumAge = 18, 22
 			case "reversed deadlines":
 				d.DeliveryDeadline = "2026-12-01"
-			case "paid internship", "unpaid internship", "unpaid with stipend", "paid without stipend", "internship without responsibilities":
+			case "work starts on deadline":
+				d.StartDate = d.ApplyDeadline
+			case "work starts before deadline":
+				d.StartDate = "2026-12-31"
+			case "paid internship", "unpaid internship", "unpaid with stipend", "paid without stipend",
+				"internship without responsibilities", "internship starts on deadline", "internship starts before deadline":
 				d.OpportunityType, d.DeliveryDeadline, d.BudgetToman = "internship", "", 0
 				d.Internship = &entities.InternshipTerms{LearningOutcomes: "Content planning", Responsibilities: "Write posts", StartDate: "2027-02-01", DurationMonths: 3, HoursPerWeek: 6}
 				in.Description = ""
@@ -40,9 +47,16 @@ func TestJobPostingTermsValidation(t *testing.T) {
 				if scenario == "internship without responsibilities" {
 					d.Internship.Responsibilities = " "
 				}
+				if scenario == "internship starts on deadline" {
+					d.Internship.StartDate = d.ApplyDeadline
+				}
+				if scenario == "internship starts before deadline" {
+					d.Internship.StartDate = "2026-12-31"
+				}
 			}
 			err := validateJobPosting(in)
-			valid := scenario == "work" || scenario == "paid internship" || scenario == "unpaid internship"
+			valid := scenario == "work" || scenario == "paid internship" || scenario == "unpaid internship" ||
+				scenario == "work starts on deadline" || scenario == "internship starts on deadline"
 			if valid && err != nil {
 				t.Fatal(err)
 			}

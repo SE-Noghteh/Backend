@@ -22,6 +22,7 @@ func (level PostingSkillLevel) Valid() bool {
 // JobPostingDetails contains the work and internship wizard terms. Monetary
 // values are whole toman. Dates use Gregorian YYYY-MM-DD for API interchange.
 type JobPostingDetails struct {
+	AgreedHours            *int              `json:"agreed_hours,omitempty" minimum:"1" maximum:"100000"`
 	OpportunityType        JobPostingType    `json:"opportunity_type" enums:"work,internship"`
 	Category               string            `json:"category"`
 	Skills                 []string          `json:"skills"`
@@ -46,7 +47,7 @@ type InternshipTerms struct {
 	// Intern duties. Maximum 50,000 bytes.
 	Responsibilities string `json:"responsibilities" binding:"required" example:"همکاری در تولید ۱۰ پست در ماه زیر نظر مربی."`
 	Prerequisites    string `json:"prerequisites,omitempty" example:"آشنایی مقدماتی با کانوا"`
-	// Gregorian start date. Must be after apply_deadline.
+	// Gregorian start date. Must be on or after apply_deadline.
 	StartDate         string `json:"start_date" binding:"required" format:"date" example:"2027-02-01"`
 	DurationMonths    int    `json:"duration_months" binding:"required" minimum:"1" maximum:"24" example:"3"`
 	HoursPerWeek      int    `json:"hours_per_week" binding:"required" minimum:"1" maximum:"168" example:"6"`

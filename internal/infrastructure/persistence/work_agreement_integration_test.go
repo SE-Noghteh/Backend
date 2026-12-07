@@ -90,8 +90,9 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 		return "Bearer " + token.Value
 	}
 	minor, adult, other := seeker(16, &parentRow.ID), seeker(19, nil), seeker(20, nil)
-	details := entities.JobPostingDetails{OpportunityType: entities.WorkPosting, ApplyDeadline: now.AddDate(0, 0, 4).Format(time.DateOnly),
-		StartDate: now.AddDate(0, 0, 5).Format(time.DateOnly), DeliveryDeadline: now.AddDate(0, 0, 10).Format(time.DateOnly),
+	startDate := now.AddDate(0, 0, 5).Format(time.DateOnly)
+	details := entities.JobPostingDetails{OpportunityType: entities.WorkPosting, ApplyDeadline: startDate,
+		StartDate: startDate, DeliveryDeadline: now.AddDate(0, 0, 10).Format(time.DateOnly),
 		MinimumAge: 15, MaximumAge: 22, AcceptUnder18: true, RequiresParentApproval: true, BudgetToman: 125000}
 	post := func() models.JobPostingModel {
 		t.Helper()

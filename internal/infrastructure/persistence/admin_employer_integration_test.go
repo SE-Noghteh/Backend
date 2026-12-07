@@ -435,12 +435,12 @@ func checkOpportunitySearch(t *testing.T, tx *gorm.DB, router http.Handler, stor
 	internshipID := seed(legalID, marker+" کارآموزی", "Internship summary", "published", now, internship)
 	draftID := seed(individualID, marker+" Draft", "", "draft", now, work)
 	checkEmployerPostingDashboard(t, router, tokens, individualID, legalID, workID, internshipID, draftID)
-	seeker := checkJobSeekerOpportunityDashboard(t, tx, router, tokens, marker, workID, internshipID, draftID)
+	seeker, otherSeeker := checkJobSeekerOpportunityDashboard(t, tx, router, tokens, marker, workID, internshipID, draftID)
 	seed(individualID, "Different title", marker, "published", now, work)
 	expired := work
 	expired.ApplyDeadline = date(-2)
 	expiredID := seed(individualID, marker+" Expired", "", "published", now, expired)
-	checkJobApplications(t, router, tokens, seeker, individualID, legalID, workID, internshipID, expiredID, draftID)
+	checkJobApplications(t, router, tokens, seeker, otherSeeker, individualID, legalID, workID, internshipID, expiredID, draftID)
 	publishedAt := now.Add(-30 * time.Minute)
 	const attachmentKey = "job-postings/test-detail.pdf"
 	if err := tx.Model(&models.JobPostingModel{}).Where("id = ?", workID).Updates(models.JobPostingModel{
@@ -586,7 +586,7 @@ func checkEmployerPostingDashboard(t *testing.T, router http.Handler, tokens *se
 	}
 }
 
-func checkJobSeekerOpportunityDashboard(t *testing.T, tx *gorm.DB, router http.Handler, tokens *security.JWTManager, marker string, workID, internshipID, draftID uint64) string {
+func checkJobSeekerOpportunityDashboard(t *testing.T, tx *gorm.DB, router http.Handler, tokens *security.JWTManager, marker string, workID, internshipID, draftID uint64) (string, string) {
 	t.Helper()
 	newAccount := func() string {
 		t.Helper()
@@ -670,7 +670,7 @@ func checkJobSeekerOpportunityDashboard(t *testing.T, tx *gorm.DB, router http.H
 		t.Fatalf("clear skills: %d %s", r.Code, r.Body.String())
 	}
 	listTab(first, "for_me")
-	return first
+	return first, second
 }
 
 func checkJobPostingReview(t *testing.T, router http.Handler, storage *employerTestStorage, workID, internshipID uint64, workBody, authorization string) {

@@ -14,7 +14,8 @@ import (
 )
 
 type postingTermsRequest struct {
-	Category string `json:"category" binding:"required" minLength:"1" maxLength:"200" example:"طراحی گرافیک"`
+	AgreedHours *int   `json:"agreed_hours,omitempty" minimum:"1" maximum:"100000"`
+	Category    string `json:"category" binding:"required" minLength:"1" maxLength:"200" example:"طراحی و گرافیک"`
 	// Optional distinct skill names. At most 30 names, each at most 100 characters.
 	Skills     []string                   `json:"skills" binding:"max=30,unique" example:"طراحی گرافیک,تایپوگرافی"`
 	SkillLevel entities.PostingSkillLevel `json:"skill_level,omitempty" swaggertype:"string" enums:"beginner,intermediate,advanced" example:"beginner"`
@@ -31,7 +32,7 @@ type postingTermsRequest struct {
 
 func (r postingTermsRequest) details(kind entities.JobPostingType) *entities.JobPostingDetails {
 	return &entities.JobPostingDetails{
-		OpportunityType: kind, Category: r.Category, Skills: r.Skills, SkillLevel: r.SkillLevel, ApplyDeadline: r.ApplyDeadline,
+		AgreedHours: r.AgreedHours, OpportunityType: kind, Category: r.Category, Skills: r.Skills, SkillLevel: r.SkillLevel, ApplyDeadline: r.ApplyDeadline,
 		WorkMode: r.WorkMode, MinimumAge: r.MinimumAge, MaximumAge: r.MaximumAge,
 		AcceptUnder18: r.AcceptUnder18, RequiresParentApproval: r.RequiresParentApproval,
 	}
@@ -40,7 +41,7 @@ func (r postingTermsRequest) details(kind entities.JobPostingType) *entities.Job
 type workPostingDetailsRequest struct {
 	postingTermsRequest
 	OpportunityType *entities.JobPostingType `json:"opportunity_type,omitempty" swaggertype:"string" enums:"work" example:"work"`
-	// Gregorian start date. Must be after apply_deadline and before delivery_deadline.
+	// Gregorian start date. Must be on or after apply_deadline and before delivery_deadline.
 	StartDate string `json:"start_date" binding:"required" format:"date" example:"2027-01-15"`
 	// Gregorian delivery deadline. Must be after start_date.
 	DeliveryDeadline string `json:"delivery_deadline" binding:"required" format:"date" example:"2027-02-01"`
