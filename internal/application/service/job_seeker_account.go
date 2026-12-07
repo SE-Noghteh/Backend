@@ -166,10 +166,11 @@ func (s *JobSeekerService) DeleteAccount(ctx context.Context, id uint64, passwor
 		if err := attemptRepo.DeleteLoginAttempt(ctx, seeker.Phone); err != nil {
 			return err
 		}
-		if err := repo.Delete(ctx, id); err != nil {
+		portfolioKeys, err := repo.Delete(ctx, id)
+		if err != nil {
 			return err
 		}
-		documentKeys = jobSeekerDocumentKeys(seeker)
+		documentKeys = append(jobSeekerDocumentKeys(seeker), portfolioKeys...)
 		return nil
 	})
 	if err != nil {

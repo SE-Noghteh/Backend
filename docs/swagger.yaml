@@ -324,6 +324,10 @@ definitions:
     type: object
   entities.AgreementTerms:
     properties:
+      agreed_hours:
+        maximum: 100000
+        minimum: 1
+        type: integer
       amount_toman:
         minimum: 0
         type: integer
@@ -535,7 +539,7 @@ definitions:
         example: همکاری در تولید ۱۰ پست در ماه زیر نظر مربی.
         type: string
       start_date:
-        description: Gregorian start date. Must be after apply_deadline.
+        description: Gregorian start date. Must be on or after apply_deadline.
         example: "2027-02-01"
         format: date
         type: string
@@ -608,6 +612,10 @@ definitions:
     properties:
       accept_under_18:
         type: boolean
+      agreed_hours:
+        maximum: 100000
+        minimum: 1
+        type: integer
       apply_deadline:
         example: "2027-01-01"
         type: string
@@ -734,6 +742,44 @@ definitions:
       total:
         type: integer
     type: object
+  entities.JobSeekerJobApplication:
+    properties:
+      closed_reason:
+        type: string
+      contract_id:
+        type: integer
+      contract_status:
+        $ref: '#/definitions/entities.WorkAgreementStatus'
+      created_at:
+        type: string
+      id:
+        type: integer
+      job_posting_id:
+        type: integer
+      job_posting_title:
+        type: string
+      job_seeker_id:
+        type: integer
+      message:
+        type: string
+      status:
+        $ref: '#/definitions/entities.JobApplicationStatus'
+      updated_at:
+        type: string
+    type: object
+  entities.JobSeekerJobApplicationPage:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/entities.JobSeekerJobApplication'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
   entities.Opportunity:
     properties:
       amount_toman:
@@ -803,6 +849,114 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  entities.PassportActivity:
+    properties:
+      internship_hours:
+        type: number
+      months:
+        items:
+          $ref: '#/definitions/entities.PassportActivityMonth'
+        type: array
+      work_hours:
+        type: number
+    type: object
+  entities.PassportActivityMonth:
+    properties:
+      internship_hours:
+        type: number
+      month:
+        type: integer
+      work_hours:
+        type: number
+      year:
+        type: integer
+    type: object
+  entities.PassportPortfolioFile:
+    properties:
+      content_type:
+        type: string
+      name:
+        type: string
+      size:
+        type: integer
+      url:
+        type: string
+    type: object
+  entities.PassportPortfolioItem:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      files:
+        items:
+          $ref: '#/definitions/entities.PassportPortfolioFile'
+        type: array
+      id:
+        type: integer
+      links:
+        items:
+          type: string
+        type: array
+      project:
+        $ref: '#/definitions/entities.PassportProject'
+      skills:
+        items:
+          type: string
+        type: array
+      source:
+        enum:
+        - personal
+        - project
+        type: string
+      title:
+        type: string
+    type: object
+  entities.PassportPortfolioList:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/entities.PassportPortfolioItem'
+        type: array
+      personal_count:
+        type: integer
+      project_count:
+        type: integer
+    type: object
+  entities.PassportProject:
+    properties:
+      contract_id:
+        type: integer
+      opportunity_type:
+        $ref: '#/definitions/entities.JobPostingType'
+      rating:
+        type: integer
+      title:
+        type: string
+    type: object
+  entities.PassportProjectDetail:
+    properties:
+      contract_id:
+        type: integer
+      files:
+        items:
+          $ref: '#/definitions/entities.PassportPortfolioFile'
+        type: array
+      links:
+        items:
+          type: string
+        type: array
+      opportunity_type:
+        $ref: '#/definitions/entities.JobPostingType'
+      rating:
+        type: integer
+      skills:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
     type: object
   entities.PostingSkillLevel:
     enum:
@@ -1402,6 +1556,13 @@ definitions:
     required:
     - status
     type: object
+  general.CategoriesResponse:
+    properties:
+      categories:
+        items:
+          type: string
+        type: array
+    type: object
   general.CitiesResponse:
     properties:
       cities:
@@ -1930,13 +2091,17 @@ definitions:
           and false otherwise.
         example: true
         type: boolean
+      agreed_hours:
+        maximum: 100000
+        minimum: 1
+        type: integer
       apply_deadline:
         description: Gregorian application deadline in YYYY-MM-DD format.
         example: "2027-01-01"
         format: date
         type: string
       category:
-        example: طراحی گرافیک
+        example: طراحی و گرافیک
         maxLength: 200
         minLength: 1
         type: string
@@ -2048,6 +2213,10 @@ definitions:
           and false otherwise.
         example: true
         type: boolean
+      agreed_hours:
+        maximum: 100000
+        minimum: 1
+        type: integer
       apply_deadline:
         description: Gregorian application deadline in YYYY-MM-DD format.
         example: "2027-01-01"
@@ -2059,7 +2228,7 @@ definitions:
         minimum: 1
         type: integer
       category:
-        example: طراحی گرافیک
+        example: طراحی و گرافیک
         maxLength: 200
         minLength: 1
         type: string
@@ -2126,8 +2295,8 @@ definitions:
         type: array
         uniqueItems: true
       start_date:
-        description: Gregorian start date. Must be after apply_deadline and before
-          delivery_deadline.
+        description: Gregorian start date. Must be on or after apply_deadline and
+          before delivery_deadline.
         example: "2027-01-15"
         format: date
         type: string
@@ -2147,6 +2316,33 @@ definitions:
     - minimum_age
     - start_date
     - work_mode
+    type: object
+  jobseeker.passportAboutMe:
+    properties:
+      about_me:
+        maxLength: 5000
+        type: string
+    required:
+    - about_me
+    type: object
+  jobseeker.passportAddProject:
+    properties:
+      contract_id:
+        type: integer
+      description:
+        maxLength: 5000
+        type: string
+    required:
+    - contract_id
+    - description
+    type: object
+  jobseeker.passportEditProject:
+    properties:
+      description:
+        maxLength: 5000
+        type: string
+    required:
+    - description
     type: object
   shared.DeleteAccountRequest:
     properties:
@@ -3274,6 +3470,20 @@ paths:
       summary: Approve or reject a parent
       tags:
       - Admin
+  /categories:
+    get:
+      description: Returns the Persian category options for work and internship postings
+        in display order. Send the selected value as details.category.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/general.CategoriesResponse'
+      summary: List posting categories
+      tags:
+      - Categories
   /cities:
     get:
       description: Pass province to list its cities. Without province, returns unique
@@ -5875,6 +6085,104 @@ paths:
       summary: Verify a password reset code before entering the new password
       tags:
       - Password reset
+  /job-seekers/applications:
+    get:
+      description: Returns the job seeker's applications newest first, with their
+        current status and any linked agreement.
+      operationId: listJobSeekerJobApplications
+      parameters:
+      - description: Filter by posting ID
+        in: query
+        minimum: 1
+        name: job_posting_id
+        type: integer
+      - description: Filter by application status
+        enum:
+        - pending
+        - negotiating
+        - rejected
+        - closed
+        - selected
+        in: query
+        name: status
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Number of results to skip
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.JobSeekerJobApplicationPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the signed-in job seeker's applications
+      tags:
+      - Job seekers
+  /job-seekers/applications/{id}:
+    get:
+      description: Returns the current status of the application and any linked agreement.
+        Use the application ID returned on submission.
+      operationId: getJobSeekerJobApplication
+      parameters:
+      - description: Application ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.JobSeekerJobApplication'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get one of the signed-in job seeker's applications
+      tags:
+      - Job seekers
   /job-seekers/collaborations:
     get:
       description: Shows the agreement title, employer name, posting type, delivery
@@ -6323,6 +6631,355 @@ paths:
       security:
       - BearerAuth: []
       summary: Get the logged-in job seeker
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/about-me:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/jobseeker.passportAboutMe'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the job seeker's About Me
+      tags:
+      - Job seekers
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: About Me text, or an empty string to clear it
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/jobseeker.passportAboutMe'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update the job seeker's About Me
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/activity:
+    get:
+      description: Returns the current Jalali month and the preceding 11 months in
+        chronological order. Agreed hours are spread across the agreement dates through
+        today in Tehran. Internships without agreed_hours use the agreement's hours_per_week.
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.PassportActivity'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read activity by Jalali month
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/portfolio:
+    get:
+      parameters:
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.PassportPortfolioList'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the job seeker's portfolio items and source counts
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/portfolio/{id}:
+    delete:
+      parameters:
+      - description: Portfolio item ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a portfolio item
+      tags:
+      - Job seekers
+    put:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Portfolio item ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Title
+        in: formData
+        name: title
+        required: true
+        type: string
+      - description: Description
+        in: formData
+        name: description
+        required: true
+        type: string
+      - collectionFormat: multi
+        description: Repeat the skills field for each skill; omit to clear skills
+        in: formData
+        items:
+          type: string
+        name: skills
+        type: array
+      - description: Replacement file
+        in: formData
+        name: file
+        type: file
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Replace personal portfolio fields and optionally replace the file
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/portfolio/{id}/description:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Portfolio item ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Job seeker's description
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/jobseeker.passportEditProject'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Edit the description of a portfolio item from a platform project
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/portfolio/personal:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Title
+        in: formData
+        name: title
+        required: true
+        type: string
+      - description: Description
+        in: formData
+        name: description
+        required: true
+        type: string
+      - collectionFormat: multi
+        description: Repeat the skills field for each skill
+        in: formData
+        items:
+          type: string
+        name: skills
+        type: array
+      - description: Personal portfolio file
+        in: formData
+        name: file
+        required: true
+        type: file
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.PassportPortfolioItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a personal portfolio item
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/portfolio/project:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Selected contract and job seeker's description
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/jobseeker.passportAddProject'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.PassportPortfolioItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a portfolio item from a completed platform project
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/projects:
+    get:
+      parameters:
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.PassportProject'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List completed work or internship projects the job seeker can select
+      tags:
+      - Job seekers
+  /job-seekers/me/skill-passport/projects/{id}:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.PassportProjectDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Preview a completed project's final files and employer rating
       tags:
       - Job seekers
   /job-seekers/me/skills:

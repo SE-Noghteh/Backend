@@ -37,14 +37,29 @@ func (r *JobSeekerRepository) UpdatePhone(ctx context.Context, id uint64, phone 
 	return nil
 }
 
-func (r *JobSeekerRepository) Delete(ctx context.Context, id uint64) error {
+func (r *JobSeekerRepository) Delete(ctx context.Context, id uint64) ([]string, error) {
 	if err := NewParentRepository(r.db).DeleteConnectionRequest(ctx, id); err != nil {
-		return err
+		return nil, err
 	}
-	if err := r.db.WithContext(ctx).Where("job_seeker_id = ?", id).Delete(&models.ParentInvitationModel{}).Error; err != nil {
-		return err
+	db := r.db.WithContext(ctx)
+	if err := db.Where("job_seeker_id = ?", id).Delete(&models.ParentInvitationModel{}).Error; err != nil {
+		return nil, err
 	}
-	return agreementDeletionError(r.db.WithContext(ctx).Delete(&models.JobSeekerModel{}, id).Error)
+	var files []models.SkillPassportPortfolioRow
+	if err := db.Where("job_seeker_id = ? AND file IS NOT NULL", id).
+		Clauses(clause.Returning{Columns: []clause.Column{{Name: "file"}}}).Delete(&files).Error; err != nil {
+		return nil, err
+	}
+	if err := db.Delete(&models.JobSeekerModel{}, id).Error; err != nil {
+		return nil, agreementDeletionError(err)
+	}
+	var keys []string
+	for _, row := range files {
+		if row.File != nil {
+			keys = append(keys, row.File.Key)
+		}
+	}
+	return keys, nil
 }
 
 func (r *JobSeekerRepository) UpdateSkills(ctx context.Context, id uint64, skills []string) error {

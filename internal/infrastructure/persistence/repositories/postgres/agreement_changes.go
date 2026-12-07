@@ -16,6 +16,9 @@ func mergeAgreementTerms(current, proposal entities.AgreementTerms) entities.Agr
 	if proposal.AmountToman != nil {
 		current.AmountToman = proposal.AmountToman
 	}
+	if proposal.AgreedHours != nil {
+		current.AgreedHours = proposal.AgreedHours
+	}
 	if proposal.StartDate != "" {
 		current.StartDate = proposal.StartDate
 	}
@@ -39,6 +42,9 @@ func mergeAgreementTerms(current, proposal entities.AgreementTerms) entities.Agr
 
 func validateAgreementTerms(row *models.WorkAgreementRow, current, proposed entities.AgreementTerms, tx *gorm.DB) (entities.AgreementTerms, error) {
 	terms := mergeAgreementTerms(current, proposed)
+	if terms.AgreedHours != nil && (*terms.AgreedHours < 1 || *terms.AgreedHours > 100000) {
+		return terms, domainerrors.ErrInvalidJobApplication
+	}
 	if proposed.Description != nil {
 		description := strings.TrimSpace(*proposed.Description)
 		if description == "" {
@@ -222,6 +228,7 @@ func activateAgreementChange(tx *gorm.DB, row *models.WorkAgreementRow, flow *en
 	} else {
 		details.StartDate, details.BudgetToman, details.DeliveryDeadline = terms.StartDate, row.AmountToman, terms.DeliveryDeadline
 	}
+	details.AgreedHours = terms.AgreedHours
 	row.Terms, err = json.Marshal(details)
 	if err != nil {
 		return err

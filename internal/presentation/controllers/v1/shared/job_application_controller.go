@@ -66,6 +66,61 @@ func (c *JobApplicationController) Submit(ctx *gin.Context) {
 	respondJobApplication(ctx, http.StatusCreated, application, err)
 }
 
+// ListMine godoc
+// @Summary List the signed-in job seeker's applications
+// @ID listJobSeekerJobApplications
+// @Description Returns the job seeker's applications newest first, with their current status and any linked agreement.
+// @Tags Job seekers
+// @Security BearerAuth
+// @Produce json
+// @Param job_posting_id query int false "Filter by posting ID" minimum(1)
+// @Param status query string false "Filter by application status" Enums(pending,negotiating,rejected,closed,selected)
+// @Param limit query int false "Page size" minimum(1) maximum(100) default(20)
+// @Param offset query int false "Number of results to skip" minimum(0) default(0)
+// @Success 200 {object} entities.JobSeekerJobApplicationPage
+// @Failure 400,401,500 {object} controllers.ErrorResponse
+// @Router /job-seekers/applications [get]
+func (c *JobApplicationController) ListMine(ctx *gin.Context) {
+	seeker, ok := middleware.CurrentJobSeeker(ctx)
+	if !ok {
+		controllers.RespondError(ctx, domainerrors.ErrUnauthenticated)
+		return
+	}
+	var filters entities.JobSeekerJobApplicationFilters
+	if err := controllers.ReceiveQuery(ctx, &filters); err != nil || (ctx.Request.URL.Query().Has("job_posting_id") && filters.JobPostingID == 0) {
+		controllers.RespondError(ctx, domainerrors.ErrInvalidJobApplication)
+		return
+	}
+	page, err := c.service.ListJobSeekerApplications(ctx.Request.Context(), seeker.ID, filters)
+	respondJobApplication(ctx, http.StatusOK, page, err)
+}
+
+// GetMine godoc
+// @Summary Get one of the signed-in job seeker's applications
+// @ID getJobSeekerJobApplication
+// @Description Returns the current status of the application and any linked agreement. Use the application ID returned on submission.
+// @Tags Job seekers
+// @Security BearerAuth
+// @Produce json
+// @Param id path int true "Application ID" minimum(1)
+// @Success 200 {object} entities.JobSeekerJobApplication
+// @Failure 400,401,404,500 {object} controllers.ErrorResponse
+// @Router /job-seekers/applications/{id} [get]
+func (c *JobApplicationController) GetMine(ctx *gin.Context) {
+	seeker, ok := middleware.CurrentJobSeeker(ctx)
+	if !ok {
+		controllers.RespondError(ctx, domainerrors.ErrUnauthenticated)
+		return
+	}
+	id, err := controllers.ReceiveUintParam(ctx, "id", 63)
+	if err != nil || id == 0 {
+		controllers.RespondError(ctx, domainerrors.ErrInvalidJobApplication)
+		return
+	}
+	application, err := c.service.GetJobSeekerApplication(ctx.Request.Context(), seeker.ID, id)
+	respondJobApplication(ctx, http.StatusOK, application, err)
+}
+
 // ListOwned godoc
 // @Summary List applications for the employer's postings
 // @ID listEmployerJobApplications

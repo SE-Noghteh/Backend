@@ -11,6 +11,7 @@ func SetUpGeneralRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	v1.GET("/provinces", general.ListProvinces)
 	v1.GET("/cities", general.ListCities)
 	v1.GET("/skills", general.ListSkills)
+	v1.GET("/categories", general.ListCategories)
 
 	opportunityController := app.Controllers.GeneralControllers.OpportunityController
 	v1.GET("/opportunities", opportunityController.ListOpportunities)

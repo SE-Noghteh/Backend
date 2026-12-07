@@ -23,7 +23,24 @@ func SetUpJobSeekerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	jobSeekers.POST("/logout", authController.Logout)
 
 	auth := middleware.NewJobSeekerAuth(app.JobSeekerAuthService)
-	jobSeekers.POST("/opportunities/:id/applications", auth.Require, controllers.JobApplicationController.Submit)
+	passport := jobSeekers.Group("/me/skill-passport", auth.Require)
+	skillPassport := controllers.SkillPassportController
+	passport.GET("/about-me", skillPassport.AboutMe)
+	passport.PUT("/about-me", skillPassport.UpdateAboutMe)
+	passport.GET("/activity", skillPassport.Activity)
+	passport.GET("/projects", skillPassport.Projects)
+	passport.GET("/projects/:id", skillPassport.ProjectPreview)
+	passport.GET("/portfolio", skillPassport.Portfolio)
+	passport.POST("/portfolio/personal", skillPassport.AddPersonal)
+	passport.POST("/portfolio/project", skillPassport.AddProject)
+	passport.PUT("/portfolio/:id", skillPassport.EditPersonal)
+	passport.PATCH("/portfolio/:id/description", skillPassport.EditProject)
+	passport.DELETE("/portfolio/:id", skillPassport.DeletePortfolio)
+
+	applications := controllers.JobApplicationController
+	jobSeekers.POST("/opportunities/:id/applications", auth.Require, applications.Submit)
+	jobSeekers.GET("/applications", auth.Require, applications.ListMine)
+	jobSeekers.GET("/applications/:id", auth.Require, applications.GetMine)
 	opportunityController := controllers.JobSeekerOpportunityController
 	jobSeekers.GET("/opportunities", auth.Require, opportunityController.ListJobSeekerOpportunities)
 	jobSeekers.PUT("/opportunities/:id/saved", auth.Require, opportunityController.SaveOpportunity)

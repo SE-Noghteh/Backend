@@ -237,7 +237,7 @@ A review records the decision, message, reviewer, and time. Employer `/me` retur
 
 ## Work agreements and wage payments
 
-Work postings require Gregorian `details.start_date` with `apply_deadline < start_date < delivery_deadline`. Tehran time governs the end of the application window and the start date. Older postings keep their existing application window. Before selecting a worker, edit the posting to add a start date. If an old posting already has competing selections without agreements, reject the old selections you do not want before confirming the chosen worker.
+Work postings require Gregorian `details.start_date` with `apply_deadline <= start_date < delivery_deadline`. Internship postings also allow the start date to match the application deadline. The agreement starts at midnight Tehran time on the selected date, so complete the required approvals and any initial payment before that time. The application deadline runs through the selected day in Tehran unless the posting closes earlier. Before selecting a worker for an older posting without a start date, edit the posting to add one. If an old posting already has competing selections without agreements, reject the old selections you do not want before confirming the chosen worker.
 
 An employer's application approval reserves one applicant and freezes the initial terms for either posting type. Other applicants can apply until the application deadline or the posting closes. Rejecting or cancelling an unstarted agreement releases the reservation. The seeker decision and initial payment windows are 48 hours, capped at the start time. A linked parent must consent for workers under 18. Agreement reads report `in_progress` from the agreed start time.
 

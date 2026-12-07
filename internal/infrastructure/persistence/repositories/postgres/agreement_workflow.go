@@ -31,7 +31,7 @@ func agreementTerms(agreement *models.WorkAgreementRow) (entities.AgreementTerms
 	}
 	deliverables := append([]string{}, details.Deliverables...)
 	terms := entities.AgreementTerms{
-		AmountToman: &agreement.AmountToman, StartDate: agreement.StartsAt.In(agreementTimeZone).Format(time.DateOnly),
+		AgreedHours: details.AgreedHours, AmountToman: &agreement.AmountToman, StartDate: agreement.StartsAt.In(agreementTimeZone).Format(time.DateOnly),
 		Description: &agreement.Description, DeliveryDeadline: details.DeliveryDeadline, Deliverables: &deliverables,
 	}
 	if details.Internship != nil {

@@ -11,6 +11,7 @@ import (
 	"zedlancer/backend/internal/infrastructure/media"
 	"zedlancer/backend/internal/infrastructure/payment"
 	"zedlancer/backend/internal/infrastructure/persistence"
+	"zedlancer/backend/internal/infrastructure/persistence/repositories/postgres"
 	"zedlancer/backend/internal/infrastructure/security"
 	"zedlancer/backend/internal/infrastructure/sms"
 	"zedlancer/backend/internal/infrastructure/storage"
@@ -26,6 +27,8 @@ import (
 
 var RepositoryProviderSet = wire.NewSet(
 	persistence.NewRepositoryFactory,
+	postgres.NewSkillPassportRepository,
+	wire.Bind(new(ports.SkillPassportRepository), new(*postgres.SkillPassportRepository)),
 	persistence.NewUnitOfWork,
 	persistence.NewPostgresDatabase,
 	wire.Bind(new(ports.RepositoryFactory), new(*persistence.RepositoryFactory)),
@@ -71,6 +74,7 @@ var ServiceProviderSet = wire.NewSet(
 	service.NewUserService,
 	service.NewEmployerJobPostingService,
 	service.NewWorkAgreementService,
+	service.NewSkillPassportService,
 	payment.NewWorkGateway,
 	wire.Bind(new(ports.WorkPaymentGateway), new(*payment.WorkGateway)),
 	wire.Bind(new(usecase.WorkAgreementService), new(*service.WorkAgreementService)),
@@ -90,6 +94,7 @@ var GeneralControllersProviderSet = wire.NewSet(
 	employer.NewIndividualEmployerController,
 	employer.NewLegalEmployerController,
 	jobseeker.NewJobSeekerAuthController,
+	jobseeker.NewSkillPassportController,
 	jobseeker.NewJobSeekerController,
 	jobseeker.NewParentApprovalController,
 	jobseeker.NewJobSeekerOpportunityController,
@@ -113,6 +118,7 @@ var ProviderSet = wire.NewSet(
 )
 
 type GeneralControllers struct {
+	SkillPassportController        *jobseeker.SkillPassportController
 	AdminController                *admin.AdminController
 	SignupReviewController         *shared.SignupReviewController
 	AccountDeletionController      *shared.AccountDeletionController

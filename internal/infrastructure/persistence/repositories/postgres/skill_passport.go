@@ -1,0 +1,204 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"zedlancer/backend/internal/domain/entities"
+	domainerrors "zedlancer/backend/internal/domain/errors"
+	"zedlancer/backend/internal/infrastructure/persistence/models"
+)
+
+type SkillPassportRepository struct{ db *gorm.DB }
+
+func NewSkillPassportRepository(db *gorm.DB) *SkillPassportRepository {
+	return &SkillPassportRepository{db: db}
+}
+
+func (r *SkillPassportRepository) AboutMe(ctx context.Context, seeker uint64) (string, error) {
+	var row models.JobSeekerModel
+	err := r.db.WithContext(ctx).Select("about_me").Take(&row, seeker).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		err = domainerrors.ErrUnauthenticated
+	}
+	return row.AboutMe, err
+}
+
+func (r *SkillPassportRepository) UpdateAboutMe(ctx context.Context, seeker uint64, about string) error {
+	result := r.db.WithContext(ctx).Model(&models.JobSeekerModel{}).Where("id = ?", seeker).Update("about_me", about)
+	if result.Error == nil && result.RowsAffected == 0 {
+		return domainerrors.ErrUnauthenticated
+	}
+	return result.Error
+}
+
+func (r *SkillPassportRepository) ActivityAgreements(ctx context.Context, seeker uint64, until time.Time) ([]entities.WorkAgreement, error) {
+	var rows []models.WorkAgreementRow
+	err := r.db.WithContext(ctx).Select("terms", "starts_at", "ends_at", "opportunity_type").
+		Where("job_seeker_id = ? AND starts_at < ? AND status IN ?", seeker, until,
+			[]entities.WorkAgreementStatus{entities.AgreementCompleted, entities.AgreementInProgress, entities.AgreementScheduled}).Find(&rows).Error
+	agreements := make([]entities.WorkAgreement, 0, len(rows))
+	for _, row := range rows {
+		agreements = append(agreements, *row.Entity())
+	}
+	return agreements, err
+}
+
+func passportProjects(db *gorm.DB, seeker uint64) *gorm.DB {
+	return db.Table("work_agreements AS a").
+		Joins("LEFT JOIN agreement_workflows AS w ON w.contract_id = a.id").
+		Where("a.job_seeker_id = ? AND a.status = ?", seeker, entities.AgreementCompleted)
+}
+
+const passportProjectColumns = `a.id AS contract_id, a.title, a.opportunity_type,
+	(SELECT (rating->>'score')::int FROM jsonb_array_elements(COALESCE(NULLIF(w.state->'ratings', 'null'::jsonb), '[]'::jsonb)) AS rating
+	WHERE rating->>'role' IN ('individual_employer', 'legal_employer') LIMIT 1) AS rating`
+
+func (r *SkillPassportRepository) Projects(ctx context.Context, seeker uint64, limit, offset int) ([]entities.PassportProject, error) {
+	projects := []entities.PassportProject{}
+	err := passportProjects(r.db.WithContext(ctx), seeker).Select(passportProjectColumns).
+		Order("a.id DESC").Limit(limit).Offset(offset).Scan(&projects).Error
+	return projects, err
+}
+
+type passportProjectRow struct {
+	entities.PassportProject
+	Terms json.RawMessage
+	State entities.AgreementWorkflow                 `gorm:"serializer:json"`
+	Files map[uint64][]entities.JobPostingAttachment `gorm:"serializer:json"`
+}
+
+func (r *SkillPassportRepository) Project(ctx context.Context, seeker, contract uint64) (*entities.PassportProjectSource, error) {
+	var row passportProjectRow
+	result := passportProjects(r.db.WithContext(ctx), seeker).Select(passportProjectColumns+", a.terms, w.state, w.files").
+		Where("a.id = ?", contract).Scan(&row)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, domainerrors.ErrAgreementNotFound
+	}
+	var terms entities.JobPostingDetails
+	if err := json.Unmarshal(row.Terms, &terms); err != nil {
+		return nil, err
+	}
+	project := &entities.PassportProjectSource{PassportProject: row.PassportProject, Skills: terms.Skills}
+	// Prefer the approved delivery. A dispute can also complete an agreement using its latest delivery.
+	deliveries := row.State.Deliveries
+	if len(deliveries) > 0 {
+		final := deliveries[len(deliveries)-1]
+		for i := len(deliveries) - 1; i >= 0; i-- {
+			if deliveries[i].Decision == "approve" {
+				final = deliveries[i]
+				break
+			}
+		}
+		project.Attachments = row.Files[final.ID]
+		project.FileURLs = final.Files
+		project.Links = final.Links
+	}
+	return project, nil
+}
+
+func (r *SkillPassportRepository) CreatePortfolio(ctx context.Context, record *entities.PassportPortfolioRecord) error {
+	row := models.SkillPassportPortfolioRow{
+		JobSeekerID: record.JobSeekerID, ContractID: record.ContractID, Title: record.Title,
+		Description: record.Description, Skills: record.Skills, File: record.File,
+	}
+	result := r.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "job_seeker_id"}, {Name: "contract_id"}}, DoNothing: true}).Create(&row)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return domainerrors.ErrPortfolioProjectExists
+	}
+	*record = row.Record()
+	return nil
+}
+
+func (r *SkillPassportRepository) ListPortfolio(ctx context.Context, seeker uint64, limit, offset int) ([]entities.PassportPortfolioRecord, int64, int64, error) {
+	var rows []models.SkillPassportPortfolioRow
+	var counts struct {
+		Personal int64
+		Projects int64
+	}
+	db := r.db.WithContext(ctx)
+	err := db.Transaction(func(tx *gorm.DB) error {
+		query := tx.Model(&models.SkillPassportPortfolioRow{}).Where("job_seeker_id = ?", seeker)
+		if err := query.Session(&gorm.Session{}).Select("COUNT(*) FILTER (WHERE contract_id IS NULL) AS personal, COUNT(contract_id) AS projects").Scan(&counts).Error; err != nil {
+			return err
+		}
+		return query.Order("id DESC").Limit(limit).Offset(offset).Find(&rows).Error
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	records := make([]entities.PassportPortfolioRecord, 0, len(rows))
+	for _, row := range rows {
+		records = append(records, row.Record())
+	}
+	return records, counts.Personal, counts.Projects, err
+}
+
+func passportPortfolio(db *gorm.DB, seeker, id uint64) *gorm.DB {
+	return db.Where("job_seeker_id = ? AND id = ?", seeker, id)
+}
+
+func (r *SkillPassportRepository) Portfolio(ctx context.Context, seeker, id uint64) (*entities.PassportPortfolioRecord, error) {
+	var row models.SkillPassportPortfolioRow
+	if err := passportPortfolio(r.db.WithContext(ctx), seeker, id).Take(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domainerrors.ErrPortfolioNotFound
+		}
+		return nil, err
+	}
+	record := row.Record()
+	return &record, nil
+}
+
+func (r *SkillPassportRepository) UpdatePortfolio(ctx context.Context, record entities.PassportPortfolioRecord) (string, error) {
+	var replaced string
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row models.SkillPassportPortfolioRow
+		query := passportPortfolio(tx, record.JobSeekerID, record.ID)
+		if err := query.Session(&gorm.Session{}).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domainerrors.ErrPortfolioNotFound
+			}
+			return err
+		}
+		fields := []string{"Description"}
+		row.Description = record.Description
+		if row.ContractID == nil {
+			fields = append(fields, "Title", "Skills")
+			row.Title, row.Skills = record.Title, record.Skills
+		}
+		if record.File != nil {
+			if row.File != nil {
+				replaced = row.File.Key
+			}
+			row.File = record.File
+			fields = append(fields, "File")
+		}
+		return tx.Model(&row).Select(fields).Updates(&row).Error
+	})
+	return replaced, err
+}
+
+func (r *SkillPassportRepository) DeletePortfolio(ctx context.Context, seeker, id uint64) (string, error) {
+	var row models.SkillPassportPortfolioRow
+	result := passportPortfolio(r.db.WithContext(ctx), seeker, id).Clauses(clause.Returning{}).Delete(&row)
+	if result.Error != nil {
+		return "", result.Error
+	}
+	if result.RowsAffected == 0 {
+		return "", domainerrors.ErrPortfolioNotFound
+	}
+	if row.File != nil {
+		return row.File.Key, nil
+	}
+	return "", nil
+}
