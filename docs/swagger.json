@@ -14443,7 +14443,7 @@
                     ]
                 },
                 "delivery_deadline": {
-                    "description": "Gregorian delivery deadline. Must be after start_date.",
+                    "description": "Gregorian delivery deadline. Must be on or after start_date.",
                     "type": "string",
                     "format": "date",
                     "example": "2027-02-01"
@@ -14459,7 +14459,7 @@
                     ]
                 },
                 "duration_days": {
-                    "description": "Estimated time to complete the project, in days. Omit to use delivery_deadline minus apply_deadline.",
+                    "description": "Estimated time to complete the project, in days. Omit to use delivery_deadline minus apply_deadline, or one day when the dates match.",
                     "type": "integer",
                     "minimum": 1,
                     "example": 7
@@ -14511,7 +14511,7 @@
                     ]
                 },
                 "start_date": {
-                    "description": "Gregorian start date. Must be on or after apply_deadline and before delivery_deadline.",
+                    "description": "Gregorian start date. Must be on or after apply_deadline and on or before delivery_deadline.",
                     "type": "string",
                     "format": "date",
                     "example": "2027-01-15"

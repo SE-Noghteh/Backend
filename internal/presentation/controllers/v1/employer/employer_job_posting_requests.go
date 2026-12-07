@@ -41,11 +41,11 @@ func (r postingTermsRequest) details(kind entities.JobPostingType) *entities.Job
 type workPostingDetailsRequest struct {
 	postingTermsRequest
 	OpportunityType *entities.JobPostingType `json:"opportunity_type,omitempty" swaggertype:"string" enums:"work" example:"work"`
-	// Gregorian start date. Must be on or after apply_deadline and before delivery_deadline.
+	// Gregorian start date. Must be on or after apply_deadline and on or before delivery_deadline.
 	StartDate string `json:"start_date" binding:"required" format:"date" example:"2027-01-15"`
-	// Gregorian delivery deadline. Must be after start_date.
+	// Gregorian delivery deadline. Must be on or after start_date.
 	DeliveryDeadline string `json:"delivery_deadline" binding:"required" format:"date" example:"2027-02-01"`
-	// Estimated time to complete the project, in days. Omit to use delivery_deadline minus apply_deadline.
+	// Estimated time to complete the project, in days. Omit to use delivery_deadline minus apply_deadline, or one day when the dates match.
 	DurationDays    int      `json:"duration_days,omitempty" minimum:"1" example:"7"`
 	Deliverables    []string `json:"deliverables,omitempty" example:"۱۰ پست,۱۰ استوری"`
 	DeliveryFormats []string `json:"delivery_formats,omitempty" example:"PNG,PSD"`

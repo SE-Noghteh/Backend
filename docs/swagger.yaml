@@ -2419,7 +2419,7 @@ definitions:
           type: string
         type: array
       delivery_deadline:
-        description: Gregorian delivery deadline. Must be after start_date.
+        description: Gregorian delivery deadline. Must be on or after start_date.
         example: "2027-02-01"
         format: date
         type: string
@@ -2432,7 +2432,7 @@ definitions:
         type: array
       duration_days:
         description: Estimated time to complete the project, in days. Omit to use
-          delivery_deadline minus apply_deadline.
+          delivery_deadline minus apply_deadline, or one day when the dates match.
         example: 7
         minimum: 1
         type: integer
@@ -2475,7 +2475,7 @@ definitions:
         uniqueItems: true
       start_date:
         description: Gregorian start date. Must be on or after apply_deadline and
-          before delivery_deadline.
+          on or before delivery_deadline.
         example: "2027-01-15"
         format: date
         type: string

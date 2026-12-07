@@ -314,8 +314,16 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 		t.Fatal(err)
 	}
 	today := time.Now().In(location).Format(time.DateOnly)
-	details.ApplyDeadline, details.StartDate = today, today
 	posting = post()
+	sameDayPosting := fmt.Sprintf(`{"title":"Same-day project","description":"Deliver today","details":{
+		"category":"design","work_mode":"online","apply_deadline":%q,"start_date":%q,"delivery_deadline":%q,
+		"minimum_age":15,"maximum_age":22,"accept_under_18":true,"requires_parent_approval":true,"budget_toman":%d}}`,
+		today, today, today, details.BudgetToman)
+	call("PUT", fmt.Sprintf("/v1/employer/job-postings/%d", posting.ID), sameDayPosting, employer, 204, nil)
+	call("GET", fmt.Sprintf("/v1/opportunities/%d", posting.ID), "", "", 200, &public)
+	if public.Details.DeliveryDeadline != today || public.DurationDays != 1 {
+		t.Fatalf("same-day posting details: %+v", public)
+	}
 	sameDay := apply(posting.ID, minor, 201)
 	selected = selectApplicant(sameDay.ID, 200)
 	sameDayAgreement := contract(selected.ContractID, minor, entities.AwaitingSeekerApproval)
@@ -333,10 +341,21 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	contract(selected.ContractID, parent, entities.AwaitingParentApproval)
 	change("parents/contract-approvals", "decision", selected.ContractID, `{"decision":"approve"}`, parent, 200)
 	contract(selected.ContractID, employer, entities.AwaitingEmployerPayment)
-	gateway.simulate = true
-	if payment := pay("same-day-payment", 200); payment.Status != entities.PaymentSimulated {
-		t.Fatalf("same-day payment: %+v", payment)
+	gateway.offline = false
+	payment = pay("same-day-payment", 200)
+	gateway.result = ports.VerifiedWorkPayment{Status: "paid", AmountToman: details.BudgetToman, PaidAt: time.Now(), Reference: "same-day-" + payment.ID}
+	call("POST", "/v1/payments/callback/gateway", fmt.Sprintf(`{"payment_id":%q}`, payment.ID), "", 200, nil)
+	inProgress := contract(selected.ContractID, employer, entities.AgreementInProgress)
+	if inProgress.DeliveryDeadline != today || inProgress.DeliveryOverdue {
+		t.Fatalf("same-day delivery deadline: %+v", inProgress)
 	}
-	gateway.simulate = false
-	contract(selected.ContractID, employer, entities.AgreementInProgress)
+	var delivery entities.AgreementDelivery
+	call("POST", fmt.Sprintf("/v1/job-seekers/contracts/%d/deliveries", selected.ContractID),
+		`{"description":"Work delivered today"}`, minor, 201, &delivery)
+	call("PUT", fmt.Sprintf("/v1/employer/contracts/%d/deliveries/%d/decision", selected.ContractID, delivery.ID),
+		`{"decision":"approve"}`, employer, 200, nil)
+	call("POST", fmt.Sprintf("/v1/admin/contracts/%d/settlement", selected.ContractID),
+		fmt.Sprintf(`{"status":"completed","reference":"same-day-payout-%d","seeker_amount_toman":%d}`, selected.ContractID, details.BudgetToman),
+		admin, 200, nil)
+	contract(selected.ContractID, minor, entities.AgreementCompleted)
 }
