@@ -56,9 +56,22 @@ func passportProjects(db *gorm.DB, seeker uint64) *gorm.DB {
 		Where("a.job_seeker_id = ? AND a.status = ?", seeker, entities.AgreementCompleted)
 }
 
-const passportProjectColumns = `a.id AS contract_id, a.title, a.opportunity_type,
-	(SELECT (rating->>'score')::int FROM jsonb_array_elements(COALESCE(NULLIF(w.state->'ratings', 'null'::jsonb), '[]'::jsonb)) AS rating
-	WHERE rating->>'role' IN ('individual_employer', 'legal_employer') LIMIT 1) AS rating`
+const passportRatingsArray = `COALESCE(NULLIF(w.state->'ratings', 'null'::jsonb), '[]'::jsonb)`
+const passportEmployerRating = `rating->>'role' IN ('individual_employer', 'legal_employer')`
+
+const passportEmployerScore = `(SELECT (rating->>'score')::int FROM jsonb_array_elements(` + passportRatingsArray + `) AS rating
+	WHERE ` + passportEmployerRating + ` LIMIT 1)`
+
+const passportProjectColumns = `a.id AS contract_id, a.title, a.opportunity_type, ` + passportEmployerScore + ` AS rating`
+
+func (r *SkillPassportRepository) SkillEvidence(ctx context.Context, seeker uint64) ([]entities.PassportSkillEvidence, error) {
+	var evidence []entities.PassportSkillEvidence
+	err := passportProjects(r.db.WithContext(ctx), seeker).
+		Select(`a.terms->'skills' AS skills, ` + passportEmployerScore +
+			` AS rating, to_char(a.starts_at AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD') AS starts_on`).
+		Order("a.starts_at DESC, a.id DESC").Scan(&evidence).Error
+	return evidence, err
+}
 
 func (r *SkillPassportRepository) Projects(ctx context.Context, seeker uint64, limit, offset int) ([]entities.PassportProject, error) {
 	projects := []entities.PassportProject{}
@@ -201,4 +214,40 @@ func (r *SkillPassportRepository) DeletePortfolio(ctx context.Context, seeker, i
 		return row.File.Key, nil
 	}
 	return "", nil
+}
+
+func (r *SkillPassportRepository) ListRelatedPortfolio(ctx context.Context, seeker uint64, postingSkills []string, limit int) ([]entities.PassportPortfolioRecord, int64, error) {
+	names := make([]string, 0, len(postingSkills))
+	for _, skill := range postingSkills {
+		if name := entities.NormalizeOpportunityText(skill); name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil, 0, nil
+	}
+	var rows []models.SkillPassportPortfolioRow
+	var total int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		query := tx.Model(&models.SkillPassportPortfolioRow{}).Table("skill_passport_portfolio_items AS portfolio").
+			Joins("LEFT JOIN work_agreements AS project ON project.id = portfolio.contract_id AND project.job_seeker_id = portfolio.job_seeker_id AND project.status = ?", entities.AgreementCompleted).
+			Where("portfolio.job_seeker_id = ?", seeker).
+			Where(`EXISTS (
+				SELECT 1
+				FROM jsonb_array_elements_text(CASE
+					WHEN portfolio.contract_id IS NULL AND jsonb_typeof(portfolio.skills) = 'array' THEN portfolio.skills
+					WHEN jsonb_typeof(project.terms->'skills') = 'array' THEN project.terms->'skills'
+					ELSE '[]'::jsonb END) AS portfolio_skill(name)
+				WHERE `+normalizedOpportunityColumn("portfolio_skill.name")+` IN ?
+			)`, names)
+		if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+			return err
+		}
+		return query.Select("portfolio.*").Order("portfolio.id DESC").Limit(limit).Find(&rows).Error
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	records := make([]entities.PassportPortfolioRecord, 0, len(rows))
+	for _, row := range rows {
+		records = append(records, row.Record())
+	}
+	return records, total, err
 }

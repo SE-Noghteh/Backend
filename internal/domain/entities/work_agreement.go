@@ -69,6 +69,31 @@ type WorkAgreement struct {
 	DeliveryOverdue        bool                      `json:"delivery_overdue"`
 }
 
+var agreementTimeZone = func() *time.Location {
+	location, err := time.LoadLocation("Asia/Tehran")
+	if err != nil {
+		panic(err)
+	}
+	return location
+}()
+
+func AgreementTimeZone() *time.Location {
+	return agreementTimeZone
+}
+
+// ActivationCutoff is the exclusive cutoff for the initial approval and funding flow.
+func (a WorkAgreement) ActivationCutoff() time.Time {
+	var terms struct {
+		ApplyDeadline string `json:"apply_deadline"`
+	}
+	localStart := a.StartsAt.In(agreementTimeZone)
+	if json.Unmarshal(a.Terms, &terms) == nil && localStart.Format(time.DateOnly) == terms.ApplyDeadline {
+		year, month, day := localStart.Date()
+		return time.Date(year, month, day+1, 0, 0, 0, 0, agreementTimeZone)
+	}
+	return a.StartsAt
+}
+
 func (a WorkAgreement) At(now time.Time) WorkAgreement {
 	if now.Before(a.StartsAt) {
 		return a
@@ -77,7 +102,9 @@ func (a WorkAgreement) At(now time.Time) WorkAgreement {
 	case AgreementScheduled:
 		a.Status = AgreementInProgress
 	case AwaitingSeekerApproval, AwaitingParentApproval, AwaitingEmployerPayment:
-		a.Status = AgreementExpired
+		if !now.Before(a.ActivationCutoff()) {
+			a.Status = AgreementExpired
+		}
 	}
 	return a
 }

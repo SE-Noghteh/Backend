@@ -13,15 +13,7 @@ import (
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 )
 
-var agreementTimeZone = mustAgreementTimeZone()
-
-func mustAgreementTimeZone() *time.Location {
-	location, err := time.LoadLocation("Asia/Tehran")
-	if err != nil {
-		panic(err)
-	}
-	return location
-}
+var agreementTimeZone = entities.AgreementTimeZone()
 
 func agreementDate(value string) (time.Time, error) {
 	return time.ParseInLocation(time.DateOnly, value, agreementTimeZone)
@@ -34,10 +26,10 @@ func agreementMonth(start time.Time, months int) time.Time {
 	return first.AddDate(0, 0, min(start.Day(), last.Day())-1)
 }
 
-func agreementDeadline(now, startsAt time.Time) *time.Time {
+func agreementDeadline(now, cutoff time.Time) *time.Time {
 	deadline := now.Add(48 * time.Hour)
-	if startsAt.Before(deadline) {
-		deadline = startsAt
+	if cutoff.Before(deadline) {
+		deadline = cutoff
 	}
 	return &deadline
 }
@@ -46,14 +38,15 @@ func seekerCutoff(agreement *models.WorkAgreementRow) time.Time {
 	if agreement.SeekerDecisionDeadline != nil {
 		return *agreement.SeekerDecisionDeadline
 	}
-	return *agreementDeadline(agreement.CreatedAt, agreement.StartsAt)
+	return *agreementDeadline(agreement.CreatedAt, agreement.Entity().ActivationCutoff())
 }
 
 func paymentCutoff(agreement *models.WorkAgreementRow) time.Time {
-	if agreement.PaymentDeadline != nil {
+	cutoff := agreement.Entity().ActivationCutoff()
+	if agreement.PaymentDeadline != nil && agreement.PaymentDeadline.Before(cutoff) {
 		return *agreement.PaymentDeadline
 	}
-	return agreement.StartsAt
+	return cutoff
 }
 
 func internshipPlan(tx *gorm.DB, agreement *models.WorkAgreementRow) error {
@@ -105,7 +98,7 @@ func setupApprovedAgreement(tx *gorm.DB, agreement *models.WorkAgreementRow, now
 		return schedulePaidAgreement(tx, agreement, now)
 	}
 	agreement.Status = entities.AwaitingEmployerPayment
-	agreement.PaymentDeadline = agreementDeadline(now, agreement.StartsAt)
+	agreement.PaymentDeadline = agreementDeadline(now, agreement.Entity().ActivationCutoff())
 	return tx.Save(agreement).Error
 }
 

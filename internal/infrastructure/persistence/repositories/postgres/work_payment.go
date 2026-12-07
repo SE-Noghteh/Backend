@@ -31,7 +31,7 @@ func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, insta
 	if installmentID == 0 && changeID == 0 {
 		cutoff := paymentCutoff(agreement)
 		if agreement.OpportunityType == entities.InternshipPosting || agreement.Status != entities.AwaitingEmployerPayment ||
-			!now.Before(cutoff) || !now.Before(agreement.StartsAt) {
+			!now.Before(cutoff) {
 			return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
 		}
 		return agreementPaymentTarget{amount: agreement.AmountToman, expiresAt: cutoff}, nil
@@ -66,13 +66,14 @@ func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, insta
 		amount: installment.AmountToman, expiresAt: now.Add(48 * time.Hour), workflow: workflow, installment: &installment,
 	}
 	if agreement.Status == entities.AwaitingEmployerPayment {
-		if installment.Number != 1 || !now.Before(paymentCutoff(agreement)) || !now.Before(agreement.StartsAt) {
+		cutoff := paymentCutoff(agreement)
+		if installment.Number != 1 || !now.Before(cutoff) {
 			return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
 		}
 		if agreement.PaymentMode == entities.InternshipFundedMonthly {
 			target.amount = agreement.AmountToman
 		}
-		target.expiresAt = paymentCutoff(agreement)
+		target.expiresAt = cutoff
 		return target, nil
 	}
 	if !agreementInWork(agreement, now) || now.Before(installment.DueAt) ||

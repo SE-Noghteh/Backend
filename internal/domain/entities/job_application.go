@@ -42,7 +42,7 @@ type EmployerJobApplication struct {
 	JobPostingTitle string `json:"job_posting_title"`
 	FirstName       string `json:"first_name"`
 	LastName        string `json:"last_name"`
-	MatchPercent    int    `json:"match_percent"`
+	MatchPercent    *int   `json:"match_percent" minimum:"0" maximum:"100" extensions:"x-nullable"`
 }
 
 type JobApplicationFilters struct {

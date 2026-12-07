@@ -59,3 +59,15 @@ func (s *JobSeeker) AgeAt(now time.Time) (int, error) {
 	}
 	return age, nil
 }
+
+// ProfileSkills includes the signup selections until the job seeker saves a skill list.
+func (s JobSeeker) ProfileSkills() []string {
+	if s.Skills != nil {
+		return append([]string{}, s.Skills...)
+	}
+	skills := make([]string, 0, len(s.Interests))
+	for _, interest := range s.Interests {
+		skills = append(skills, string(interest))
+	}
+	return skills
+}

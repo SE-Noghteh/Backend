@@ -26,6 +26,14 @@ func (s *SkillPassportService) AboutMe(ctx context.Context, seeker uint64) (stri
 	return s.repo.AboutMe(ctx, seeker)
 }
 
+func (s *SkillPassportService) Collaborations(ctx context.Context, seeker uint64, limit, offset int) (*entities.PassportCollaborationPage, error) {
+	return s.repo.Collaborations(ctx, seeker, limit, offset)
+}
+
+func (s *SkillPassportService) EmployerReviews(ctx context.Context, seeker uint64, limit, offset int) (*entities.PassportEmployerReviewPage, error) {
+	return s.repo.EmployerReviews(ctx, seeker, limit, offset)
+}
+
 func (s *SkillPassportService) Projects(ctx context.Context, seeker uint64, limit, offset int) ([]entities.PassportProject, error) {
 	return s.repo.Projects(ctx, seeker, limit, offset)
 }
@@ -156,10 +164,19 @@ func (s *SkillPassportService) PortfolioItems(ctx context.Context, seeker uint64
 	if err != nil {
 		return nil, err
 	}
-	list := &entities.PassportPortfolioList{Items: make([]entities.PassportPortfolioItem, 0, len(records)), PersonalCount: personal, ProjectCount: projects}
+	items, err := s.renderPortfolio(ctx, seeker, records)
+	if err != nil {
+		return nil, err
+	}
+	return &entities.PassportPortfolioList{Items: items, PersonalCount: personal, ProjectCount: projects}, nil
+}
+
+func (s *SkillPassportService) renderPortfolio(ctx context.Context, seeker uint64, records []entities.PassportPortfolioRecord) ([]entities.PassportPortfolioItem, error) {
+	items := make([]entities.PassportPortfolioItem, 0, len(records))
 	for _, record := range records {
 		var project *entities.PassportProjectSource
 		if record.ContractID != nil {
+			var err error
 			project, err = s.repo.Project(ctx, seeker, *record.ContractID)
 			if err != nil {
 				return nil, err
@@ -169,9 +186,9 @@ func (s *SkillPassportService) PortfolioItems(ctx context.Context, seeker uint64
 		if err != nil {
 			return nil, err
 		}
-		list.Items = append(list.Items, *item)
+		items = append(items, *item)
 	}
-	return list, nil
+	return items, nil
 }
 
 func (s *SkillPassportService) createPortfolioItem(ctx context.Context, record *entities.PassportPortfolioRecord, project *entities.PassportProjectSource) (*entities.PassportPortfolioItem, error) {

@@ -148,21 +148,10 @@ func (r *JobApplicationRepository) ListOwned(ctx context.Context, employerID uin
 	if err := query.Session(&gorm.Session{}).Count(&page.Total).Error; err != nil {
 		return nil, err
 	}
-	postingSkill := normalizedOpportunityColumn("posting_skill.name")
-	seekerSkill := normalizedOpportunityColumn("seeker_skill.name")
-	match := `(SELECT COALESCE(100 * COUNT(DISTINCT ` + postingSkill + `) FILTER (WHERE EXISTS (
-			SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(job_seekers.skills) = 'array'
-				THEN job_seekers.skills ELSE '[]'::jsonb END) AS seeker_skill(name)
-			WHERE ` + seekerSkill + ` = ` + postingSkill + `)) / NULLIF(COUNT(DISTINCT ` + postingSkill + `), 0), 0)
-		FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(job_postings.details->'skills') = 'array'
-			THEN job_postings.details->'skills' ELSE '[]'::jsonb END) AS posting_skill(name)
-		WHERE ` + postingSkill + ` <> '') AS match_percent`
-	query = query.Joins("JOIN job_seekers ON job_seekers.id = job_applications.job_seeker_id").
-		Joins("LEFT JOIN work_agreements ON work_agreements.job_application_id = job_applications.id").
-		Select("job_applications.*, job_postings.title AS job_posting_title, job_seekers.first_name, job_seekers.last_name, work_agreements.id AS contract_id, " +
-			agreementStatusSQL + " AS contract_status, " + match)
+	query = withEmployerApplicantMatch(query).Select(employerApplicantColumns)
 	if filters.Sort == "best_match" {
-		query = query.Order("match_percent DESC")
+		query = query.Order("applicant_match.match_percent DESC NULLS LAST").
+			Order("applicant_match.related_rating DESC NULLS LAST")
 	}
 	err := query.Order("job_applications.created_at DESC, job_applications.id DESC").
 		Limit(filters.Limit).Offset(filters.Offset).Find(&page.Data).Error
@@ -170,6 +159,36 @@ func (r *JobApplicationRepository) ListOwned(ctx context.Context, employerID uin
 		return nil, err
 	}
 	return page, nil
+}
+
+const employerApplicantColumns = "job_applications.*, job_postings.title AS job_posting_title, job_seekers.first_name, job_seekers.last_name, work_agreements.id AS contract_id, " +
+	agreementStatusSQL + " AS contract_status, applicant_match.match_percent"
+
+func withEmployerApplicantMatch(query *gorm.DB) *gorm.DB {
+	return query.Joins("JOIN job_seekers ON job_seekers.id = job_applications.job_seeker_id").
+		Joins("LEFT JOIN work_agreements ON work_agreements.job_application_id = job_applications.id").
+		Joins(applicantMatchJoin(), entities.AgreementCompleted)
+}
+
+func (r *JobApplicationRepository) GetOwned(ctx context.Context, employerID, applicationID uint64) (*entities.OwnedApplicant, error) {
+	var applicant entities.OwnedApplicant
+	err := withEmployerApplicantMatch(ownedApplications(r.db.WithContext(ctx), employerID)).
+		Select(employerApplicantColumns+", job_postings.details->'skills' AS posting_skills, applicant_match.matched_skills").
+		Where("job_applications.id = ?", applicationID).Take(&applicant).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domainerrors.ErrJobApplicationNotFound
+	}
+	return &applicant, err
+}
+
+func (r *JobApplicationRepository) OwnedApplicantID(ctx context.Context, employerID, applicationID uint64) (uint64, error) {
+	var applicant struct{ JobSeekerID uint64 }
+	err := ownedApplications(r.db.WithContext(ctx), employerID).Select("job_applications.job_seeker_id").
+		Where("job_applications.id = ?", applicationID).Take(&applicant).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		err = domainerrors.ErrJobApplicationNotFound
+	}
+	return applicant.JobSeekerID, err
 }
 
 func (r *JobApplicationRepository) Decide(ctx context.Context, employerID, applicationID uint64, status entities.JobApplicationStatus) (*entities.JobApplication, error) {

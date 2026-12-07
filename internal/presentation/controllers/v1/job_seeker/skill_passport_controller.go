@@ -9,6 +9,7 @@ import (
 
 	"zedlancer/backend/internal/application/service"
 	"zedlancer/backend/internal/application/usecase"
+	"zedlancer/backend/internal/domain/entities"
 	domainerrors "zedlancer/backend/internal/domain/errors"
 	"zedlancer/backend/internal/presentation/controllers"
 	"zedlancer/backend/internal/presentation/controllers/v1/shared"
@@ -86,6 +87,62 @@ func (c *SkillPassportController) UpdateAboutMe(ctx *gin.Context) {
 func (c *SkillPassportController) Activity(ctx *gin.Context) {
 	seeker, _ := middleware.CurrentJobSeeker(ctx)
 	result, err := c.service.Activity(ctx.Request.Context(), seeker.ID, time.Now())
+	passportResponse(ctx, http.StatusOK, result, err)
+}
+
+// @Summary List the job seeker's skill passport evidence
+// @Description Counts completed work and internship agreements containing each skill. The average uses only employer ratings and is null when no employer rating exists. Dates use the Gregorian calendar in Tehran.
+// @Tags Job seekers
+// @Security BearerAuth
+// @Success 200 {object} passportSkillsResponse
+// @Failure 401 {object} controllers.ErrorResponse
+// @Router /job-seekers/me/skill-passport/skills [get]
+func (c *SkillPassportController) Skills(ctx *gin.Context) {
+	seeker, _ := middleware.CurrentJobSeeker(ctx)
+	skills, err := c.service.Skills(ctx.Request.Context(), seeker.ID)
+	ctx.Header("Cache-Control", "no-store")
+	passportResponse(ctx, http.StatusOK, passportSkillsResponse{Skills: skills}, err)
+}
+
+type passportSkillsResponse struct {
+	Skills []entities.PassportSkill `json:"skills"`
+}
+
+// @Summary List completed collaborations on the job seeker's skill passport
+// @Description Lists completed work and internships in descending order of start date. Dates use the Gregorian calendar in Tehran. Delivery delay is negative for early deliveries. Certificate inclusion comes from the internship terms.
+// @Tags Job seekers
+// @Security BearerAuth
+// @Param limit query int false "Page size" default(20) minimum(1) maximum(100)
+// @Param offset query int false "Page offset" default(0) minimum(0)
+// @Success 200 {object} entities.PassportCollaborationPage
+// @Failure 400,401 {object} controllers.ErrorResponse
+// @Router /job-seekers/me/skill-passport/collaborations [get]
+func (c *SkillPassportController) Collaborations(ctx *gin.Context) {
+	seeker, _ := middleware.CurrentJobSeeker(ctx)
+	page, ok := bindPassportPage(ctx)
+	if !ok {
+		return
+	}
+	result, err := c.service.Collaborations(ctx.Request.Context(), seeker.ID, page.Limit, page.Offset)
+	passportResponse(ctx, http.StatusOK, result, err)
+}
+
+// @Summary List reviews received from employers
+// @Description Returns employer ratings and any accompanying comments on completed agreements, newest review first.
+// @Tags Job seekers
+// @Security BearerAuth
+// @Param limit query int false "Page size" default(20) minimum(1) maximum(100)
+// @Param offset query int false "Page offset" default(0) minimum(0)
+// @Success 200 {object} entities.PassportEmployerReviewPage
+// @Failure 400,401 {object} controllers.ErrorResponse
+// @Router /job-seekers/me/skill-passport/employer-reviews [get]
+func (c *SkillPassportController) EmployerReviews(ctx *gin.Context) {
+	seeker, _ := middleware.CurrentJobSeeker(ctx)
+	page, ok := bindPassportPage(ctx)
+	if !ok {
+		return
+	}
+	result, err := c.service.EmployerReviews(ctx.Request.Context(), seeker.ID, page.Limit, page.Offset)
 	passportResponse(ctx, http.StatusOK, result, err)
 }
 

@@ -10,6 +10,7 @@ import (
 	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/entities"
 	domainerrors "zedlancer/backend/internal/domain/errors"
+	"zedlancer/backend/internal/domain/ports"
 )
 
 func (s *EmployerJobPostingService) GetOpportunity(ctx context.Context, id uint64) (*usecase.OpportunityDetail, error) {
@@ -58,8 +59,55 @@ func (s *EmployerJobPostingService) ListJobSeekerOpportunities(ctx context.Conte
 }
 
 func (s *EmployerJobPostingService) UpdateJobSeekerSkills(ctx context.Context, id uint64, skills []string) error {
+	names, err := validateJobSeekerSkills(skills)
+	if err != nil {
+		return err
+	}
+	return s.uow.Factory().JobSeekerRepository().UpdateSkills(ctx, id, names)
+}
+
+func (s *EmployerJobPostingService) AddJobSeekerSkills(ctx context.Context, id uint64, skills []string) ([]string, error) {
+	names, err := validateJobSeekerSkills(skills)
+	if err != nil {
+		return nil, err
+	}
+	if len(names) == 0 {
+		return nil, domainerrors.ErrInvalidJobSeekerSkills
+	}
+	var merged []string
+	err = s.uow.WithTransaction(func(factory ports.RepositoryFactory) error {
+		repo := factory.JobSeekerRepository()
+		if err := repo.LockAccount(ctx, id); err != nil {
+			return err
+		}
+		seeker, err := repo.FindByID(ctx, id)
+		if err != nil {
+			return err
+		}
+		if seeker == nil {
+			return domainerrors.ErrUnauthenticated
+		}
+		merged = seeker.ProfileSkills()
+		seen := make(map[string]bool, len(merged))
+		for _, skill := range merged {
+			seen[entities.NormalizeOpportunityText(skill)] = true
+		}
+		for _, name := range names {
+			if !seen[entities.NormalizeOpportunityText(name)] {
+				merged = append(merged, name)
+			}
+		}
+		if len(merged) > 30 {
+			return domainerrors.ErrInvalidJobSeekerSkills
+		}
+		return repo.UpdateSkills(ctx, id, merged)
+	})
+	return merged, err
+}
+
+func validateJobSeekerSkills(skills []string) ([]string, error) {
 	if len(skills) > 30 {
-		return fmt.Errorf("%w: maximum 30 skills", domainerrors.ErrInvalidOpportunityFilters)
+		return nil, domainerrors.ErrInvalidJobSeekerSkills
 	}
 	seen := make(map[string]bool, len(skills))
 	names := make([]string, 0, len(skills))
@@ -67,12 +115,12 @@ func (s *EmployerJobPostingService) UpdateJobSeekerSkills(ctx context.Context, i
 		name := strings.TrimSpace(skill)
 		key := entities.NormalizeOpportunityText(name)
 		if key == "" || utf8.RuneCountInString(name) > 100 || seen[key] {
-			return fmt.Errorf("%w: skills must be distinct nonempty names of at most 100 characters", domainerrors.ErrInvalidOpportunityFilters)
+			return nil, domainerrors.ErrInvalidJobSeekerSkills
 		}
 		seen[key] = true
 		names = append(names, name)
 	}
-	return s.uow.Factory().JobSeekerRepository().UpdateSkills(ctx, id, names)
+	return names, nil
 }
 
 func (s *EmployerJobPostingService) SaveOpportunity(ctx context.Context, seekerID, postingID uint64) error {

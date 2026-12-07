@@ -28,7 +28,9 @@ type employerMemory struct {
 	mediaErr   error
 }
 
-func (m *employerMemory) PasswordResetRepository() ports.PasswordResetRepository   { return nil }
+func (m *employerMemory) PasswordResetRepository() ports.PasswordResetRepository { return nil }
+func (m *employerMemory) SkillPassportRepository() ports.SkillPassportRepository { return nil }
+
 func (m *employerMemory) Factory() ports.RepositoryFactory                         { return m }
 func (m *employerMemory) EmployerRepository() ports.EmployerRepository             { return m }
 func (m *employerMemory) EmployerSignupRepository() ports.EmployerSignupRepository { return m }

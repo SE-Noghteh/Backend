@@ -2,6 +2,20 @@ package entities
 
 import "time"
 
+type PassportSkill struct {
+	Name                       string   `json:"name"`
+	Source                     string   `json:"source" enums:"verified"`
+	CollaborationCount         int      `json:"collaboration_count"`
+	AverageRating              *float64 `json:"average_rating" extensions:"x-nullable"`
+	LastCollaborationStartedOn string   `json:"last_collaboration_started_on,omitempty" format:"date"`
+}
+
+type PassportSkillEvidence struct {
+	Skills   []string `gorm:"serializer:json"`
+	Rating   *int
+	StartsOn string
+}
+
 type PassportActivityMonth struct {
 	Year            int     `json:"year"`
 	Month           int     `json:"month"`

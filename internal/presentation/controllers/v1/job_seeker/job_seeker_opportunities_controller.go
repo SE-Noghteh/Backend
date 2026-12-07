@@ -70,6 +70,7 @@ func (c *JobSeekerOpportunityController) ListJobSeekerOpportunities(ctx *gin.Con
 
 // GetJobSeekerSkills godoc
 // @Summary Read the current job seeker's skills
+// @Description The initial list comes from the job seeker's signup selections. Once saved, this returns the profile's skill list.
 // @Tags Job seekers
 // @Security BearerAuth
 // @Produce json
@@ -83,7 +84,38 @@ func (c *JobSeekerOpportunityController) GetJobSeekerSkills(ctx *gin.Context) {
 		return
 	}
 	ctx.Header("Cache-Control", "no-store")
-	controllers.RespondJSON(ctx, http.StatusOK, jobSeekerSkills{Skills: append([]string{}, seeker.Skills...)})
+	controllers.RespondJSON(ctx, http.StatusOK, jobSeekerSkills{Skills: seeker.ProfileSkills()})
+}
+
+// AddJobSeekerSkills godoc
+// @Summary Add skills to the current job seeker's profile
+// @Description Appends skill names to the existing list and returns the full list. Existing skills are kept in order and repeated names already in the profile are skipped. The profile supports up to 30 skills.
+// @Tags Job seekers
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param request body jobSeekerSkills true "One or more skill names to add"
+// @Success 200 {object} jobSeekerSkills
+// @Failure 400,401,500 {object} controllers.ErrorResponse
+// @Router /job-seekers/me/skills [post]
+func (c *JobSeekerOpportunityController) AddJobSeekerSkills(ctx *gin.Context) {
+	seeker, ok := middleware.CurrentJobSeeker(ctx)
+	if !ok {
+		controllers.RespondErrorMessage(ctx, http.StatusUnauthorized, "errors.authenticationRequired")
+		return
+	}
+	var request jobSeekerSkills
+	if err := controllers.ReceiveJSON(ctx, &request, shared.MaxJSONBodyBytes); err != nil {
+		controllers.RespondErrorMessage(ctx, http.StatusBadRequest, "errors.invalidSkills")
+		return
+	}
+	skills, err := c.service.AddJobSeekerSkills(ctx.Request.Context(), seeker.ID, request.Skills)
+	if err != nil {
+		controllers.RespondError(ctx, err)
+		return
+	}
+	ctx.Header("Cache-Control", "no-store")
+	controllers.RespondJSON(ctx, http.StatusOK, jobSeekerSkills{Skills: skills})
 }
 
 // UpdateJobSeekerSkills godoc

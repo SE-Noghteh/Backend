@@ -18,6 +18,7 @@ type EmployerJobPostingService interface {
 	QuotePublication(context.Context, string) (*entities.JobPostingPublicationQuote, error)
 	ListOpportunities(context.Context, entities.OpportunityFilters) (*entities.OpportunityPage, error)
 	ListJobSeekerOpportunities(context.Context, *entities.JobSeeker, entities.OpportunityTab, entities.OpportunityFilters) (*entities.OpportunityPage, error)
+	AddJobSeekerSkills(context.Context, uint64, []string) ([]string, error)
 	UpdateJobSeekerSkills(context.Context, uint64, []string) error
 	SaveOpportunity(context.Context, uint64, uint64) error
 	UnsaveOpportunity(context.Context, uint64, uint64) error

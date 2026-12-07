@@ -309,4 +309,34 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	contract(selected.ContractID, adult, entities.AgreementSeekerCancelled)
 	selectApplicant(second.ID, 200)
 
+	location, err := time.LoadLocation("Asia/Tehran")
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().In(location).Format(time.DateOnly)
+	details.ApplyDeadline, details.StartDate = today, today
+	posting = post()
+	sameDay := apply(posting.ID, minor, 201)
+	selected = selectApplicant(sameDay.ID, 200)
+	sameDayAgreement := contract(selected.ContractID, minor, entities.AwaitingSeekerApproval)
+	startOfDay := sameDayAgreement.StartsAt.In(location)
+	if startOfDay.Format(time.DateOnly) != today || sameDayAgreement.SeekerDecisionDeadline == nil ||
+		!sameDayAgreement.SeekerDecisionDeadline.Equal(startOfDay.AddDate(0, 0, 1)) {
+		t.Fatalf("same-day agreement dates: %+v", sameDayAgreement)
+	}
+	var tracked entities.JobSeekerJobApplication
+	call("GET", fmt.Sprintf("/v1/job-seekers/applications/%d", sameDay.ID), "", minor, 200, &tracked)
+	if tracked.ContractStatus != entities.AwaitingSeekerApproval {
+		t.Fatalf("same-day application contract status: %s", tracked.ContractStatus)
+	}
+	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"approve"}`, minor, 200)
+	contract(selected.ContractID, parent, entities.AwaitingParentApproval)
+	change("parents/contract-approvals", "decision", selected.ContractID, `{"decision":"approve"}`, parent, 200)
+	contract(selected.ContractID, employer, entities.AwaitingEmployerPayment)
+	gateway.simulate = true
+	if payment := pay("same-day-payment", 200); payment.Status != entities.PaymentSimulated {
+		t.Fatalf("same-day payment: %+v", payment)
+	}
+	gateway.simulate = false
+	contract(selected.ContractID, employer, entities.AgreementInProgress)
 }

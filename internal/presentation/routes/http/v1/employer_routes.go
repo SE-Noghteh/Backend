@@ -39,6 +39,9 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	setUpPasswordResetRoutes(individualEmployers, controllers.PasswordResetController, enums.RoleIndividualEmployer)
 
 	v1.GET("/employer/applications", controllers.JobApplicationController.ListOwned)
+	v1.GET("/employer/applications/:id", controllers.JobApplicationController.GetEmployerApplication)
+	v1.GET("/employer/applications/:id/resume", controllers.JobApplicationController.GetEmployerApplicantResume)
+	v1.GET("/employer/applications/:id/portfolio", controllers.JobApplicationController.GetEmployerApplicantPortfolio)
 	v1.PUT("/employer/applications/:id/decision", controllers.JobApplicationController.Decide)
 
 	postingController := controllers.EmployerJobPostingController

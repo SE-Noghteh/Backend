@@ -2408,7 +2408,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns applications for the authenticated individual or legal employer's postings, newest first.",
+                "description": "Returns applications for the authenticated employer's postings. For each distinct requested skill, match_percent averages 100 for completed collaboration evidence, 60 for a profile skill, or 0 when absent. Posts without skills return null. best_match sorts by match percentage, then average employer rating on related completed collaborations, then newest application.",
                 "produces": [
                     "application/json"
                 ],
@@ -2494,6 +2494,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/employer/applications/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to the posting owner. Returns the application message, match percentage, applicant summary and up to three portfolio items whose skills overlap with the posting.",
+                "tags": [
+                    "Job applications"
+                ],
+                "summary": "Read an application and the applicant's matching skills and related portfolio preview",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Application ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.EmployerApplicantApplication"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/employer/applications/{id}/decision": {
             "put": {
                 "security": [
@@ -2559,6 +2615,135 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/applications/{id}/portfolio": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lists portfolio items the applicant added, with temporary download URLs for uploaded files. Available to the posting owner.",
+                "tags": [
+                    "Job applications"
+                ],
+                "summary": "List the applicant's portfolio items",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Application ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.PassportPortfolioList"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/applications/{id}/resume": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns About Me, completed collaboration statistics, passport skills, profile skills and the three most recent completed collaborations. The rating averages employer ratings. On-time delivery counts completed agreements with a known approved delivery date and deadline. Both metrics are null without observations.",
+                "tags": [
+                    "Job applications"
+                ],
+                "summary": "Read the applicant's resume summary",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Application ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.EmployerApplicantResume"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -6032,6 +6217,112 @@ const docTemplate = `{
                 }
             }
         },
+        "/job-seekers/me/skill-passport/collaborations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lists completed work and internships in descending order of start date. Dates use the Gregorian calendar in Tehran. Delivery delay is negative for early deliveries. Certificate inclusion comes from the internship terms.",
+                "tags": [
+                    "Job seekers"
+                ],
+                "summary": "List completed collaborations on the job seeker's skill passport",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.PassportCollaborationPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/me/skill-passport/employer-reviews": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns employer ratings and any accompanying comments on completed agreements, newest review first.",
+                "tags": [
+                    "Job seekers"
+                ],
+                "summary": "List reviews received from employers",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.PassportEmployerReviewPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/job-seekers/me/skill-passport/portfolio": {
             "get": {
                 "security": [
@@ -6481,6 +6772,34 @@ const docTemplate = `{
                 }
             }
         },
+        "/job-seekers/me/skill-passport/skills": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Counts completed work and internship agreements containing each skill. The average uses only employer ratings and is null when no employer rating exists. Dates use the Gregorian calendar in Tehran.",
+                "tags": [
+                    "Job seekers"
+                ],
+                "summary": "List the job seeker's skill passport evidence",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/jobseeker.passportSkillsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/job-seekers/me/skills": {
             "get": {
                 "security": [
@@ -6488,6 +6807,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "The initial list comes from the job seeker's signup selections. Once saved, this returns the profile's skill list.",
                 "produces": [
                     "application/json"
                 ],
@@ -6547,6 +6867,61 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "Skills replaced"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Appends skill names to the existing list and returns the full list. Existing skills are kept in order and repeated names already in the profile are skipped. The profile supports up to 30 skills.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seekers"
+                ],
+                "summary": "Add skills to the current job seeker's profile",
+                "parameters": [
+                    {
+                        "description": "One or more skill names to add",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/general.jobSeekerSkills"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/general.jobSeekerSkills"
+                        }
                     },
                     "400": {
                         "description": "Bad Request",
@@ -11189,6 +11564,111 @@ const docTemplate = `{
                 }
             }
         },
+        "entities.EmployerApplicantApplication": {
+            "type": "object",
+            "properties": {
+                "age": {
+                    "type": "integer"
+                },
+                "closed_reason": {
+                    "type": "string"
+                },
+                "completed_collaborations": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "contract_status": {
+                    "$ref": "#/definitions/entities.WorkAgreementStatus"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "job_posting_id": {
+                    "type": "integer"
+                },
+                "job_posting_title": {
+                    "type": "string"
+                },
+                "job_seeker_id": {
+                    "type": "integer"
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "match_percent": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "x-nullable": true
+                },
+                "matched_skills": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                },
+                "related_portfolio": {
+                    "$ref": "#/definitions/entities.PortfolioPreview"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.JobApplicationStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "verified": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "entities.EmployerApplicantResume": {
+            "type": "object",
+            "properties": {
+                "about_me": {
+                    "type": "string"
+                },
+                "average_rating": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "completed_collaborations": {
+                    "type": "integer"
+                },
+                "on_time_delivery_percent": {
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "profile_skills": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "recent_collaborations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.PassportCollaboration"
+                    }
+                },
+                "skills": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.PassportSkill"
+                    }
+                }
+            }
+        },
         "entities.EmployerJobApplication": {
             "type": "object",
             "properties": {
@@ -11223,7 +11703,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "match_percent": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "x-nullable": true
                 },
                 "message": {
                     "type": "string"
@@ -11848,6 +12331,125 @@ const docTemplate = `{
                 }
             }
         },
+        "entities.PassportCollaboration": {
+            "type": "object",
+            "properties": {
+                "certificate_included": {
+                    "type": "boolean"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "delivered_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "delivery_delay_days": {
+                    "type": "integer"
+                },
+                "duration_days": {
+                    "type": "integer"
+                },
+                "employer_name": {
+                    "type": "string"
+                },
+                "ends_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "extension_count": {
+                    "type": "integer"
+                },
+                "opportunity_type": {
+                    "$ref": "#/definitions/entities.JobPostingType"
+                },
+                "organization_name": {
+                    "type": "string"
+                },
+                "rating": {
+                    "type": "integer"
+                },
+                "revision_count": {
+                    "type": "integer"
+                },
+                "starts_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.PassportCollaborationPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.PassportCollaboration"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.PassportEmployerReview": {
+            "type": "object",
+            "properties": {
+                "comment": {
+                    "type": "string"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "employer_name": {
+                    "type": "string"
+                },
+                "opportunity_type": {
+                    "$ref": "#/definitions/entities.JobPostingType"
+                },
+                "organization_name": {
+                    "type": "string"
+                },
+                "score": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.PassportEmployerReviewPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.PassportEmployerReview"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "entities.PassportPortfolioFile": {
             "type": "object",
             "properties": {
@@ -11976,6 +12578,45 @@ const docTemplate = `{
                 },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "entities.PassportSkill": {
+            "type": "object",
+            "properties": {
+                "average_rating": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "collaboration_count": {
+                    "type": "integer"
+                },
+                "last_collaboration_started_on": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "verified"
+                    ]
+                }
+            }
+        },
+        "entities.PortfolioPreview": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.PassportPortfolioItem"
+                    }
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -13931,6 +14572,17 @@ const docTemplate = `{
                 "description": {
                     "type": "string",
                     "maxLength": 5000
+                }
+            }
+        },
+        "jobseeker.passportSkillsResponse": {
+            "type": "object",
+            "properties": {
+                "skills": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.PassportSkill"
+                    }
                 }
             }
         },
