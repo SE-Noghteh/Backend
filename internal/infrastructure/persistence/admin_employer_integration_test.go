@@ -440,7 +440,7 @@ func checkOpportunitySearch(t *testing.T, tx *gorm.DB, router http.Handler, stor
 	expired := work
 	expired.ApplyDeadline = date(-2)
 	expiredID := seed(individualID, marker+" Expired", "", "published", now, expired)
-	checkJobApplications(t, router, tokens, seeker, otherSeeker, individualID, legalID, workID, internshipID, expiredID, draftID)
+	checkJobApplications(t, tx, router, tokens, seeker, otherSeeker, individualID, legalID, workID, internshipID, expiredID, draftID)
 	publishedAt := now.Add(-30 * time.Minute)
 	const attachmentKey = "job-postings/test-detail.pdf"
 	if err := tx.Model(&models.JobPostingModel{}).Where("id = ?", workID).Updates(models.JobPostingModel{

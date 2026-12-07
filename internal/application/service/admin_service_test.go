@@ -28,6 +28,8 @@ type adminReviewMemory struct {
 	m *adminMemory
 }
 
+func (m *adminMemory) SkillPassportRepository() ports.SkillPassportRepository { return nil }
+
 func (m *adminMemory) Factory() ports.RepositoryFactory       { return m }
 func (m *adminMemory) AdminRepository() ports.AdminRepository { return &adminLoginMemory{m} }
 func (m *adminMemory) AdminReviewRepository() ports.AdminReviewRepository {

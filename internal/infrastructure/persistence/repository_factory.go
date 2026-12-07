@@ -86,3 +86,7 @@ func (f *RepositoryFactory) SignupReviewRepository() ports.SignupReviewRepositor
 func (f *RepositoryFactory) AccountDeletionRepository() ports.AccountDeletionRepository {
 	return postgres.NewAccountDeletionRepository(f.db)
 }
+
+func (f *RepositoryFactory) SkillPassportRepository() ports.SkillPassportRepository {
+	return postgres.NewSkillPassportRepository(f.db)
+}

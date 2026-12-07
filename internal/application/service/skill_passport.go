@@ -164,10 +164,19 @@ func (s *SkillPassportService) PortfolioItems(ctx context.Context, seeker uint64
 	if err != nil {
 		return nil, err
 	}
-	list := &entities.PassportPortfolioList{Items: make([]entities.PassportPortfolioItem, 0, len(records)), PersonalCount: personal, ProjectCount: projects}
+	items, err := s.renderPortfolio(ctx, seeker, records)
+	if err != nil {
+		return nil, err
+	}
+	return &entities.PassportPortfolioList{Items: items, PersonalCount: personal, ProjectCount: projects}, nil
+}
+
+func (s *SkillPassportService) renderPortfolio(ctx context.Context, seeker uint64, records []entities.PassportPortfolioRecord) ([]entities.PassportPortfolioItem, error) {
+	items := make([]entities.PassportPortfolioItem, 0, len(records))
 	for _, record := range records {
 		var project *entities.PassportProjectSource
 		if record.ContractID != nil {
+			var err error
 			project, err = s.repo.Project(ctx, seeker, *record.ContractID)
 			if err != nil {
 				return nil, err
@@ -177,9 +186,9 @@ func (s *SkillPassportService) PortfolioItems(ctx context.Context, seeker uint64
 		if err != nil {
 			return nil, err
 		}
-		list.Items = append(list.Items, *item)
+		items = append(items, *item)
 	}
-	return list, nil
+	return items, nil
 }
 
 func (s *SkillPassportService) createPortfolioItem(ctx context.Context, record *entities.PassportPortfolioRecord, project *entities.PassportProjectSource) (*entities.PassportPortfolioItem, error) {

@@ -236,7 +236,7 @@ func activateAgreementChange(tx *gorm.DB, row *models.WorkAgreementRow, flow *en
 	now := tx.NowFunc()
 	initial := row.Status == entities.AwaitingEmployerPayment || row.Status == entities.AwaitingParentApproval || row.Status == entities.AwaitingSeekerApproval
 	if initial {
-		if !now.Before(start) && row.PaymentMode != entities.InternshipUnpaid && row.PaymentMode != entities.InternshipEnd {
+		if !now.Before(row.Entity().ActivationCutoff()) && row.PaymentMode != entities.InternshipUnpaid && row.PaymentMode != entities.InternshipEnd {
 			return domainerrors.ErrAgreementConflict
 		}
 		if err := tx.Where("contract_id = ?", row.ID).Delete(&models.AgreementInstallmentRow{}).Error; err != nil {

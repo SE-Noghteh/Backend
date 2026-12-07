@@ -2,6 +2,7 @@ package persistence_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
@@ -212,6 +213,62 @@ func TestPostgresSkillPassport(t *testing.T) {
 	call(http.MethodGet, "/skills", "", owner, 200, &passportSkills)
 	if average := passportSkills.Skills[0].AverageRating; average == nil || *average != 4.5 {
 		t.Fatalf("unexpected average after second employer rating: %+v", passportSkills.Skills[0])
+	}
+
+	// Verify employer rankings against the same agreement evidence used by the passport.
+	matchPosting := models.JobPostingModel{EmployerID: employer.ID, Title: "Match",
+		Details: json.RawMessage(`{"skills":["طراحي‌پست","ایلوستریتور","موشن گرافیک"]}`)}
+	save(&matchPosting)
+	for _, id := range []uint64{seekerID, otherID} {
+		save(&models.JobApplicationModel{JobPostingID: matchPosting.ID, JobSeekerID: id, Status: entities.JobApplicationPending})
+	}
+	applications := postgres.NewJobApplicationRepository(tx)
+	filter := entities.JobApplicationFilters{JobPostingID: matchPosting.ID, Sort: "best_match", Limit: 10}
+	ranking, err := applications.ListOwned(context.Background(), employer.ID, filter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ranking.Data) != 2 || ranking.Data[0].JobSeekerID != seekerID ||
+		ranking.Data[0].MatchPercent == nil || *ranking.Data[0].MatchPercent != 87 ||
+		ranking.Data[1].MatchPercent == nil || *ranking.Data[1].MatchPercent != 0 {
+		t.Fatalf("unexpected match ranking: %+v", ranking.Data)
+	}
+	if err := tx.Model(&models.JobSeekerModel{}).Where("id = ?", otherID).
+		Select("Skills").Updates(&models.JobSeekerModel{Skills: []string{"موشن گرافیک"}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uint64{workID, internshipID} {
+		var original models.WorkAgreementRow
+		if err := tx.Take(&original, id).Error; err != nil {
+			t.Fatal(err)
+		}
+		application := models.JobApplicationModel{JobPostingID: original.JobPostingID, JobSeekerID: otherID, Status: entities.JobApplicationSelected}
+		save(&application)
+		agreement := models.WorkAgreementRow{JobPostingID: original.JobPostingID, JobApplicationID: application.ID, EmployerID: employer.ID,
+			JobSeekerID: otherID, Title: original.Title, Terms: original.Terms, StartsAt: original.StartsAt, EndsAt: original.EndsAt,
+			Status: entities.AgreementCompleted, OpportunityType: original.OpportunityType}
+		save(&agreement)
+		save(&models.AgreementWorkflowRow{ContractID: agreement.ID, State: entities.AgreementWorkflow{
+			Ratings: []entities.AgreementRating{{Role: enums.RoleIndividualEmployer, Score: 3, CreatedAt: now}},
+		}})
+	}
+	ranking, err = applications.ListOwned(context.Background(), employer.ID, filter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ranking.Data) != 2 || ranking.Data[0].JobSeekerID != seekerID ||
+		ranking.Data[1].MatchPercent == nil || *ranking.Data[1].MatchPercent != 87 {
+		t.Fatalf("unexpected ranking for applicants with equal match scores: %+v", ranking.Data)
+	}
+	if err := tx.Model(&matchPosting).Update("details", json.RawMessage(`{"skills":[]}`)).Error; err != nil {
+		t.Fatal(err)
+	}
+	ranking, err = applications.ListOwned(context.Background(), employer.ID, filter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ranking.Data) != 2 || ranking.Data[0].MatchPercent != nil || ranking.Data[1].MatchPercent != nil {
+		t.Fatalf("expected null scores for a posting without skills: %+v", ranking.Data)
 	}
 
 	var projects []entities.PassportProject

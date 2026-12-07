@@ -4,14 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"zedlancer/backend/internal/domain/entities"
 	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/infrastructure/persistence/models"
 	"zedlancer/backend/internal/infrastructure/security"
 )
 
-func checkJobApplications(t *testing.T, router http.Handler, tokens *security.JWTManager, seeker, otherSeeker string, individualID, legalID, workID, internshipID, expiredID, draftID uint64) {
+func checkJobApplications(t *testing.T, tx *gorm.DB, router http.Handler, tokens *security.JWTManager, seeker, otherSeeker string, individualID, legalID, workID, internshipID, expiredID, draftID uint64) {
 	t.Helper()
 	bearer := func(id uint64, role enums.AccountRole) string {
 		t.Helper()
@@ -107,6 +111,53 @@ func checkJobApplications(t *testing.T, router http.Handler, tokens *security.JW
 		t.Fatalf("unexpected owned application page: %+v", page)
 	}
 	list("?status=pending&limit=1&offset=1", individual, 1)
+
+	var posting models.JobPostingModel
+	if err := tx.Take(&posting, workID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var terms entities.JobPostingDetails
+	if err := json.Unmarshal(posting.Details, &terms); err != nil || len(terms.Skills) == 0 {
+		t.Fatalf("unexpected posting terms: %s (%v)", posting.Details, err)
+	}
+	profile, err := json.Marshal(map[string][]string{"skills": terms.Skills})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPut, "/v1/job-seekers/me/skills", string(profile), seeker, http.StatusNoContent)
+	for _, item := range []models.SkillPassportPortfolioRow{
+		{JobSeekerID: work.JobSeekerID, Title: "Related portfolio", Skills: terms.Skills[:1]},
+		{JobSeekerID: work.JobSeekerID, Title: "Unrelated portfolio", Skills: []string{"Unrelated skill"}},
+	} {
+		if err := tx.Create(&item).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	applicantPath := fmt.Sprintf("%s/%d", applicationsPath, work.ID)
+	for _, suffix := range []string{"", "/resume", "/portfolio"} {
+		request(http.MethodGet, applicantPath+suffix, "", legal, http.StatusNotFound)
+		request(http.MethodGet, applicantPath+suffix, "", seeker, http.StatusUnauthorized)
+	}
+	var details entities.EmployerApplicantApplication
+	body := request(http.MethodGet, applicantPath, "", individual, http.StatusOK)
+	if err := json.Unmarshal(body, &details); err != nil || details.ID != work.ID || details.Message != work.Message ||
+		details.MatchPercent == nil || *details.MatchPercent != 60 || len(details.MatchedSkills) != len(terms.Skills) ||
+		details.RelatedPortfolio.Total != 1 || len(details.RelatedPortfolio.Items) != 1 || details.RelatedPortfolio.Items[0].Title != "Related portfolio" {
+		t.Fatalf("unexpected application detail: %s (%v)", body, err)
+	}
+	var resume entities.EmployerApplicantResume
+	body = request(http.MethodGet, applicantPath+"/resume", "", individual, http.StatusOK)
+	if err := json.Unmarshal(body, &resume); err != nil || resume.CompletedCollaborations != 0 ||
+		resume.AverageRating != nil || resume.OnTimeDeliveryPercent != nil || len(resume.ProfileSkills) != len(terms.Skills) ||
+		strings.Contains(string(body), "national_code") || strings.Contains(string(body), "verification_video") {
+		t.Fatalf("unexpected applicant resume: %s (%v)", body, err)
+	}
+	var portfolio entities.PassportPortfolioList
+	body = request(http.MethodGet, applicantPath+"/portfolio?limit=1", "", individual, http.StatusOK)
+	if err := json.Unmarshal(body, &portfolio); err != nil || portfolio.PersonalCount != 2 || len(portfolio.Items) != 1 ||
+		portfolio.Items[0].Title != "Unrelated portfolio" {
+		t.Fatalf("unexpected applicant portfolio: %s (%v)", body, err)
+	}
 
 	decide(work.ID, `{"decision":"approve"}`, legal, http.StatusNotFound)
 	decide(work.ID, `{"decision":"approve"}`, seeker, http.StatusUnauthorized)

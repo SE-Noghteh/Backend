@@ -17,6 +17,7 @@ type SkillPassportRepository interface {
 	Projects(context.Context, uint64, int, int) ([]entities.PassportProject, error)
 	Project(context.Context, uint64, uint64) (*entities.PassportProjectSource, error)
 	CreatePortfolio(context.Context, *entities.PassportPortfolioRecord) error
+	ListRelatedPortfolio(context.Context, uint64, []string, int) ([]entities.PassportPortfolioRecord, int64, error)
 	ListPortfolio(context.Context, uint64, int, int) ([]entities.PassportPortfolioRecord, int64, int64, error)
 	Portfolio(context.Context, uint64, uint64) (*entities.PassportPortfolioRecord, error)
 	UpdatePortfolio(context.Context, entities.PassportPortfolioRecord) (string, error)

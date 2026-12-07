@@ -25,9 +25,16 @@ func NewWorkAgreementRepository(db *gorm.DB) *WorkAgreementRepository {
 	return &WorkAgreementRepository{db: db}
 }
 
+// Keep the SQL status calculation aligned with WorkAgreement.At and ActivationCutoff.
+const agreementLocalStartSQL = `(work_agreements.starts_at AT TIME ZONE 'Asia/Tehran')`
+const agreementActivationCutoffSQL = `CASE
+	WHEN to_char(` + agreementLocalStartSQL + `, 'YYYY-MM-DD') = work_agreements.terms->>'apply_deadline'
+		THEN (date_trunc('day', ` + agreementLocalStartSQL + `) + interval '1 day') AT TIME ZONE 'Asia/Tehran'
+	ELSE work_agreements.starts_at END`
+
 const agreementStatusSQL = `CASE
 	WHEN work_agreements.starts_at <= clock_timestamp() AND work_agreements.status = 'scheduled' THEN 'in_progress'
-	WHEN work_agreements.starts_at <= clock_timestamp() AND work_agreements.status IN
+	WHEN (` + agreementActivationCutoffSQL + `) <= clock_timestamp() AND work_agreements.status IN
 		('awaiting_job_seeker_approval', 'awaiting_parent_approval', 'awaiting_employer_payment') THEN 'expired'
 	ELSE work_agreements.status END`
 
@@ -90,15 +97,19 @@ func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, applic
 	}
 	now := tx.NowFunc()
 	start, dateErr := agreementDate(startDate)
-	if dateErr != nil || !now.Before(start) {
+	if dateErr != nil {
 		return nil, domainerrors.ErrAgreementStartDate
 	}
 	agreement.StartsAt = start
+	cutoff := agreement.Entity().ActivationCutoff()
+	if !now.Before(cutoff) {
+		return nil, domainerrors.ErrAgreementStartDate
+	}
 	if details.Internship != nil {
 		end := agreementMonth(start, details.Internship.DurationMonths)
 		agreement.EndsAt = &end
 	}
-	agreement.SeekerDecisionDeadline = agreementDeadline(now, start)
+	agreement.SeekerDecisionDeadline = agreementDeadline(now, cutoff)
 	seeker, err := NewJobSeekerRepository(tx).FindByID(tx.Statement.Context, application.JobSeekerID)
 	if err != nil {
 		return nil, err
@@ -210,7 +221,7 @@ func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor
 		}
 		now := tx.NowFunc()
 		if agreement.Status != expected || (actor.Role != enums.RoleIndividualEmployer && actor.Role != enums.RoleLegalEmployer &&
-			(!now.Before(agreement.StartsAt) || (actor.Role == enums.RoleJobSeeker && !now.Before(seekerCutoff(agreement))))) {
+			(!now.Before(agreement.Entity().ActivationCutoff()) || (actor.Role == enums.RoleJobSeeker && !now.Before(seekerCutoff(agreement))))) {
 			return domainerrors.ErrAgreementConflict
 		}
 		workflow, err := loadWorkflow(tx, agreement)
@@ -230,7 +241,7 @@ func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor
 		}
 		agreement.Active = next == entities.AwaitingEmployerPayment || next == entities.AwaitingParentApproval
 		if next == entities.AwaitingParentApproval {
-			agreement.ParentDecisionDeadline = agreementDeadline(now, agreement.StartsAt)
+			agreement.ParentDecisionDeadline = agreementDeadline(now, agreement.Entity().ActivationCutoff())
 		}
 		if next == entities.AwaitingEmployerPayment {
 			if err := setupApprovedAgreement(tx, agreement, now); err != nil {

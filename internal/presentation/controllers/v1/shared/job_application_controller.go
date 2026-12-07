@@ -124,7 +124,7 @@ func (c *JobApplicationController) GetMine(ctx *gin.Context) {
 // ListOwned godoc
 // @Summary List applications for the employer's postings
 // @ID listEmployerJobApplications
-// @Description Returns applications for the authenticated individual or legal employer's postings, newest first.
+// @Description Returns applications for the authenticated employer's postings. For each distinct requested skill, match_percent averages 100 for completed collaboration evidence, 60 for a profile skill, or 0 when absent. Posts without skills return null. best_match sorts by match percentage, then average employer rating on related completed collaborations, then newest application.
 // @Tags Job applications
 // @Security BearerAuth
 // @Produce json

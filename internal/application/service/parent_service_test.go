@@ -27,6 +27,8 @@ type memoryParentRepository struct {
 	m *parentMemory
 }
 
+func (m *parentMemory) SkillPassportRepository() ports.SkillPassportRepository { return nil }
+
 func (m *parentMemory) Factory() ports.RepositoryFactory { return m }
 func (m *parentMemory) ParentRepository() ports.ParentRepository {
 	return &memoryParentRepository{m: m}

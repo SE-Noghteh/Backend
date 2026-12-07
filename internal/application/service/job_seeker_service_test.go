@@ -34,6 +34,8 @@ type signupMemory struct {
 	revocationErr  error
 }
 
+func (m *signupMemory) SkillPassportRepository() ports.SkillPassportRepository { return nil }
+
 func (m *signupMemory) Factory() ports.RepositoryFactory         { return m }
 func (m *signupMemory) ParentRepository() ports.ParentRepository { return nil }
 func (m *signupMemory) WithTransaction(fn func(ports.RepositoryFactory) error) error {
