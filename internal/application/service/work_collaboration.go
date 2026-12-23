@@ -12,8 +12,23 @@ import (
 	"zedlancer/backend/internal/domain/valueobjects"
 )
 
-func (s *WorkAgreementService) ApplyWorkAction(ctx context.Context, token string, id uint64, action entities.WorkAction, input entities.WorkActionInput) (*entities.WorkAgreement, error) {
-	actor, err := s.contractActor(ctx, token)
+func (s *WorkAgreementService) ReadWork(ctx context.Context, token string, role enums.AccountRole, id uint64) (*entities.WorkAgreement, error) {
+	actor, err := s.actor(ctx, token, role)
+	if err != nil {
+		return nil, err
+	}
+	agreement, err := s.repository().Agreement(ctx, actor, id)
+	if err != nil {
+		return nil, err
+	}
+	if agreement.Work == nil {
+		return nil, domainerrors.ErrAgreementNotFound
+	}
+	return agreement, nil
+}
+
+func (s *WorkAgreementService) ApplyWorkAction(ctx context.Context, token string, role enums.AccountRole, id uint64, action entities.WorkAction, input entities.WorkActionInput) (*entities.WorkAgreement, error) {
+	actor, err := s.actor(ctx, token, role)
 	if err != nil {
 		return nil, err
 	}
@@ -61,8 +76,8 @@ func (s *WorkAgreementService) SubmitWorkVersion(ctx context.Context, token stri
 	return result, nil
 }
 
-func (s *WorkAgreementService) WorkSubmissionAttachmentURL(ctx context.Context, token string, id uint64, version, attempt int, attachmentID uint64) (string, error) {
-	actor, err := s.contractActor(ctx, token)
+func (s *WorkAgreementService) WorkSubmissionAttachmentURL(ctx context.Context, token string, role enums.AccountRole, id uint64, version, attempt int, attachmentID uint64) (string, error) {
+	actor, err := s.actor(ctx, token, role)
 	if err != nil {
 		return "", err
 	}

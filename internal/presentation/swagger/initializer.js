@@ -39,8 +39,34 @@ window.onload = function () {
 
   removeExpiredAuthorization();
 
-  const tagOrder = ["Job seekers", "Parents", "Individual employers", "Legal employers", "Password reset", "Admin", "Signup review"];
+  const tagOrder = ["Job seekers", "Parents", "Individual employers", "Legal employers", "Employer work agreements", "Job seeker work agreements", "Parent work agreements", "Admin work agreements", "Password reset", "Admin", "Signup review"];
+  const workAgreementOrder = {
+    employer: [
+      "get", "get /{id}", "put /{id}/terms", "put /{id}/terms/cancellation",
+      "put /{id}/delivery-plan", "put /{id}/final-approval", "post /{id}/wallet/top-up",
+      "get /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}",
+      "put /{id}/versions/{version}/submissions/{attempt}/review",
+      "post /{id}/ratings", "get /{id}/ratings",
+    ],
+    "job-seekers": [
+      "get", "get /{id}", "put /{id}/terms/approval", "put /{id}/delivery-plan/review",
+      "put /{id}/final-approval", "put /{id}/versions/{version}/submissions/{attempt}",
+      "get /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}",
+      "post /{id}/ratings", "get /{id}/ratings",
+    ],
+    parents: ["get /{id}", "put /{id}/parent-decision"],
+    admin: [
+      "get /{id}", "get /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}",
+      "get /{id}/ratings",
+    ],
+  };
   const operationOrder = [
+    ...Object.entries(workAgreementOrder).flatMap(([group, operations]) =>
+      operations.map(operation => {
+        const [method, suffix = ""] = operation.split(" ");
+        return method + " /" + group + "/work-agreements" + suffix;
+      })
+    ),
     "get /job-seekers/signup-options",
     "post /job-seekers/signup",
     "post /job-seekers/verify-otp",

@@ -17,7 +17,7 @@ type WorkAgreementRepository interface {
 
 	JobSeekerCollaborations(context.Context, uint64, entities.JobSeekerCollaborationFilters) (*entities.JobSeekerCollaborationPage, error)
 	Agreement(context.Context, entities.AgreementActor, uint64) (*entities.WorkAgreement, error)
-	Agreements(context.Context, entities.AgreementActor, entities.WorkAgreementStatus, int, int) ([]entities.WorkAgreement, error)
+	Agreements(context.Context, entities.AgreementActor, entities.WorkAgreementStatus, int, int, bool) ([]entities.WorkAgreement, error)
 	TransitionAgreement(context.Context, entities.AgreementActor, uint64, entities.JobApplicationDecision, string, uint64) (*entities.WorkAgreement, error)
 	SimulatePayment(context.Context, uint64, uint64, uint64, uint64) (*entities.WorkPayment, error)
 	ReservePayment(context.Context, uint64, uint64, uint64, uint64, string) (*entities.WorkPayment, error)

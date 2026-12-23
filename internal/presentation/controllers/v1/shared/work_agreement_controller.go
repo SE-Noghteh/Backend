@@ -248,8 +248,17 @@ func (c *WorkAgreementController) list(ctx *gin.Context, role enums.AccountRole)
 	if role == enums.RoleParent && query.Status == "pending" {
 		query.Status = entities.AwaitingParentApproval
 	}
-	agreements, err := c.service.List(ctx.Request.Context(), token, role, query.Status, query.Limit, query.Offset)
-	respondJobApplication(ctx, http.StatusOK, agreements, err)
+	workOnly := workAgreementRole(ctx) != ""
+	agreements, err := c.service.List(ctx.Request.Context(), token, role, query.Status, query.Limit, query.Offset, workOnly)
+	if err != nil || !workOnly {
+		respondJobApplication(ctx, http.StatusOK, agreements, err)
+		return
+	}
+	summaries := make([]WorkAgreementSummaryResponse, 0, len(agreements))
+	for i := range agreements {
+		summaries = append(summaries, workSummary(&agreements[i]))
+	}
+	respondJobApplication(ctx, http.StatusOK, summaries, nil)
 }
 
 // JobSeekerCollaborations godoc

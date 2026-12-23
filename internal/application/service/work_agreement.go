@@ -144,7 +144,7 @@ func (s *WorkAgreementService) ApplyWorkflow(ctx context.Context, token string, 
 	return s.repository().ApplyWorkflow(ctx, actor, id, op, command)
 }
 
-func (s *WorkAgreementService) List(ctx context.Context, token string, role enums.AccountRole, status entities.WorkAgreementStatus, limit, offset int) ([]entities.WorkAgreement, error) {
+func (s *WorkAgreementService) List(ctx context.Context, token string, role enums.AccountRole, status entities.WorkAgreementStatus, limit, offset int, workOnly bool) ([]entities.WorkAgreement, error) {
 	actor, err := s.actor(ctx, token, role)
 	if err != nil {
 		return nil, err
@@ -156,7 +156,7 @@ func (s *WorkAgreementService) List(ctx context.Context, token string, role enum
 	default:
 		return nil, domainerrors.ErrInvalidJobApplication
 	}
-	return s.repository().Agreements(ctx, actor, status, limit, offset)
+	return s.repository().Agreements(ctx, actor, status, limit, offset, workOnly)
 }
 
 func (s *WorkAgreementService) Decide(ctx context.Context, token string, role enums.AccountRole, id uint64, decision entities.JobApplicationDecision, reason string, versionID uint64) (*entities.WorkAgreement, error) {

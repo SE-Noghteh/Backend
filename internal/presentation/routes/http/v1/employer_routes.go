@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/wire"
 )
 
@@ -62,6 +63,19 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	internshipPostings.DELETE("/:id", postingController.DeleteInternship)
 
 	agreements := controllers.WorkAgreementController
+	work := v1.Group("/employer/work-agreements", shared.WorkAgreementRole(enums.RoleIndividualEmployer))
+	work.GET("", agreements.EmployerWorkList)
+	work.GET("/:id", agreements.EmployerWorkDetail)
+	work.PUT("/:id/terms", agreements.SubmitWorkTerms)
+	work.PUT("/:id/terms/cancellation", agreements.CancelWorkTerms)
+	work.PUT("/:id/delivery-plan", agreements.SubmitWorkPlan)
+	work.PUT("/:id/final-approval", agreements.EmployerWorkFinal)
+	work.POST("/:id/wallet/top-up", agreements.TopUpWorkWallet)
+	work.GET("/:id/versions/:version/submissions/:attempt/attachments/:attachmentId", agreements.EmployerWorkAttachment)
+	work.PUT("/:id/versions/:version/submissions/:attempt/review", agreements.ReviewWorkVersion)
+	work.POST("/:id/ratings", agreements.EmployerWorkRate)
+	work.GET("/:id/ratings", agreements.EmployerWorkRatings)
+
 	contracts := v1.Group("/employer/contracts")
 	contracts.GET("", agreements.EmployerList)
 	contracts.PUT("/:id/cancellation", agreements.Cancel)

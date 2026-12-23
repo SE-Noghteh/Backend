@@ -81,6 +81,14 @@ func TestSwaggerV1Contract(t *testing.T) {
 			switch {
 			case strings.HasSuffix(path, "/forgot-password"), strings.HasSuffix(path, "/verify-reset-otp"), strings.HasSuffix(path, "/reset-password"):
 				expected = "Password reset"
+			case strings.HasPrefix(path, "/employer/work-agreements"):
+				expected = "Employer work agreements"
+			case strings.HasPrefix(path, "/job-seekers/work-agreements"):
+				expected = "Job seeker work agreements"
+			case strings.HasPrefix(path, "/parents/work-agreements"):
+				expected = "Parent work agreements"
+			case strings.HasPrefix(path, "/admin/work-agreements"):
+				expected = "Admin work agreements"
 			case strings.HasPrefix(path, "/admin/"):
 				expected = "Admin"
 			case strings.HasPrefix(path, "/job-seekers/"):

@@ -2,6 +2,9 @@ package httpv1
 
 import (
 	"github.com/gin-gonic/gin"
+
+	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/internal/presentation/middleware"
 	"zedlancer/backend/wire"
 )
@@ -27,6 +30,11 @@ func SetUpAdminRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	admin.POST("/employers/:id/review", controller.ReviewEmployer)
 
 	agreements := app.Controllers.GeneralControllers.WorkAgreementController
+	work := admin.Group("/work-agreements", shared.WorkAgreementRole(enums.RoleAdmin))
+	work.GET("/:id", agreements.AdminWorkDetail)
+	work.GET("/:id/versions/:version/submissions/:attempt/attachments/:attachmentId", agreements.AdminWorkAttachment)
+	work.GET("/:id/ratings", agreements.AdminWorkRatings)
+
 	admin.GET("/contracts", agreements.AdminList)
 	admin.PUT("/disputes/:id/decision", agreements.DecideDispute)
 	admin.POST("/contracts/:id/settlement", agreements.RecordSettlement)

@@ -237,27 +237,49 @@ A review records the decision, message, reviewer, and time. Employer `/me` retur
 
 ## Work agreements and collaboration
 
-Approving a work application through `PUT /v1/employer/applications/{id}/decision` reserves the applicant and returns a `contract_id`. Read `GET /v1/contracts/{id}` for the status, `allowed_actions`, and the `work` object. The three agreement stages are main terms, the delivery plan, and final approval. Dates use Gregorian `YYYY-MM-DD` and Tehran calendar days. Amounts use whole toman.
+Approving a work application through `PUT /v1/employer/applications/{id}/decision` reserves the applicant and returns a `contract_id`. Use that ID in each role's work agreement URLs. Dates use Gregorian `YYYY-MM-DD` and Tehran calendar days. Amounts use whole toman.
 
-The actions below are relative to `/v1/work-agreements/{id}`.
+Work agreement lists return `id`, `title`, and `status`. A detail or successful action response also returns `actions`, with the action name, HTTP method, and path for the signed-in role. An empty array means the API has no action for that role in the current state. The detail includes only the applicable terms, latest delivery plan, approval, funding, and delivery information. Use the latest plan's `revision` when reviewing or approving it, and as `base_revision` when submitting a revision.
 
-| Method and path | Actor | Request |
-| --- | --- | --- |
-| `PUT /terms` | Employer | `amount_toman`, `start_date`, `delivery_deadline`, and optional `requires_parent_approval`. Minors always require a linked parent's approval. The release mode is `per_version`. |
-| `PUT /terms/approval` | Job seeker | Approves the submitted terms. |
-| `PUT /terms/cancellation` | Employer | Withdraws the agreement before the job seeker approves the terms. |
-| `PUT /delivery-plan` | Employer | `base_revision` and one or more ordered `versions`. Each version has a `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit inside the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
-| `PUT /delivery-plan/review` | Job seeker | `revision` and `decision` of `approve` or `request_changes`. Changes require `comments` with one `{version, comment}` per version being returned. Version numbers start at 1. |
-| `PUT /final-approval` | Employer and job seeker | Each sends `revision` and `accepted: true` for the approved plan. The API returns the terms and delivery plan. The frontend supplies the standard agreement clauses. |
-| `PUT /parent-decision` | Linked parent when required | `revision` and `decision` of `approve` or `reject`. |
-| `POST /wallet/top-up` | Employer | `amount_toman` and an `Idempotency-Key` header. The API adds the requested internal wallet credit when funding is short and retries funding automatically. |
-| `PUT /versions/{version}/submissions/{attempt}` | Job seeker | Multipart evidence in one or more `attachments` fields. The detail response supplies `current_version` and `next_attempt`. |
-| `PUT /versions/{version}/submissions/{attempt}/review` | Employer | `decision` of `approve` or `request_correction`. Corrections require a `comment` and open a new attempt on the same version. |
-| `GET /versions/{version}/submissions/{attempt}/attachments/{attachmentId}` | Participants or admin | Returns a five-minute private download URL. |
-| `POST /ratings` | Employer and job seeker | One rating per party after completion, with `score` from 1 to 5 and an optional `comment`. |
-| `GET /ratings` | Participants or admin | Reads the recorded scores and comments. |
+### Employer
 
-After all required approvals, the backend attempts to reserve the entire price from the employer wallet and closes the posting when that succeeds. If the balance is short, the employer receives the balance and shortfall in the contract detail. Separate wallet credits can also cover the shortfall, after which the employer can retry final approval to reserve the amount. The wallet flow uses internal test credits and makes no external payment calls. Each approved delivery credits the job seeker's wallet and unlocks the next version. The last approval releases any rounding remainder and completes the collaboration. Evidence uses the existing private storage policy of up to five PDF, PNG, or JPEG files of up to 10 MiB each under `contracts/*`.
+Paths are relative to `/v1/employer/work-agreements`.
+
+| Method and path | Request or result |
+| --- | --- |
+| `GET` (base path) | List the employer's work agreements with optional `status`, `limit`, and `offset`. |
+| `GET /{id}` | Read the status, current details, and available `actions`. |
+| `PUT /{id}/terms` | Send `amount_toman`, `start_date`, `delivery_deadline`, and optional `requires_parent_approval`. Minors always require a linked parent's approval. The release mode is `per_version`. |
+| `PUT /{id}/terms/cancellation` | Withdraw before the job seeker approves the terms. |
+| `PUT /{id}/delivery-plan` | Send `base_revision` and ordered `versions`, each with `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
+| `PUT /{id}/final-approval` | Send the approved plan `revision` and `accepted: true`. |
+| `POST /{id}/wallet/top-up` | Send `amount_toman` and an `Idempotency-Key` to add test credit when funding is short. |
+| `GET /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}` | Call the attachment’s `download_path` to get a five-minute download URL. |
+| `PUT /{id}/versions/{version}/submissions/{attempt}/review` | Send `decision` of `approve` or `request_correction`. Corrections require a `comment` and open another attempt. Approval releases the version's share. |
+| `POST /{id}/ratings` | After completion, send a `score` from 1 to 5 and an optional `comment`. |
+| `GET /{id}/ratings` | Read the recorded scores and comments. |
+
+### Job seeker
+
+Paths are relative to `/v1/job-seekers/work-agreements`.
+
+| Method and path | Request or result |
+| --- | --- |
+| `GET` (base path) | List the job seeker's work agreements with optional `status`, `limit`, and `offset`. |
+| `GET /{id}` | Read the status, current details, and available `actions`. |
+| `PUT /{id}/terms/approval` | Approve the submitted terms. |
+| `PUT /{id}/delivery-plan/review` | Send `revision` and `decision` of `approve` or `request_changes`. Changes require `comments` with one `{version, comment}` per version being returned. Version numbers start at 1. |
+| `PUT /{id}/final-approval` | Send the approved plan `revision` and `accepted: true`. The frontend supplies the standard agreement clauses. |
+| `PUT /{id}/versions/{version}/submissions/{attempt}` | Upload multipart evidence in one or more `attachments` fields. Use the `submit_version` action path, which already includes the current version and attempt. |
+| `GET /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}` | Call the attachment’s `download_path` to get a five-minute download URL. |
+| `POST /{id}/ratings` | After completion, send a `score` from 1 to 5 and an optional `comment`. |
+| `GET /{id}/ratings` | Read the recorded scores and comments. |
+
+Linked parents can read `GET /v1/parents/work-agreements/{id}` and send `revision` and `decision` of `approve` or `reject` to `PUT /v1/parents/work-agreements/{id}/parent-decision` when approval is required. Administrators can read agreement details, evidence, and ratings under `/v1/admin/work-agreements/{id}`.
+
+An attachment's `id` is assigned by the backend and starts at 1 for each submission attempt. It identifies the file within that attempt. The latest submission for each version includes `attachments` with `id`, `name`, and `download_path`. Call that path with the same bearer token to receive the temporary download URL.
+
+After all required approvals, the backend attempts to reserve the entire price from the employer wallet and closes the posting when that succeeds. If the balance is short, the employer sees `funding.wallet_balance_toman` and `funding.shortfall_toman` in the contract detail. Separate wallet credits can also cover the shortfall, after which the employer can retry final approval to reserve the amount. The wallet flow uses internal test credits and makes no external payment calls. Each approved delivery credits the job seeker's wallet and unlocks the next version. The last approval releases any rounding remainder and completes the collaboration. Evidence uses the existing private storage policy of up to five PDF, PNG, or JPEG files of up to 10 MiB each under `contracts/*`.
 
 Startup moves eligible unfunded legacy work negotiations back to the terms stage for fresh approvals. It retains the old records. Existing work that already has an outstanding checkout, delivery or case history, or a previous funding or settlement record remains available as historical contract detail. Review open legacy agreements and reconcile any external payments before retiring the legacy operational process. The former change-request, receipt, dispute, settlement and checkout mutations accept internship agreements only.
 

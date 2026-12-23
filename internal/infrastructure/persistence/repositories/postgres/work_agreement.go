@@ -175,9 +175,12 @@ func (r *WorkAgreementRepository) Agreement(ctx context.Context, actor entities.
 	return &view, nil
 }
 
-func (r *WorkAgreementRepository) Agreements(ctx context.Context, actor entities.AgreementActor, status entities.WorkAgreementStatus, limit, offset int) ([]entities.WorkAgreement, error) {
+func (r *WorkAgreementRepository) Agreements(ctx context.Context, actor entities.AgreementActor, status entities.WorkAgreementStatus, limit, offset int, workOnly bool) ([]entities.WorkAgreement, error) {
 	var rows []models.WorkAgreementRow
 	query := scopedAgreements(r.db.WithContext(ctx), actor)
+	if workOnly {
+		query = scopedVersionedWork(r.db.WithContext(ctx), actor)
+	}
 	if status != "" {
 		query = query.Where("("+agreementStatusSQL+") = ?", status)
 	}

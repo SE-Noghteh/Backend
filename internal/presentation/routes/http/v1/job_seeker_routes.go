@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/internal/presentation/middleware"
 	"zedlancer/backend/wire"
 )
@@ -64,6 +65,17 @@ func SetUpJobSeekerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	setUpPasswordResetRoutes(jobSeekers, controllers.PasswordResetController, enums.RoleJobSeeker)
 
 	agreements := controllers.WorkAgreementController
+	work := jobSeekers.Group("/work-agreements", shared.WorkAgreementRole(enums.RoleJobSeeker))
+	work.GET("", agreements.SeekerWorkList)
+	work.GET("/:id", agreements.SeekerWorkDetail)
+	work.PUT("/:id/terms/approval", agreements.ApproveWorkTerms)
+	work.PUT("/:id/delivery-plan/review", agreements.ReviewWorkPlan)
+	work.PUT("/:id/final-approval", agreements.SeekerWorkFinal)
+	work.PUT("/:id/versions/:version/submissions/:attempt", agreements.SubmitWorkVersion)
+	work.GET("/:id/versions/:version/submissions/:attempt/attachments/:attachmentId", agreements.SeekerWorkAttachment)
+	work.POST("/:id/ratings", agreements.SeekerWorkRate)
+	work.GET("/:id/ratings", agreements.SeekerWorkRatings)
+
 	jobSeekers.GET("/contracts", agreements.SeekerList)
 	jobSeekers.GET("/collaborations", agreements.JobSeekerCollaborations)
 	jobSeekers.PUT("/contracts/:id/decision", agreements.SeekerDecision)
