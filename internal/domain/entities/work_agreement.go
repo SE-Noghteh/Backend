@@ -43,7 +43,7 @@ type WorkAgreement struct {
 	Terms                  json.RawMessage           `json:"terms" swaggertype:"object"`
 	AmountToman            int64                     `json:"amount_toman"`
 	StartsAt               time.Time                 `json:"starts_at" format:"date-time"`
-	Status                 WorkAgreementStatus       `json:"status" enums:"awaiting_job_seeker_approval,awaiting_parent_approval,awaiting_employer_payment,scheduled,in_progress,job_seeker_rejected,parent_rejected,cancelled_by_employer,expired,completed,cancelled,cancelled_by_job_seeker"`
+	Status                 WorkAgreementStatus       `json:"status" enums:"awaiting_work_terms,awaiting_work_terms_approval,awaiting_work_delivery_plan,awaiting_work_delivery_plan_review,awaiting_work_final_approval,awaiting_work_funding,awaiting_job_seeker_approval,awaiting_parent_approval,awaiting_employer_payment,scheduled,in_progress,job_seeker_rejected,parent_rejected,cancelled_by_employer,expired,completed,cancelled,cancelled_by_job_seeker"`
 	Active                 bool                      `json:"-"`
 	Reason                 string                    `json:"reason,omitempty"`
 	FundedAt               *time.Time                `json:"funded_at,omitempty" format:"date-time"`
@@ -51,6 +51,8 @@ type WorkAgreement struct {
 	HeldAmountToman        int64                     `json:"held_amount_toman"`
 	CreatedAt              time.Time                 `json:"created_at"`
 	UpdatedAt              time.Time                 `json:"updated_at"`
+	VersionedWork          bool                      `json:"versioned_work,omitempty"`
+	Work                   *WorkCollaborationView    `json:"work,omitempty"`
 	OpportunityType        JobPostingType            `json:"opportunity_type"`
 	PaymentMode            InternshipPaymentMode     `json:"payment_mode,omitempty"`
 	EndsAt                 *time.Time                `json:"ends_at,omitempty"`
@@ -102,7 +104,7 @@ func (a WorkAgreement) At(now time.Time) WorkAgreement {
 	case AgreementScheduled:
 		a.Status = AgreementInProgress
 	case AwaitingSeekerApproval, AwaitingParentApproval, AwaitingEmployerPayment:
-		if !now.Before(a.ActivationCutoff()) {
+		if !a.VersionedWork && !now.Before(a.ActivationCutoff()) {
 			a.Status = AgreementExpired
 		}
 	}
@@ -115,6 +117,7 @@ const (
 	PaymentPending        WorkPaymentStatus = "pending"
 	PaymentFailed         WorkPaymentStatus = "failed"
 	PaymentHeld           WorkPaymentStatus = "held"
+	PaymentReleased       WorkPaymentStatus = "released"
 	PaymentSimulated      WorkPaymentStatus = "simulated"
 	PaymentReconciliation WorkPaymentStatus = "requires_reconciliation"
 )

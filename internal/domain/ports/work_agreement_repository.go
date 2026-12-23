@@ -7,6 +7,9 @@ import (
 )
 
 type WorkAgreementRepository interface {
+	ApplyWorkAction(context.Context, entities.AgreementActor, uint64, entities.WorkAction, entities.WorkActionInput) (*entities.WorkAgreement, error)
+	WorkSubmissionAttachment(context.Context, entities.AgreementActor, uint64, int, int, uint64) (*entities.JobPostingAttachment, error)
+
 	AgreementAttachment(context.Context, entities.AgreementActor, uint64, uint64, uint64) (*entities.JobPostingAttachment, error)
 	Workflow(context.Context, entities.AgreementActor, uint64) (*entities.AgreementWorkflow, error)
 	PaymentSchedule(context.Context, entities.AgreementActor, uint64) (*entities.AgreementPaymentSchedule, error)

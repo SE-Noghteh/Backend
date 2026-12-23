@@ -9,6 +9,10 @@ import (
 )
 
 type WorkAgreementService interface {
+	ApplyWorkAction(context.Context, string, uint64, entities.WorkAction, entities.WorkActionInput) (*entities.WorkAgreement, error)
+	SubmitWorkVersion(context.Context, string, uint64, int, int, []ports.UploadFile) (*entities.WorkAgreement, error)
+	WorkSubmissionAttachmentURL(context.Context, string, uint64, int, int, uint64) (string, error)
+
 	SubmitDelivery(context.Context, string, uint64, entities.AgreementOperation, entities.AgreementDeliveryInput, []ports.UploadFile) (*entities.AgreementDelivery, error)
 	AgreementAttachmentURL(context.Context, string, uint64, uint64, uint64) (string, error)
 

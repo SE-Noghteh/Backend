@@ -407,11 +407,11 @@ definitions:
   entities.CollaborationProgress:
     properties:
       completed_steps:
-        maximum: 5
+        maximum: 6
         minimum: 0
         type: integer
       total_steps:
-        example: 5
+        example: 6
         type: integer
     type: object
   entities.EmployerApplicantApplication:
@@ -800,6 +800,8 @@ definitions:
         $ref: '#/definitions/entities.WorkAgreementStatus'
       title:
         type: string
+      versioned_work:
+        type: boolean
     type: object
   entities.JobSeekerCollaborationPage:
     properties:
@@ -1217,6 +1219,12 @@ definitions:
         allOf:
         - $ref: '#/definitions/entities.WorkAgreementStatus'
         enum:
+        - awaiting_work_terms
+        - awaiting_work_terms_approval
+        - awaiting_work_delivery_plan
+        - awaiting_work_delivery_plan_review
+        - awaiting_work_final_approval
+        - awaiting_work_funding
         - awaiting_job_seeker_approval
         - awaiting_parent_approval
         - awaiting_employer_payment
@@ -1235,11 +1243,21 @@ definitions:
         type: string
       updated_at:
         type: string
+      versioned_work:
+        type: boolean
+      work:
+        $ref: '#/definitions/entities.WorkCollaborationView'
       workflow:
         $ref: '#/definitions/entities.AgreementWorkflow'
     type: object
   entities.WorkAgreementStatus:
     enum:
+    - awaiting_work_terms
+    - awaiting_work_terms_approval
+    - awaiting_work_delivery_plan
+    - awaiting_work_delivery_plan_review
+    - awaiting_work_final_approval
+    - awaiting_work_funding
     - awaiting_job_seeker_approval
     - awaiting_parent_approval
     - awaiting_employer_payment
@@ -1254,6 +1272,12 @@ definitions:
     - cancelled_by_job_seeker
     type: string
     x-enum-varnames:
+    - AwaitingWorkTerms
+    - AwaitingWorkTermsApproval
+    - AwaitingWorkPlan
+    - AwaitingWorkPlanReview
+    - AwaitingWorkFinalApproval
+    - AwaitingWorkFunding
     - AwaitingSeekerApproval
     - AwaitingParentApproval
     - AwaitingEmployerPayment
@@ -1266,6 +1290,97 @@ definitions:
     - AgreementCompleted
     - AgreementEndedCancelled
     - AgreementSeekerCancelled
+  entities.WorkCollaborationView:
+    properties:
+      completed_at:
+        type: string
+      current_version:
+        type: integer
+      deliveries:
+        items:
+          $ref: '#/definitions/entities.WorkVersionDelivery'
+        type: array
+      delivery_plans:
+        items:
+          $ref: '#/definitions/entities.WorkDeliveryPlan'
+        type: array
+      employer_approved_at:
+        type: string
+      funding_shortfall_toman:
+        type: integer
+      job_seeker_approved_at:
+        type: string
+      next_attempt:
+        type: integer
+      parent_approved_at:
+        type: string
+      ratings:
+        items:
+          $ref: '#/definitions/entities.AgreementRating'
+        type: array
+      released_toman:
+        type: integer
+      stage:
+        enum:
+        - terms
+        - delivery_plan
+        - final_approval
+        - funding
+        - delivery
+        - completed
+        - closed
+        type: string
+      terms:
+        $ref: '#/definitions/entities.WorkTerms'
+      terms_approved_at:
+        type: string
+      wallet_balance_toman:
+        type: integer
+    type: object
+  entities.WorkDeliveryPlan:
+    properties:
+      comments:
+        items:
+          $ref: '#/definitions/entities.WorkVersionComment'
+        type: array
+      decision:
+        type: string
+      reviewed_at:
+        type: string
+      revision:
+        type: integer
+      submitted_at:
+        type: string
+      versions:
+        items:
+          $ref: '#/definitions/entities.WorkVersionInput'
+        type: array
+    type: object
+  entities.WorkFinalApproval:
+    properties:
+      accepted:
+        type: boolean
+      revision:
+        minimum: 1
+        type: integer
+    required:
+    - accepted
+    - revision
+    type: object
+  entities.WorkParentDecision:
+    properties:
+      decision:
+        enum:
+        - approve
+        - reject
+        type: string
+      revision:
+        minimum: 1
+        type: integer
+    required:
+    - decision
+    - revision
+    type: object
   entities.WorkPayment:
     properties:
       amount_toman:
@@ -1306,6 +1421,7 @@ definitions:
     - pending
     - failed
     - held
+    - released
     - simulated
     - requires_reconciliation
     type: string
@@ -1313,8 +1429,163 @@ definitions:
     - PaymentPending
     - PaymentFailed
     - PaymentHeld
+    - PaymentReleased
     - PaymentSimulated
     - PaymentReconciliation
+  entities.WorkPlanInput:
+    properties:
+      base_revision:
+        description: BaseRevision is zero when submitting the first plan.
+        minimum: 0
+        type: integer
+      versions:
+        items:
+          $ref: '#/definitions/entities.WorkVersionInput'
+        minItems: 1
+        type: array
+    required:
+    - versions
+    type: object
+  entities.WorkPlanReview:
+    properties:
+      comments:
+        items:
+          $ref: '#/definitions/entities.WorkVersionComment'
+        type: array
+      decision:
+        enum:
+        - approve
+        - request_changes
+        type: string
+      revision:
+        minimum: 1
+        type: integer
+    required:
+    - decision
+    - revision
+    type: object
+  entities.WorkRatingInput:
+    properties:
+      comment:
+        maxLength: 2000
+        type: string
+      score:
+        maximum: 5
+        minimum: 1
+        type: integer
+    required:
+    - score
+    type: object
+  entities.WorkReleaseMode:
+    enum:
+    - per_version
+    type: string
+    x-enum-varnames:
+    - WorkReleasePerVersion
+  entities.WorkSubmission:
+    properties:
+      attachments:
+        items:
+          $ref: '#/definitions/entities.AgreementAttachment'
+        type: array
+      attempt:
+        type: integer
+      comment:
+        type: string
+      decision:
+        type: string
+      reviewed_at:
+        type: string
+      submitted_at:
+        type: string
+    type: object
+  entities.WorkSubmissionReview:
+    properties:
+      comment:
+        maxLength: 2000
+        type: string
+      decision:
+        enum:
+        - approve
+        - request_correction
+        type: string
+    required:
+    - decision
+    type: object
+  entities.WorkTerms:
+    properties:
+      amount_toman:
+        type: integer
+      delivery_deadline:
+        format: date
+        type: string
+      release_mode:
+        allOf:
+        - $ref: '#/definitions/entities.WorkReleaseMode'
+        enum:
+        - per_version
+      requires_parent_approval:
+        type: boolean
+      start_date:
+        format: date
+        type: string
+    required:
+    - amount_toman
+    - delivery_deadline
+    - start_date
+    type: object
+  entities.WorkTopUpInput:
+    properties:
+      amount_toman:
+        type: integer
+    required:
+    - amount_toman
+    type: object
+  entities.WorkVersionComment:
+    properties:
+      comment:
+        maxLength: 2000
+        type: string
+      version:
+        minimum: 1
+        type: integer
+    required:
+    - comment
+    - version
+    type: object
+  entities.WorkVersionDelivery:
+    properties:
+      approved_at:
+        type: string
+      released_toman:
+        type: integer
+      submissions:
+        items:
+          $ref: '#/definitions/entities.WorkSubmission'
+        type: array
+      version:
+        type: integer
+    type: object
+  entities.WorkVersionInput:
+    properties:
+      delivery_date:
+        format: date
+        type: string
+      description:
+        maxLength: 5000
+        type: string
+      payment_percent:
+        maximum: 100
+        minimum: 0
+        type: integer
+      title:
+        maxLength: 200
+        type: string
+    required:
+    - delivery_date
+    - description
+    - title
+    type: object
   enums.AccountRole:
     enum:
     - parent
@@ -2891,7 +3162,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List work agreements for the authenticated role
+      summary: List agreements for the authenticated role
       tags:
       - Work agreements
   /admin/contracts/{id}/settlement:
@@ -2946,7 +3217,7 @@ paths:
       - BearerAuth: []
       summary: Record an externally verified settlement, payout, or refund
       tags:
-      - Work agreements
+      - Internship agreements
   /admin/disputes/{id}/decision:
     put:
       consumes:
@@ -3696,7 +3967,8 @@ paths:
   /contracts/{id}:
     get:
       description: Available to the employer, selected job seeker, associated parent
-        or admin. A funded agreement is scheduled until its Tehran start date.
+        or admin. Versioned work returns its terms, delivery plans, collaboration
+        state and allowed actions under work and allowed_actions.
       parameters:
       - description: Contract ID
         in: path
@@ -3729,7 +4001,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Read a work agreement
+      summary: Read a work or internship agreement
       tags:
       - Work agreements
   /contracts/{id}/change-requests:
@@ -3778,7 +4050,7 @@ paths:
       - BearerAuth: []
       summary: List agreement change requests
       tags:
-      - Work agreements
+      - Internship agreements
     post:
       consumes:
       - application/json
@@ -3830,7 +4102,7 @@ paths:
       - BearerAuth: []
       summary: Propose a new agreement version
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/change-requests/{requestId}/decision:
     put:
       consumes:
@@ -3889,7 +4161,7 @@ paths:
       - BearerAuth: []
       summary: Decide an agreement change request
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/deliveries:
     get:
       parameters:
@@ -3936,7 +4208,7 @@ paths:
       - BearerAuth: []
       summary: List agreement delivery versions
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/deliveries/{deliveryId}/attachments/{attachmentId}:
     get:
       parameters:
@@ -3987,9 +4259,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Get a private delivery attachment download URL
+      summary: Get a private internship or historical work attachment download URL
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/disputes:
     get:
       parameters:
@@ -4034,7 +4306,7 @@ paths:
       - BearerAuth: []
       summary: Get the current dispute
       tags:
-      - Work agreements
+      - Internship agreements
     post:
       consumes:
       - application/json
@@ -4086,7 +4358,7 @@ paths:
       - BearerAuth: []
       summary: Open a dispute
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/payment-schedule:
     get:
       parameters:
@@ -4131,7 +4403,7 @@ paths:
       - BearerAuth: []
       summary: Get an internship payment schedule
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/ratings:
     get:
       parameters:
@@ -4178,7 +4450,7 @@ paths:
       - BearerAuth: []
       summary: List agreement ratings
       tags:
-      - Work agreements
+      - Internship agreements
     post:
       consumes:
       - application/json
@@ -4230,7 +4502,7 @@ paths:
       - BearerAuth: []
       summary: Rate the other party after completion
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/reports:
     get:
       parameters:
@@ -4277,7 +4549,7 @@ paths:
       - BearerAuth: []
       summary: List reports for an agreement
       tags:
-      - Work agreements
+      - Internship agreements
     post:
       consumes:
       - application/json
@@ -4329,7 +4601,7 @@ paths:
       - BearerAuth: []
       summary: Report an agreement problem
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/settlement:
     get:
       parameters:
@@ -4374,7 +4646,7 @@ paths:
       - BearerAuth: []
       summary: Get the current settlement
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/versions:
     get:
       parameters:
@@ -4421,7 +4693,7 @@ paths:
       - BearerAuth: []
       summary: List agreement versions
       tags:
-      - Work agreements
+      - Internship agreements
   /employer/applications:
     get:
       description: Returns applications for the authenticated employer's postings.
@@ -4716,7 +4988,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List work agreements for the authenticated role
+      summary: List agreements for the authenticated role
       tags:
       - Work agreements
   /employer/contracts/{id}/cancellation:
@@ -4757,9 +5029,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Cancel an agreement before the job seeker decides
+      summary: Cancel an internship agreement before the job seeker decides
       tags:
-      - Work agreements
+      - Internship agreements
   /employer/contracts/{id}/change-requests/{requestId}/payments:
     post:
       parameters:
@@ -4814,9 +5086,10 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Create checkout for the difference on an approved work agreement change
+      summary: Create checkout for the difference on an approved internship agreement
+        change
       tags:
-      - Work agreements
+      - Internship agreements
   /employer/contracts/{id}/deliveries/{deliveryId}/decision:
     put:
       consumes:
@@ -4875,7 +5148,7 @@ paths:
       - BearerAuth: []
       summary: Approve, request revisions, or reject a delivery
       tags:
-      - Work agreements
+      - Internship agreements
   /employer/contracts/{id}/delivery-receipts:
     post:
       consumes:
@@ -4930,7 +5203,7 @@ paths:
       - BearerAuth: []
       summary: Record an onsite or external delivery
       tags:
-      - Work agreements
+      - Internship agreements
   /employer/contracts/{id}/installments/{installmentId}/payments:
     post:
       parameters:
@@ -4987,13 +5260,11 @@ paths:
       - BearerAuth: []
       summary: Create checkout for an internship installment
       tags:
-      - Work agreements
+      - Internship agreements
   /employer/contracts/{id}/payments:
     post:
-      description: The amount comes from the work agreement. Retry the same request
-        with the same idempotency key. In local simulation mode, the same endpoint
-        returns simulated and schedules the agreement without charging or holding
-        money.
+      description: Retry the same request with the same idempotency key. Internship
+        payment simulation returns simulated and schedules the agreement.
       parameters:
       - description: Contract ID
         in: path
@@ -5040,9 +5311,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Create the employer checkout for the agreed wage
+      summary: Create employer checkout for the first internship installment
       tags:
-      - Work agreements
+      - Internship agreements
   /employer/internship-postings:
     post:
       consumes:
@@ -6597,7 +6868,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List work agreements for the authenticated role
+      summary: List agreements for the authenticated role
       tags:
       - Work agreements
   /job-seekers/contracts/{id}/cancellation:
@@ -6652,7 +6923,7 @@ paths:
       - BearerAuth: []
       summary: Cancel the agreement as the job seeker after the payment deadline
       tags:
-      - Work agreements
+      - Internship agreements
   /job-seekers/contracts/{id}/decision:
     put:
       consumes:
@@ -6699,9 +6970,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Approve or decline a work agreement as the selected job seeker
+      summary: Approve or decline an internship agreement as the selected job seeker
       tags:
-      - Work agreements
+      - Internship agreements
   /job-seekers/contracts/{id}/deliveries:
     post:
       consumes:
@@ -6756,7 +7027,7 @@ paths:
       - BearerAuth: []
       summary: Submit a delivery version as the job seeker
       tags:
-      - Work agreements
+      - Internship agreements
   /job-seekers/documents/video:
     get:
       produces:
@@ -9568,7 +9839,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List work agreements for the authenticated role
+      summary: List agreements for the authenticated role
       tags:
       - Work agreements
   /parents/contract-approvals/{id}/decision:
@@ -9617,9 +9888,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Approve or decline the selected child's work agreement
+      summary: Approve or decline the selected child's internship agreement
       tags:
-      - Work agreements
+      - Internship agreements
   /parents/forgot-password:
     post:
       consumes:
@@ -10200,8 +10471,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: The gateway is queried server-side using the attempt ID. Verified
-        timely payment schedules the work and closes the posting atomically.
+      description: The gateway verifies each attempt. A timely verified internship
+        payment is applied to the installment. Newly verified work checkouts are marked
+        for reconciliation.
       parameters:
       - description: Payment attempt identifier
         in: body
@@ -10232,9 +10504,9 @@ paths:
           description: Service Unavailable
           schema:
             $ref: '#/definitions/general.ErrorResponse'
-      summary: Reconcile a work payment with the configured gateway
+      summary: Reconcile an internship payment or historical work checkout
       tags:
-      - Work agreements
+      - Internship agreements
   /provinces:
     get:
       produces:
@@ -10261,6 +10533,677 @@ paths:
       summary: List skills
       tags:
       - Skills
+  /work-agreements/{id}/delivery-plan:
+    put:
+      consumes:
+      - application/json
+      description: Send the last reviewed base_revision (zero for the first plan).
+        Versions must use chronological dates and payment percentages totaling 100.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkPlanInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Submit an ordered delivery plan as the employer
+      tags:
+      - Work agreements
+  /work-agreements/{id}/delivery-plan/review:
+    put:
+      consumes:
+      - application/json
+      description: Send one comment per version requiring changes, keyed by its one-based
+        position in the reviewed revision.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkPlanReview'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve the plan or request changes as the job seeker
+      tags:
+      - Work agreements
+  /work-agreements/{id}/final-approval:
+    put:
+      consumes:
+      - application/json
+      description: Both parties must accept the same revision. Funding from the employer
+        wallet is attempted after all required approvals. An employer can retry this
+        request if funds become available separately.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkFinalApproval'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Accept the final agreement for the approved plan revision
+      tags:
+      - Work agreements
+  /work-agreements/{id}/parent-decision:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkParentDecision'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve or decline the final agreement for a linked child
+      tags:
+      - Work agreements
+  /work-agreements/{id}/ratings:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.AgreementRating'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read work ratings as a participant or an administrator
+      tags:
+      - Work agreements
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkRatingInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Rate a completed work collaboration once per party
+      tags:
+      - Work agreements
+  /work-agreements/{id}/terms:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkTerms'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Submit main work terms for the job seeker
+      tags:
+      - Work agreements
+  /work-agreements/{id}/terms/approval:
+    put:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve the employer’s work terms as the selected job seeker
+      tags:
+      - Work agreements
+  /work-agreements/{id}/terms/cancellation:
+    put:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Withdraw the work agreement before the job seeker approves the terms
+      tags:
+      - Work agreements
+  /work-agreements/{id}/versions/{version}/submissions/{attempt}:
+    put:
+      consumes:
+      - multipart/form-data
+      description: Use the current_version and next_attempt from the contract detail.
+        Repeat attachments for multiple files.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Version number
+        in: path
+        minimum: 1
+        name: version
+        required: true
+        type: integer
+      - description: Submission attempt
+        in: path
+        minimum: 1
+        name: attempt
+        required: true
+        type: integer
+      - description: Evidence files (PDF, PNG or JPEG)
+        in: formData
+        name: attachments
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload evidence for the current work version and attempt
+      tags:
+      - Work agreements
+  /work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Version number
+        in: path
+        minimum: 1
+        name: version
+        required: true
+        type: integer
+      - description: Submission attempt
+        in: path
+        minimum: 1
+        name: attempt
+        required: true
+        type: integer
+      - description: Attachment ID
+        in: path
+        minimum: 1
+        name: attachmentId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/general.DocumentURLResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a private download URL for work evidence
+      tags:
+      - Work agreements
+  /work-agreements/{id}/versions/{version}/submissions/{attempt}/review:
+    put:
+      consumes:
+      - application/json
+      description: Approval releases the agreed share and unlocks the next version.
+        A correction requires a comment and opens another attempt for the same version.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Version number
+        in: path
+        minimum: 1
+        name: version
+        required: true
+        type: integer
+      - description: Submission attempt
+        in: path
+        minimum: 1
+        name: attempt
+        required: true
+        type: integer
+      - description: Submission decision
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkSubmissionReview'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve the current submission or request a correction as the employer
+      tags:
+      - Work agreements
+  /work-agreements/{id}/wallet/top-up:
+    post:
+      consumes:
+      - application/json
+      description: Credits the requested amount while the wallet is short and attempts
+        to reserve the full agreed amount. The same key and amount can be retried
+        safely.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkTopUpInput'
+      - description: Stable top-up attempt key
+        in: header
+        maxLength: 128
+        name: Idempotency-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add test credit to the employer wallet for an agreement awaiting funds
+      tags:
+      - Work agreements
 produces:
 - application/json
 securityDefinitions:

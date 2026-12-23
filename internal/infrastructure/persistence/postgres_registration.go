@@ -65,6 +65,8 @@ func NewPostgresDatabase() *gorm.DB {
 			&models.JobApplicationModel{},
 			&models.WorkAgreementModel{},
 			&models.WorkPaymentModel{},
+			&models.WorkCollaborationRow{},
+			&models.JobSeekerWalletModel{},
 			&models.AgreementWorkflowRow{},
 			&models.AgreementInstallmentRow{},
 			&models.AgreementDisputeIndex{},
@@ -88,6 +90,9 @@ func NewPostgresDatabase() *gorm.DB {
 			panic(err)
 		}
 		if err := migrateLegacyEmployerTerms(db); err != nil {
+			panic(err)
+		}
+		if err := migrateWorkNegotiations(db); err != nil {
 			panic(err)
 		}
 

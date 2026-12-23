@@ -55,9 +55,24 @@ func (s *WorkAgreementService) actor(ctx context.Context, token string, role enu
 		actor.Username = username
 		return actor, err
 	case enums.RoleIndividualEmployer:
-		id, _, err := authenticateEmployer(ctx, token, s.individual, s.legal)
-		actor.ID = id
-		return actor, err
+		employer, err := s.individual.Authenticate(ctx, token)
+		if err == nil && employer != nil {
+			actor.ID = employer.Employer.ID
+			return actor, nil
+		}
+		if err != nil && !errors.Is(err, domainerrors.ErrUnauthenticated) {
+			return actor, err
+		}
+		return s.actor(ctx, token, enums.RoleLegalEmployer)
+	case enums.RoleLegalEmployer:
+		employer, err := s.legal.Authenticate(ctx, token)
+		if err != nil {
+			return actor, err
+		}
+		if employer == nil {
+			return actor, domainerrors.ErrUnauthenticated
+		}
+		actor.ID = employer.Employer.ID
 	default:
 		return actor, domainerrors.ErrUnauthenticated
 	}
@@ -135,7 +150,8 @@ func (s *WorkAgreementService) List(ctx context.Context, token string, role enum
 		return nil, err
 	}
 	switch status {
-	case "", entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingEmployerPayment, entities.AgreementScheduled,
+	case "", entities.AwaitingWorkTerms, entities.AwaitingWorkTermsApproval, entities.AwaitingWorkPlan,
+		entities.AwaitingWorkPlanReview, entities.AwaitingWorkFinalApproval, entities.AwaitingWorkFunding, entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingEmployerPayment, entities.AgreementScheduled,
 		entities.AgreementInProgress, entities.AgreementSeekerRejected, entities.AgreementParentRejected, entities.AgreementCancelled, entities.AgreementExpired, entities.AgreementCompleted, entities.AgreementEndedCancelled, entities.AgreementSeekerCancelled:
 	default:
 		return nil, domainerrors.ErrInvalidJobApplication

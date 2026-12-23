@@ -19,6 +19,24 @@ func SetUpGeneralRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 
 	agreements := app.Controllers.GeneralControllers.WorkAgreementController
 	v1.GET("/contracts/:id", agreements.Read)
+
+	work := v1.Group("/work-agreements/:id")
+	work.PUT("/terms", agreements.SubmitWorkTerms)
+	work.PUT("/terms/approval", agreements.ApproveWorkTerms)
+	work.PUT("/terms/cancellation", agreements.CancelWorkTerms)
+	work.PUT("/delivery-plan", agreements.SubmitWorkPlan)
+	work.PUT("/delivery-plan/review", agreements.ReviewWorkPlan)
+	work.PUT("/final-approval", agreements.ApproveWorkFinal)
+	work.PUT("/parent-decision", agreements.DecideWorkParent)
+	work.POST("/wallet/top-up", agreements.TopUpWorkWallet)
+	submissions := work.Group("/versions/:version/submissions/:attempt")
+	submissions.PUT("", agreements.SubmitWorkVersion)
+	submissions.PUT("/review", agreements.ReviewWorkVersion)
+	submissions.GET("/attachments/:attachmentId", agreements.WorkAttachmentURL)
+	work.POST("/ratings", agreements.RateWork)
+	work.GET("/ratings", agreements.WorkRatings)
+
+	// These workflow routes serve internships. Work uses its dedicated routes above.
 	v1.POST("/contracts/:id/change-requests", agreements.ProposeChange)
 	v1.GET("/contracts/:id/change-requests", agreements.ChangeRequests)
 	v1.PUT("/contracts/:id/change-requests/:requestId/decision", agreements.DecideChange)

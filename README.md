@@ -235,19 +235,39 @@ Use an admin JWT with these endpoints. Use the ID from the employer list for eit
 
 A review records the decision, message, reviewer, and time. Employer `/me` returns the current `review_status`, decision message, and review time. Approved employers can manage job postings. Phone-verified employers can still sign in and check their status while pending or rejected.
 
-## Work agreements and wage payments
+## Work agreements and collaboration
 
-Work postings require Gregorian `details.start_date` with `apply_deadline <= start_date <= delivery_deadline`. Internship postings also allow the start date to match the application deadline. When both dates match, the employer can select an applicant and complete the required approvals and any initial payment through the end of that day in Tehran. An agreement finalized during that day becomes `in_progress` immediately. Before selecting a worker for an older posting without a start date, edit the posting to add one. If an old posting already has competing selections without agreements, reject the old selections you do not want before confirming the chosen worker.
+Approving a work application through `PUT /v1/employer/applications/{id}/decision` reserves the applicant and returns a `contract_id`. Read `GET /v1/contracts/{id}` for the status, `allowed_actions`, and the `work` object. The three agreement stages are main terms, the delivery plan, and final approval. Dates use Gregorian `YYYY-MM-DD` and Tehran calendar days. Amounts use whole toman.
 
-An employer's application approval reserves one applicant and freezes the initial terms for either posting type. Other applicants can apply through the application deadline day in Tehran or until the posting closes. Rejecting or cancelling an unstarted agreement releases the reservation. The seeker decision and initial payment windows are 48 hours, capped at the start time or at the end of the start day when it matches the application deadline. A linked parent must consent for workers under 18. A finalized agreement becomes `in_progress` once the start time is reached.
+The actions below are relative to `/v1/work-agreements/{id}`.
 
-The **Work agreements** section in Swagger covers change requests, version history, delivery and revisions, disputes, settlement and ratings. Send `version_id` with agreement decisions if terms have been amended. To submit a delivery or record an external receipt with attachments, send `multipart/form-data` with the JSON in `delivery` and repeat the `attachments` field. The upload uses the same PDF, PNG and JPEG limits as posting attachments. Grant the storage adapter access to private `contracts/*` objects. Get a five-minute download URL from `GET /v1/contracts/{id}/deliveries/{deliveryId}/attachments/{attachmentId}`.
+| Method and path | Actor | Request |
+| --- | --- | --- |
+| `PUT /terms` | Employer | `amount_toman`, `start_date`, `delivery_deadline`, and optional `requires_parent_approval`. Minors always require a linked parent's approval. The release mode is `per_version`. |
+| `PUT /terms/approval` | Job seeker | Approves the submitted terms. |
+| `PUT /terms/cancellation` | Employer | Withdraws the agreement before the job seeker approves the terms. |
+| `PUT /delivery-plan` | Employer | `base_revision` and one or more ordered `versions`. Each version has a `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit inside the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
+| `PUT /delivery-plan/review` | Job seeker | `revision` and `decision` of `approve` or `request_changes`. Changes require `comments` with one `{version, comment}` per version being returned. Version numbers start at 1. |
+| `PUT /final-approval` | Employer and job seeker | Each sends `revision` and `accepted: true` for the approved plan. The API returns the terms and delivery plan. The frontend supplies the standard agreement clauses. |
+| `PUT /parent-decision` | Linked parent when required | `revision` and `decision` of `approve` or `reject`. |
+| `POST /wallet/top-up` | Employer | `amount_toman` and an `Idempotency-Key` header. The API adds the requested internal wallet credit when funding is short and retries funding automatically. |
+| `PUT /versions/{version}/submissions/{attempt}` | Job seeker | Multipart evidence in one or more `attachments` fields. The detail response supplies `current_version` and `next_attempt`. |
+| `PUT /versions/{version}/submissions/{attempt}/review` | Employer | `decision` of `approve` or `request_correction`. Corrections require a `comment` and open a new attempt on the same version. |
+| `GET /versions/{version}/submissions/{attempt}/attachments/{attachmentId}` | Participants or admin | Returns a five-minute private download URL. |
+| `POST /ratings` | Employer and job seeker | One rating per party after completion, with `score` from 1 to 5 and an optional `comment`. |
+| `GET /ratings` | Participants or admin | Reads the recorded scores and comments. |
 
-Create checkout with `POST /v1/employer/contracts/{id}/payments` and an `Idempotency-Key`. A terminally failed attempt can be retried with a new key. Late or mismatched verified payments are marked `requires_reconciliation`. A verified initial payment closes the posting atomically. Unpaid and end-paid internships close after the last required approval. Supported internship payment modes are `unpaid`, `monthly`, `funded_monthly`, `upfront` and `end`. The last four use the same gateway and callback as work payments. Check `GET /v1/contracts/{id}/payment-schedule` for amounts, installment IDs, and funding and payout status.
+After all required approvals, the backend attempts to reserve the entire price from the employer wallet and closes the posting when that succeeds. If the balance is short, the employer receives the balance and shortfall in the contract detail. Separate wallet credits can also cover the shortfall, after which the employer can retry final approval to reserve the amount. The wallet flow uses internal test credits and makes no external payment calls. Each approved delivery credits the job seeker's wallet and unlocks the next version. The last approval releases any rounding remainder and completes the collaboration. Evidence uses the existing private storage policy of up to five PDF, PNG, or JPEG files of up to 10 MiB each under `contracts/*`.
+
+Startup moves eligible unfunded legacy work negotiations back to the terms stage for fresh approvals. It retains the old records. Existing work that already has an outstanding checkout, delivery or case history, or a previous funding or settlement record remains available as historical contract detail. Review open legacy agreements and reconcile any external payments before retiring the legacy operational process. The former change-request, receipt, dispute, settlement and checkout mutations accept internship agreements only.
+
+## Internship agreements and stipend payments
+
+For an internship, create checkout with `POST /v1/employer/contracts/{id}/payments` and an `Idempotency-Key`. A terminally failed attempt can be retried with a new key. Late or mismatched verified payments are marked `requires_reconciliation`. A verified initial payment closes the posting atomically. Unpaid and end-paid internships close after the last required approval. Supported internship payment modes are `unpaid`, `monthly`, `funded_monthly`, `upfront` and `end`. The last four use the internship payment gateway and callback. Check `GET /v1/contracts/{id}/payment-schedule` for amounts, installment IDs, and funding and payout status.
 
 The admin settlement API records transfers confirmed by an external financial workflow. Supply the actual transfer reference for a successful payout or refund. A failed transfer can be recorded and retried. The gateway adapter processes incoming payments only.
 
-For local tests, set `WORK_PAYMENT_SIMULATION=true` with both gateway credentials empty. On an agreement awaiting employer payment, the same checkout endpoint returns `status: simulated` and schedules the work without contacting a gateway. No actual payment or held amount is recorded. Retrying for the same agreement returns the existing simulation. Use this mode only with test data.
+For local tests, set `WORK_PAYMENT_SIMULATION=true` with both gateway credentials empty. On an agreement awaiting employer payment, the same checkout endpoint returns `status: simulated` and schedules the internship without contacting a gateway. No actual payment or held amount is recorded. Retrying for the same agreement returns the existing simulation. Use this mode only with test data.
 
 The payment adapter requires `WORK_PAYMENT_GATEWAY_URL` (an HTTPS service base URL) and `WORK_PAYMENT_GATEWAY_TOKEN` (the private bearer token for that service). Its contract is:
 

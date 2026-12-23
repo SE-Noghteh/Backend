@@ -28,7 +28,9 @@ type WorkAgreementRow struct {
 	HeldAmountToman        int64
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
-	OpportunityType        entities.JobPostingType `gorm:"not null;default:work"`
+	VersionedWork          bool                            `gorm:"not null;default:false"`
+	Work                   *entities.WorkCollaborationView `gorm:"-"`
+	OpportunityType        entities.JobPostingType         `gorm:"not null;default:work"`
 	PaymentMode            entities.InternshipPaymentMode
 	EndsAt                 *time.Time
 	SeekerDecisionDeadline *time.Time

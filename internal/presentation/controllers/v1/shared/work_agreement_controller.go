@@ -47,8 +47,8 @@ func agreementAccess(ctx *gin.Context) (string, uint64, bool) {
 }
 
 // Read godoc
-// @Summary Read a work agreement
-// @Description Available to the employer, selected job seeker, associated parent or admin. A funded agreement is scheduled until its Tehran start date.
+// @Summary Read a work or internship agreement
+// @Description Available to the employer, selected job seeker, associated parent or admin. Versioned work returns its terms, delivery plans, collaboration state and allowed actions under work and allowed_actions.
 // @Tags Work agreements
 // @Security BearerAuth
 // @Produce json
@@ -61,13 +61,14 @@ func (c *WorkAgreementController) Read(ctx *gin.Context) {
 	if !ok {
 		return
 	}
+	ctx.Header("Cache-Control", "no-store")
 	agreement, err := c.service.Read(ctx.Request.Context(), token, id)
 	respondJobApplication(ctx, http.StatusOK, agreement, err)
 }
 
 // SeekerDecision godoc
-// @Summary Approve or decline a work agreement as the selected job seeker
-// @Tags Work agreements
+// @Summary Approve or decline an internship agreement as the selected job seeker
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -81,8 +82,8 @@ func (c *WorkAgreementController) SeekerDecision(ctx *gin.Context) {
 }
 
 // ParentDecision godoc
-// @Summary Approve or decline the selected child's work agreement
-// @Tags Work agreements
+// @Summary Approve or decline the selected child's internship agreement
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -109,8 +110,8 @@ func (c *WorkAgreementController) decide(ctx *gin.Context, role enums.AccountRol
 }
 
 // Cancel godoc
-// @Summary Cancel an agreement before the job seeker decides
-// @Tags Work agreements
+// @Summary Cancel an internship agreement before the job seeker decides
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -127,9 +128,9 @@ func (c *WorkAgreementController) Cancel(ctx *gin.Context) {
 }
 
 // Pay godoc
-// @Summary Create the employer checkout for the agreed wage
-// @Description The amount comes from the work agreement. Retry the same request with the same idempotency key. In local simulation mode, the same endpoint returns simulated and schedules the agreement without charging or holding money.
-// @Tags Work agreements
+// @Summary Create employer checkout for the first internship installment
+// @Description Retry the same request with the same idempotency key. Internship payment simulation returns simulated and schedules the agreement.
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -147,9 +148,9 @@ func (c *WorkAgreementController) Pay(ctx *gin.Context) {
 }
 
 // Callback godoc
-// @Summary Reconcile a work payment with the configured gateway
-// @Description The gateway is queried server-side using the attempt ID. Verified timely payment schedules the work and closes the posting atomically.
-// @Tags Work agreements
+// @Summary Reconcile an internship payment or historical work checkout
+// @Description The gateway verifies each attempt. A timely verified internship payment is applied to the installment. Newly verified work checkouts are marked for reconciliation.
+// @Tags Internship agreements
 // @Accept json
 // @Produce json
 // @Param request body paymentCallbackRequest true "Payment attempt identifier"
@@ -170,7 +171,7 @@ func (c *WorkAgreementController) Callback(ctx *gin.Context) {
 }
 
 // SeekerList godoc
-// @Summary List work agreements for the authenticated role
+// @Summary List agreements for the authenticated role
 // @Tags Work agreements
 // @Security BearerAuth
 // @Produce json
@@ -185,7 +186,7 @@ func (c *WorkAgreementController) SeekerList(ctx *gin.Context) {
 }
 
 // ParentList godoc
-// @Summary List work agreements for the authenticated role
+// @Summary List agreements for the authenticated role
 // @Tags Work agreements
 // @Security BearerAuth
 // @Produce json
@@ -200,7 +201,7 @@ func (c *WorkAgreementController) ParentList(ctx *gin.Context) {
 }
 
 // EmployerList godoc
-// @Summary List work agreements for the authenticated role
+// @Summary List agreements for the authenticated role
 // @Tags Work agreements
 // @Security BearerAuth
 // @Produce json
@@ -215,7 +216,7 @@ func (c *WorkAgreementController) EmployerList(ctx *gin.Context) {
 }
 
 // AdminList godoc
-// @Summary List work agreements for the authenticated role
+// @Summary List agreements for the authenticated role
 // @Tags Work agreements
 // @Security BearerAuth
 // @Produce json

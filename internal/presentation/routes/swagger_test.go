@@ -96,8 +96,11 @@ func TestSwaggerV1Contract(t *testing.T) {
 			}
 			for method, raw := range methods {
 				expectedTag := expected
-				if strings.Contains(path, "/contracts") || strings.Contains(path, "/contract-approvals") {
+				switch {
+				case path == "/admin/contracts", path == "/job-seekers/contracts", path == "/parents/contract-approvals":
 					expectedTag = "Work agreements"
+				case strings.Contains(path, "/contracts/"), strings.Contains(path, "/contract-approvals/"):
+					expectedTag = "Internship agreements"
 				}
 				if strings.HasSuffix(path, "/signup/status") || (strings.HasSuffix(path, "/signup") && (method == "get" || method == "put")) {
 					expectedTag = "Signup review"
