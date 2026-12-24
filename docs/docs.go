@@ -29,13 +29,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Use the status filter to find active or historical contracts.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Work agreements"
+                    "Admin"
                 ],
-                "summary": "List agreements for the authenticated role",
+                "summary": "List work and internship contracts across accounts",
                 "parameters": [
                     {
                         "type": "string",
@@ -1550,14 +1551,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Available to the employer, selected job seeker, associated parent or admin. Versioned work returns its terms, delivery plans, collaboration state and allowed actions under work and allowed_actions.",
+                "description": "Available to the employer, selected job seeker, associated parent or admin. Use the role-specific work agreement and collaboration details for the current work flow.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Work agreements"
+                    "Internship agreements"
                 ],
-                "summary": "Read a work or internship agreement",
+                "summary": "Read an internship contract or a work contract from the shared contract list",
                 "parameters": [
                     {
                         "minimum": 1,
@@ -3030,13 +3031,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Includes internship and work contracts. Use the dedicated work lists for the current work flow.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Work agreements"
+                    "Internship agreements"
                 ],
-                "summary": "List agreements for the authenticated role",
+                "summary": "List the signed-in employer’s shared contracts",
                 "parameters": [
                     {
                         "type": "string",
@@ -6856,13 +6858,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Includes internship and work contracts. Use the dedicated work lists for the current work flow.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Work agreements"
+                    "Internship agreements"
                 ],
-                "summary": "List agreements for the authenticated role",
+                "summary": "List the signed-in job seeker’s shared contracts",
                 "parameters": [
                     {
                         "type": "string",
@@ -12111,13 +12114,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Use status=pending to find agreements waiting for parental approval.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Work agreements"
+                    "Parents"
                 ],
-                "summary": "List agreements for the authenticated role",
+                "summary": "List contract approvals for linked children",
                 "parameters": [
                     {
                         "type": "string",

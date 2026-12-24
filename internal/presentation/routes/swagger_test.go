@@ -81,6 +81,10 @@ func TestSwaggerV1Contract(t *testing.T) {
 			switch {
 			case strings.HasSuffix(path, "/forgot-password"), strings.HasSuffix(path, "/verify-reset-otp"), strings.HasSuffix(path, "/reset-password"):
 				expected = "Password reset"
+			case path == "/contracts/{id}", path == "/employer/contracts", path == "/job-seekers/contracts":
+				expected = "Internship agreements"
+			case strings.HasPrefix(path, "/employer/applications"):
+				expected = "Job applications"
 			case strings.HasPrefix(path, "/employer/work-collaborations"):
 				expected = "Employer work collaborations"
 			case strings.HasPrefix(path, "/job-seekers/work-collaborations"):
@@ -110,10 +114,7 @@ func TestSwaggerV1Contract(t *testing.T) {
 			}
 			for method, raw := range methods {
 				expectedTag := expected
-				switch {
-				case path == "/admin/contracts", path == "/job-seekers/contracts", path == "/parents/contract-approvals":
-					expectedTag = "Work agreements"
-				case strings.Contains(path, "/contracts/"), strings.Contains(path, "/contract-approvals/"):
+				if strings.Contains(path, "/contracts/") || strings.Contains(path, "/contract-approvals/") {
 					expectedTag = "Internship agreements"
 				}
 				if strings.HasSuffix(path, "/signup/status") || (strings.HasSuffix(path, "/signup") && (method == "get" || method == "put")) {

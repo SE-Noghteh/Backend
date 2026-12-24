@@ -3341,6 +3341,7 @@ info:
 paths:
   /admin/contracts:
     get:
+      description: Use the status filter to find active or historical contracts.
       parameters:
       - description: Filter by agreement status
         in: query
@@ -3382,9 +3383,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List agreements for the authenticated role
+      summary: List work and internship contracts across accounts
       tags:
-      - Work agreements
+      - Admin
   /admin/contracts/{id}/settlement:
     post:
       consumes:
@@ -4361,8 +4362,8 @@ paths:
   /contracts/{id}:
     get:
       description: Available to the employer, selected job seeker, associated parent
-        or admin. Versioned work returns its terms, delivery plans, collaboration
-        state and allowed actions under work and allowed_actions.
+        or admin. Use the role-specific work agreement and collaboration details for
+        the current work flow.
       parameters:
       - description: Contract ID
         in: path
@@ -4395,9 +4396,10 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Read a work or internship agreement
+      summary: Read an internship contract or a work contract from the shared contract
+        list
       tags:
-      - Work agreements
+      - Internship agreements
   /contracts/{id}/change-requests:
     get:
       parameters:
@@ -5341,6 +5343,8 @@ paths:
       - Job applications
   /employer/contracts:
     get:
+      description: Includes internship and work contracts. Use the dedicated work
+        lists for the current work flow.
       parameters:
       - description: Filter by agreement status
         in: query
@@ -5382,9 +5386,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List agreements for the authenticated role
+      summary: List the signed-in employer’s shared contracts
       tags:
-      - Work agreements
+      - Internship agreements
   /employer/contracts/{id}/cancellation:
     put:
       parameters:
@@ -7923,6 +7927,8 @@ paths:
       - Job seekers
   /job-seekers/contracts:
     get:
+      description: Includes internship and work contracts. Use the dedicated work
+        lists for the current work flow.
       parameters:
       - description: Filter by agreement status
         in: query
@@ -7964,9 +7970,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List agreements for the authenticated role
+      summary: List the signed-in job seeker’s shared contracts
       tags:
-      - Work agreements
+      - Internship agreements
   /job-seekers/contracts/{id}/cancellation:
     put:
       consumes:
@@ -11496,6 +11502,7 @@ paths:
       - Parents
   /parents/contract-approvals:
     get:
+      description: Use status=pending to find agreements waiting for parental approval.
       parameters:
       - description: Filter by agreement status (pending is shorthand for awaiting_parent_approval)
         in: query
@@ -11537,9 +11544,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List agreements for the authenticated role
+      summary: List contract approvals for linked children
       tags:
-      - Work agreements
+      - Parents
   /parents/contract-approvals/{id}/decision:
     put:
       consumes:

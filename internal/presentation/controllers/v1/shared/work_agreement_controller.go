@@ -47,9 +47,9 @@ func agreementAccess(ctx *gin.Context) (string, uint64, bool) {
 }
 
 // Read godoc
-// @Summary Read a work or internship agreement
-// @Description Available to the employer, selected job seeker, associated parent or admin. Versioned work returns its terms, delivery plans, collaboration state and allowed actions under work and allowed_actions.
-// @Tags Work agreements
+// @Summary Read an internship contract or a work contract from the shared contract list
+// @Description Available to the employer, selected job seeker, associated parent or admin. Use the role-specific work agreement and collaboration details for the current work flow.
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -171,8 +171,9 @@ func (c *WorkAgreementController) Callback(ctx *gin.Context) {
 }
 
 // SeekerList godoc
-// @Summary List agreements for the authenticated role
-// @Tags Work agreements
+// @Summary List the signed-in job seeker’s shared contracts
+// @Description Includes internship and work contracts. Use the dedicated work lists for the current work flow.
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param status query string false "Filter by agreement status"
@@ -186,8 +187,9 @@ func (c *WorkAgreementController) SeekerList(ctx *gin.Context) {
 }
 
 // ParentList godoc
-// @Summary List agreements for the authenticated role
-// @Tags Work agreements
+// @Summary List contract approvals for linked children
+// @Description Use status=pending to find agreements waiting for parental approval.
+// @Tags Parents
 // @Security BearerAuth
 // @Produce json
 // @Param status query string false "Filter by agreement status (pending is shorthand for awaiting_parent_approval)"
@@ -201,8 +203,9 @@ func (c *WorkAgreementController) ParentList(ctx *gin.Context) {
 }
 
 // EmployerList godoc
-// @Summary List agreements for the authenticated role
-// @Tags Work agreements
+// @Summary List the signed-in employer’s shared contracts
+// @Description Includes internship and work contracts. Use the dedicated work lists for the current work flow.
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param status query string false "Filter by agreement status"
@@ -216,8 +219,9 @@ func (c *WorkAgreementController) EmployerList(ctx *gin.Context) {
 }
 
 // AdminList godoc
-// @Summary List agreements for the authenticated role
-// @Tags Work agreements
+// @Summary List work and internship contracts across accounts
+// @Description Use the status filter to find active or historical contracts.
+// @Tags Admin
 // @Security BearerAuth
 // @Produce json
 // @Param status query string false "Filter by agreement status"

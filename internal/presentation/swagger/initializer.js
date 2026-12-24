@@ -41,9 +41,9 @@ window.onload = function () {
 
   const tagOrder = [
     "Job seekers", "Parents", "Individual employers", "Legal employers",
-    "Employer work agreements", "Job seeker work agreements", "Parent work agreements", "Admin work agreements",
+    "Job applications", "Employer work agreements", "Job seeker work agreements", "Parent work agreements", "Admin work agreements",
     "Employer work collaborations", "Job seeker work collaborations", "Admin work collaborations",
-    "Password reset", "Admin", "Signup review",
+    "Internship agreements", "Password reset", "Admin", "Signup review",
   ];
   const workFlowOrder = {
     "employer/work-agreements": [
@@ -72,6 +72,14 @@ window.onload = function () {
     ],
   };
   const operationOrder = [
+    "get /employer/applications",
+    "get /employer/applications/{id}",
+    "get /employer/applications/{id}/resume",
+    "get /employer/applications/{id}/portfolio",
+    "put /employer/applications/{id}/decision",
+    "get /employer/contracts",
+    "get /job-seekers/contracts",
+    "get /contracts/{id}",
     ...Object.entries(workFlowOrder).flatMap(([group, operations]) =>
       operations.map(operation => {
         const [method, suffix = ""] = operation.split(" ");
@@ -101,6 +109,7 @@ window.onload = function () {
     "get /parents/children",
     "get /parents/connection-requests",
     "post /parents/connection-requests/{job_seeker_id}/decision",
+    "get /parents/contract-approvals",
     "post /parents/logout",
     ...["individual-employers", "legal-employers"].flatMap(group => [
       "get /" + group + "/signup-options",
@@ -132,6 +141,7 @@ window.onload = function () {
     "get /admin/employers/{id}",
     "get /admin/employers/{id}/documents/{kind}",
     "post /admin/employers/{id}/review",
+    "get /admin/contracts",
   ];
   function rank(list, key) {
     const index = list.indexOf(key);
