@@ -108,10 +108,18 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 		seekerAuth := service.NewJobSeekerAuthService(uow, hasher, tokens)
 		gateway := &testWorkGateway{}
 		agreements := service.NewWorkAgreementService(uow, individualService, legalService, seekerAuth, service.NewParentAccountService(uow, hasher, tokens), admin, gateway, storage, media.NewValidator())
+		chatFixture := &workChatFixtureService{WorkAgreementService: agreements}
+		router.Use(func(ctx *gin.Context) {
+			if !strings.EqualFold(ctx.GetHeader("Upgrade"), "websocket") && !strings.HasSuffix(ctx.Request.URL.Path, "/chat/messages") {
+				chatFixture.mu.Lock()
+				defer chatFixture.mu.Unlock()
+			}
+			ctx.Next()
+		})
 		routes.SetUpRoutes(router, &wire.Application{AdminService: admin, JobSeekerAuthService: seekerAuth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
 			AdminController:                adminapi.NewAdminController(admin),
 			JobApplicationController:       shared.NewJobApplicationController(postingService),
-			WorkAgreementController:        shared.NewWorkAgreementController(agreements),
+			WorkAgreementController:        shared.NewWorkAgreementController(chatFixture),
 			IndividualEmployerController:   employerapi.NewIndividualEmployerController(individualService),
 			LegalEmployerController:        employerapi.NewLegalEmployerController(legalService),
 			EmployerJobPostingController:   employerapi.NewEmployerJobPostingController(postingService),

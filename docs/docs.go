@@ -1281,7 +1281,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/admin/work-agreements/{id}/ratings": {
+        "/admin/work-collaborations/{id}": {
             "get": {
                 "security": [
                     {
@@ -1292,7 +1292,65 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Admin work agreements"
+                    "Admin work collaborations"
+                ],
+                "summary": "Read a work collaboration after final approval",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/work-collaborations/{id}/ratings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin work collaborations"
                 ],
                 "summary": "Read work ratings as a participant or an administrator",
                 "parameters": [
@@ -1342,7 +1400,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/admin/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}": {
+        "/admin/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}": {
             "get": {
                 "security": [
                     {
@@ -1354,7 +1412,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Admin work agreements"
+                    "Admin work collaborations"
                 ],
                 "summary": "Get a private download URL for work evidence",
                 "parameters": [
@@ -4568,6 +4626,115 @@ const docTemplate = `{
                 }
             }
         },
+        "/employer/work-agreements/{id}/chat/messages": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer work agreements"
+                ],
+                "summary": "Read employer work chat history",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Fetch messages older than this message ID",
+                        "name": "before_id",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 50,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkChatPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/work-agreements/{id}/chat/ws": {
+            "get": {
+                "description": "After upgrading, send an auth frame with the employer access token and optional after_id. The connection is available from applicant selection through the end of the collaboration.",
+                "tags": [
+                    "Employer work agreements"
+                ],
+                "summary": "Connect to employer work chat using WebSocket",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "101": {
+                        "description": "Switching Protocols"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/employer/work-agreements/{id}/delivery-plan": {
             "put": {
                 "security": [
@@ -4652,7 +4819,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Both parties must accept the same revision. Funding from the employer wallet is attempted after all required approvals. An employer can retry this request if funds become available separately.",
+                "description": "Both parties must accept the same revision. After all required approvals, the response includes collaboration_path and funding from the employer wallet is attempted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4679,141 +4846,6 @@ const docTemplate = `{
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/entities.WorkFinalApproval"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/shared.WorkAgreementResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/employer/work-agreements/{id}/ratings": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Employer work agreements"
-                ],
-                "summary": "Read work ratings as a participant or an administrator",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Contract ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/shared.WorkRatingResponse"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Employer work agreements"
-                ],
-                "summary": "Rate a completed work collaboration once per party",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Contract ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Request",
-                        "name": "input",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/entities.WorkRatingInput"
                         }
                     }
                 ],
@@ -4997,7 +5029,270 @@ const docTemplate = `{
                 }
             }
         },
-        "/employer/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}": {
+        "/employer/work-collaborations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer work collaborations"
+                ],
+                "summary": "List work collaborations for the signed-in account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Collaboration status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/shared.WorkAgreementSummaryResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/work-collaborations/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer work collaborations"
+                ],
+                "summary": "Read a work collaboration after final approval",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/work-collaborations/{id}/ratings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer work collaborations"
+                ],
+                "summary": "Read work ratings as a participant or an administrator",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/shared.WorkRatingResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer work collaborations"
+                ],
+                "summary": "Rate a completed work collaboration once per party",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkRatingInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}": {
             "get": {
                 "security": [
                     {
@@ -5009,7 +5304,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Employer work agreements"
+                    "Employer work collaborations"
                 ],
                 "summary": "Get a private download URL for work evidence",
                 "parameters": [
@@ -5086,7 +5381,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/employer/work-agreements/{id}/versions/{version}/submissions/{attempt}/review": {
+        "/employer/work-collaborations/{id}/versions/{version}/submissions/{attempt}/review": {
             "put": {
                 "security": [
                     {
@@ -5101,7 +5396,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Employer work agreements"
+                    "Employer work collaborations"
                 ],
                 "summary": "Approve the current submission or request a correction as the employer",
                 "parameters": [
@@ -5143,7 +5438,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/shared.WorkAgreementResponse"
+                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
                         }
                     },
                     "400": {
@@ -5179,14 +5474,14 @@ const docTemplate = `{
                 }
             }
         },
-        "/employer/work-agreements/{id}/wallet/top-up": {
+        "/employer/work-collaborations/{id}/wallet/top-up": {
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Credits the requested amount while the wallet is short and attempts to reserve the full agreed amount. The same key and amount can be retried safely.",
+                "description": "Credits the requested amount while the wallet is short and attempts to reserve the full agreed price. Send amount_toman of 0 to retry with the existing balance. Reuse the same key and amount when retrying.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5194,7 +5489,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Employer work agreements"
+                    "Employer work collaborations"
                 ],
                 "summary": "Add test credit to the employer wallet for an agreement awaiting funds",
                 "parameters": [
@@ -5228,7 +5523,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/shared.WorkAgreementResponse"
+                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
                         }
                     },
                     "400": {
@@ -9486,6 +9781,115 @@ const docTemplate = `{
                 }
             }
         },
+        "/job-seekers/work-agreements/{id}/chat/messages": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker work agreements"
+                ],
+                "summary": "Read job seeker work chat history",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Fetch messages older than this message ID",
+                        "name": "before_id",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 50,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkChatPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/work-agreements/{id}/chat/ws": {
+            "get": {
+                "description": "After upgrading, send an auth frame with the job seeker access token and optional after_id. The connection is available immediately after selection.",
+                "tags": [
+                    "Job seeker work agreements"
+                ],
+                "summary": "Connect to job seeker work chat using WebSocket",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "101": {
+                        "description": "Switching Protocols"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/job-seekers/work-agreements/{id}/delivery-plan/review": {
             "put": {
                 "security": [
@@ -9570,7 +9974,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Both parties must accept the same revision. Funding from the employer wallet is attempted after all required approvals. An employer can retry this request if funds become available separately.",
+                "description": "Both parties must accept the same revision. After all required approvals, the response includes collaboration_path and funding from the employer wallet is attempted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9597,141 +10001,6 @@ const docTemplate = `{
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/entities.WorkFinalApproval"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/shared.WorkAgreementResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/job-seekers/work-agreements/{id}/ratings": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Job seeker work agreements"
-                ],
-                "summary": "Read work ratings as a participant or an administrator",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Contract ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/shared.WorkRatingResponse"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Job seeker work agreements"
-                ],
-                "summary": "Rate a completed work collaboration once per party",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Contract ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Request",
-                        "name": "input",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/entities.WorkRatingInput"
                         }
                     }
                 ],
@@ -9839,7 +10108,270 @@ const docTemplate = `{
                 }
             }
         },
-        "/job-seekers/work-agreements/{id}/versions/{version}/submissions/{attempt}": {
+        "/job-seekers/work-collaborations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker work collaborations"
+                ],
+                "summary": "List work collaborations for the signed-in account",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Collaboration status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/shared.WorkAgreementSummaryResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/work-collaborations/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker work collaborations"
+                ],
+                "summary": "Read a work collaboration after final approval",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/work-collaborations/{id}/ratings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker work collaborations"
+                ],
+                "summary": "Read work ratings as a participant or an administrator",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/shared.WorkRatingResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker work collaborations"
+                ],
+                "summary": "Rate a completed work collaboration once per party",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkRatingInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/work-collaborations/{id}/versions/{version}/submissions/{attempt}": {
             "put": {
                 "security": [
                     {
@@ -9854,7 +10386,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Job seeker work agreements"
+                    "Job seeker work collaborations"
                 ],
                 "summary": "Upload evidence for the current work version and attempt",
                 "parameters": [
@@ -9894,7 +10426,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/shared.WorkAgreementResponse"
+                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
                         }
                     },
                     "400": {
@@ -9942,7 +10474,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/job-seekers/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}": {
+        "/job-seekers/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}": {
             "get": {
                 "security": [
                     {
@@ -9954,7 +10486,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Job seeker work agreements"
+                    "Job seeker work collaborations"
                 ],
                 "summary": "Get a private download URL for work evidence",
                 "parameters": [
@@ -14652,12 +15184,6 @@ const docTemplate = `{
         "entities.WorkAgreementStatus": {
             "type": "string",
             "enum": [
-                "awaiting_work_terms",
-                "awaiting_work_terms_approval",
-                "awaiting_work_delivery_plan",
-                "awaiting_work_delivery_plan_review",
-                "awaiting_work_final_approval",
-                "awaiting_work_funding",
                 "awaiting_job_seeker_approval",
                 "awaiting_parent_approval",
                 "awaiting_employer_payment",
@@ -14669,15 +15195,15 @@ const docTemplate = `{
                 "expired",
                 "completed",
                 "cancelled",
-                "cancelled_by_job_seeker"
+                "cancelled_by_job_seeker",
+                "awaiting_work_terms",
+                "awaiting_work_terms_approval",
+                "awaiting_work_delivery_plan",
+                "awaiting_work_delivery_plan_review",
+                "awaiting_work_final_approval",
+                "awaiting_work_funding"
             ],
             "x-enum-varnames": [
-                "AwaitingWorkTerms",
-                "AwaitingWorkTermsApproval",
-                "AwaitingWorkPlan",
-                "AwaitingWorkPlanReview",
-                "AwaitingWorkFinalApproval",
-                "AwaitingWorkFunding",
                 "AwaitingSeekerApproval",
                 "AwaitingParentApproval",
                 "AwaitingEmployerPayment",
@@ -14689,8 +15215,55 @@ const docTemplate = `{
                 "AgreementExpired",
                 "AgreementCompleted",
                 "AgreementEndedCancelled",
-                "AgreementSeekerCancelled"
+                "AgreementSeekerCancelled",
+                "AwaitingWorkTerms",
+                "AwaitingWorkTermsApproval",
+                "AwaitingWorkPlan",
+                "AwaitingWorkPlanReview",
+                "AwaitingWorkFinalApproval",
+                "AwaitingWorkFunding"
             ]
+        },
+        "entities.WorkChatMessage": {
+            "type": "object",
+            "properties": {
+                "client_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "sender": {
+                    "type": "string",
+                    "enum": [
+                        "employer",
+                        "job_seeker"
+                    ]
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.WorkChatPage": {
+            "type": "object",
+            "properties": {
+                "can_send": {
+                    "type": "boolean"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.WorkChatMessage"
+                    }
+                },
+                "next_before_id": {
+                    "type": "integer"
+                }
+            }
         },
         "entities.WorkCollaborationView": {
             "type": "object",
@@ -15055,7 +15628,8 @@ const docTemplate = `{
             ],
             "properties": {
                 "amount_toman": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 }
             }
         },
@@ -16890,14 +17464,11 @@ const docTemplate = `{
                         "$ref": "#/definitions/shared.WorkActionResponse"
                     }
                 },
-                "current_version": {
-                    "type": "integer"
+                "chat": {
+                    "$ref": "#/definitions/shared.WorkChatLinks"
                 },
-                "deliveries": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/shared.WorkDeliveryResponse"
-                    }
+                "collaboration_path": {
+                    "type": "string"
                 },
                 "delivery_plan": {
                     "$ref": "#/definitions/shared.WorkPlanResponse"
@@ -16905,16 +17476,7 @@ const docTemplate = `{
                 "final_approvals": {
                     "$ref": "#/definitions/shared.WorkApprovalsResponse"
                 },
-                "funding": {
-                    "$ref": "#/definitions/shared.WorkFundingResponse"
-                },
-                "held_toman": {
-                    "type": "integer"
-                },
                 "id": {
-                    "type": "integer"
-                },
-                "released_toman": {
                     "type": "integer"
                 },
                 "status": {
@@ -16950,6 +17512,64 @@ const docTemplate = `{
                 },
                 "job_seeker": {
                     "type": "boolean"
+                }
+            }
+        },
+        "shared.WorkChatLinks": {
+            "type": "object",
+            "properties": {
+                "history_path": {
+                    "type": "string"
+                },
+                "websocket_path": {
+                    "type": "string"
+                }
+            }
+        },
+        "shared.WorkCollaborationResponse": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/shared.WorkActionResponse"
+                    }
+                },
+                "chat": {
+                    "$ref": "#/definitions/shared.WorkChatLinks"
+                },
+                "current_version": {
+                    "type": "integer"
+                },
+                "deliveries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/shared.WorkDeliveryResponse"
+                    }
+                },
+                "delivery_plan": {
+                    "$ref": "#/definitions/shared.WorkPlanResponse"
+                },
+                "funding": {
+                    "$ref": "#/definitions/shared.WorkFundingResponse"
+                },
+                "held_toman": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "released_toman": {
+                    "type": "integer"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.WorkAgreementStatus"
+                },
+                "terms": {
+                    "$ref": "#/definitions/shared.WorkTermsResponse"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },

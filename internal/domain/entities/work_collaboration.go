@@ -1,6 +1,9 @@
 package entities
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 const (
 	AwaitingWorkTerms         WorkAgreementStatus = "awaiting_work_terms"
@@ -10,6 +13,22 @@ const (
 	AwaitingWorkFinalApproval WorkAgreementStatus = "awaiting_work_final_approval"
 	AwaitingWorkFunding       WorkAgreementStatus = "awaiting_work_funding"
 )
+
+type AgreementListScope uint8
+
+const (
+	AllAgreements AgreementListScope = iota
+	WorkNegotiations
+	WorkCollaborations
+)
+
+func WorkCollaborationStatuses() []WorkAgreementStatus {
+	return []WorkAgreementStatus{AwaitingWorkFunding, AgreementScheduled, AgreementInProgress, AgreementCompleted}
+}
+
+func (a WorkAgreement) HasWorkCollaboration() bool {
+	return a.VersionedWork && slices.Contains(WorkCollaborationStatuses(), a.Status)
+}
 
 type WorkReleaseMode string
 
@@ -95,7 +114,7 @@ type WorkRatingInput struct {
 }
 
 type WorkTopUpInput struct {
-	AmountToman int64 `json:"amount_toman" binding:"required,gt=0"`
+	AmountToman *int64 `json:"amount_toman" binding:"required,min=0"`
 }
 
 type WorkCollaboration struct {

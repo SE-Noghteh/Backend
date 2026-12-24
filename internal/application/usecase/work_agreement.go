@@ -9,6 +9,10 @@ import (
 )
 
 type WorkAgreementService interface {
+	WorkChatActor(context.Context, string, enums.AccountRole) (entities.AgreementActor, error)
+	WorkChatMessages(context.Context, entities.AgreementActor, uint64, entities.WorkChatQuery) (*entities.WorkChatPage, error)
+	SendWorkChatMessage(context.Context, entities.AgreementActor, uint64, string, string) (*entities.WorkChatMessage, error)
+
 	ReadWork(context.Context, string, enums.AccountRole, uint64) (*entities.WorkAgreement, error)
 	ApplyWorkAction(context.Context, string, enums.AccountRole, uint64, entities.WorkAction, entities.WorkActionInput) (*entities.WorkAgreement, error)
 	SubmitWorkVersion(context.Context, string, uint64, int, int, []ports.UploadFile) (*entities.WorkAgreement, error)
@@ -25,7 +29,7 @@ type WorkAgreementService interface {
 
 	JobSeekerCollaborations(context.Context, string, entities.JobSeekerCollaborationFilters) (*entities.JobSeekerCollaborationPage, error)
 	Read(context.Context, string, uint64) (*entities.WorkAgreement, error)
-	List(context.Context, string, enums.AccountRole, entities.WorkAgreementStatus, int, int, bool) ([]entities.WorkAgreement, error)
+	List(context.Context, string, enums.AccountRole, entities.WorkAgreementStatus, int, int, entities.AgreementListScope) ([]entities.WorkAgreement, error)
 	Decide(context.Context, string, enums.AccountRole, uint64, entities.JobApplicationDecision, string, uint64) (*entities.WorkAgreement, error)
 	Pay(context.Context, string, uint64, string) (*entities.WorkPayment, error)
 	Confirm(context.Context, string) (*entities.WorkPayment, error)

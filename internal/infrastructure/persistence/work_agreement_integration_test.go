@@ -174,6 +174,10 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 		}
 		return fmt.Sprintf("/v1/%s/work-agreements/%d", group, selected.ContractID)
 	}
+	collaborationPath := func(auth string) string {
+		return strings.Replace(workPath(auth), "/work-agreements/", "/work-collaborations/", 1)
+	}
+
 	contractPath := fmt.Sprintf("/v1/contracts/%d", selected.ContractID)
 	put := func(path, body, auth string, status int) {
 		t.Helper()
@@ -183,18 +187,23 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	var draft map[string]json.RawMessage
 	call(http.MethodGet, workPath(employer), "", employer, http.StatusOK, &draft)
 	var actions []shared.WorkActionResponse
-	if err := json.Unmarshal(draft["actions"], &actions); err != nil || len(draft) != 4 ||
+	if err := json.Unmarshal(draft["actions"], &actions); err != nil || len(draft) != 5 ||
 		len(actions) != 2 || actions[0].Method != http.MethodPut || actions[0].Path != workPath(employer)+"/terms" {
 		t.Fatalf("unexpected employer draft response: %+v, actions %+v (%v)", draft, actions, err)
 	}
 	var seekerDraft shared.WorkAgreementResponse
 	call(http.MethodGet, workPath(minor), "", minor, http.StatusOK, &seekerDraft)
+	if seekerDraft.Chat == nil || seekerDraft.Chat.WebSocketPath != workPath(minor)+"/chat/ws" {
+		t.Fatalf("chat unavailable at applicant selection: %+v", seekerDraft.Chat)
+	}
 	if seekerDraft.Actions == nil || len(seekerDraft.Actions) != 0 {
 		t.Fatalf("job seeker should have no action before terms are submitted: %+v", seekerDraft.Actions)
 	}
 	call(http.MethodGet, workPath(employer), "", minor, http.StatusUnauthorized, nil)
 	call(http.MethodGet, workPath(minor), "", employer, http.StatusUnauthorized, nil)
 	call(http.MethodGet, workPath(other), "", other, http.StatusNotFound, nil)
+	call(http.MethodGet, collaborationPath(employer), "", employer, http.StatusNotFound, nil)
+	call(http.MethodGet, collaborationPath(minor)+"/ratings", "", minor, http.StatusNotFound, nil)
 	call(http.MethodPut, fmt.Sprintf("/v1/work-agreements/%d/terms", selected.ContractID), terms, employer, http.StatusNotFound, nil)
 	call(http.MethodPut, workPath(employer)+"/terms", terms, minor, http.StatusUnauthorized, nil)
 	var workList []shared.WorkAgreementSummaryResponse
@@ -202,6 +211,7 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	if len(workList) != 1 || workList[0].ID != selected.ContractID {
 		t.Fatalf("work list did not include the selected applicant's agreement: %+v", workList)
 	}
+	checkClosedChat := checkWorkChatAfterSelection(t, router, call, workPath, employer, minor, other, parent)
 	put("/delivery-plan", plan(0, versions), employer, http.StatusConflict)
 	put("/terms", terms, employer, http.StatusOK)
 	agreement := contract(selected.ContractID, minor, entities.AwaitingWorkTermsApproval)
@@ -235,6 +245,7 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	}
 	put("/final-approval", sign(2), minor, http.StatusOK)
 	contract(selected.ContractID, parent, entities.AwaitingParentApproval)
+	call(http.MethodGet, collaborationPath(employer), "", employer, http.StatusNotFound, nil)
 	var pending []entities.WorkAgreement
 	call(http.MethodGet, "/v1/parents/contract-approvals?status=pending", "", parent, http.StatusOK, &pending)
 	if len(pending) != 1 || pending[0].ID != selected.ContractID {
@@ -246,6 +257,27 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	}
 	gatewayCalls := gateway.created
 	put("/parent-decision", `{"revision":2,"decision":"approve"}`, parent, http.StatusOK)
+	var agreed shared.WorkAgreementResponse
+	call(http.MethodGet, workPath(employer), "", employer, http.StatusOK, &agreed)
+	if agreed.CollaborationPath != collaborationPath(employer) || len(agreed.Actions) != 0 {
+		t.Fatalf("approved agreement did not link to the collaboration: %+v", agreed)
+	}
+	var funding shared.WorkCollaborationResponse
+	call(http.MethodGet, agreed.CollaborationPath, "", employer, http.StatusOK, &funding)
+	if funding.Funding == nil || funding.Funding.ShortfallToman != total || len(funding.Actions) != 1 ||
+		funding.Actions[0].Path != collaborationPath(employer)+"/wallet/top-up" {
+		t.Fatalf("incorrect collaboration funding response: %+v", funding)
+	}
+	call(http.MethodGet, "/v1/job-seekers/work-collaborations", "", minor, http.StatusOK, &workList)
+	if len(workList) != 1 || workList[0].ID != selected.ContractID {
+		t.Fatalf("approved contract missing from collaborations: %+v", workList)
+	}
+	call(http.MethodGet, "/v1/job-seekers/work-agreements", "", minor, http.StatusOK, &workList)
+	if len(workList) != 0 {
+		t.Fatalf("collaboration listed among negotiations: %+v", workList)
+	}
+	put("/final-approval", sign(2), employer, http.StatusConflict)
+
 	unfunded := contract(selected.ContractID, employer, entities.AwaitingWorkFunding)
 	if unfunded.Work.FundingShortfallToman == nil || *unfunded.Work.FundingShortfallToman != total || unfunded.HeldAmountToman != 0 {
 		t.Fatalf("incorrect funding shortfall: %+v", unfunded)
@@ -257,7 +289,7 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	}
 	topUp := func(key string, amount int64, status int) {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, workPath(employer)+"/wallet/top-up", strings.NewReader(fmt.Sprintf(`{"amount_toman":%d}`, amount)))
+		req := httptest.NewRequest(http.MethodPost, collaborationPath(employer)+"/wallet/top-up", strings.NewReader(fmt.Sprintf(`{"amount_toman":%d}`, amount)))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", employer)
 		req.Header.Set("Idempotency-Key", key)
@@ -270,8 +302,12 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	topUp("partial", 1, http.StatusOK)
 	topUp("partial", 1, http.StatusOK)
 	topUp("partial", 2, http.StatusConflict)
-	topUp("remainder", total-1, http.StatusOK)
-	topUp("remainder", total-1, http.StatusOK)
+	topUp("reserve", 0, http.StatusOK)
+	if err := tx.Model(&models.EmployerWalletModel{}).Where("employer_id = ?", employerID).Update("balance_toman", total).Error; err != nil {
+		t.Fatal(err)
+	}
+	topUp("reserve", 0, http.StatusOK)
+	topUp("reserve", 0, http.StatusOK)
 	funded := contract(selected.ContractID, employer, entities.AgreementInProgress)
 	if funded.HeldAmountToman != total || funded.PaymentStatus != entities.PaymentHeld || funded.Work.CurrentVersion != 1 ||
 		funded.Work.WalletBalanceToman == nil || *funded.Work.WalletBalanceToman != 0 || gateway.created != gatewayCalls {
@@ -300,7 +336,7 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 		if err := writer.Close(); err != nil {
 			t.Fatal(err)
 		}
-		req := httptest.NewRequest(http.MethodPut, workPath(minor)+attemptPath(version, attempt), &body)
+		req := httptest.NewRequest(http.MethodPut, collaborationPath(minor)+attemptPath(version, attempt), &body)
 		req.Header.Set("Content-Type", writer.FormDataContentType())
 		req.Header.Set("Authorization", minor)
 		resp := httptest.NewRecorder()
@@ -310,55 +346,63 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 		}
 	}
 	const approve = `{"decision":"approve"}`
-	call(http.MethodPost, workPath(minor)+"/ratings", `{"score":5}`, minor, http.StatusConflict, nil)
+	reviewVersion := func(path, body, auth string, status int) {
+		t.Helper()
+		call(http.MethodPut, collaborationPath(auth)+path, body, auth, status, nil)
+	}
+	call(http.MethodPut, workPath(employer)+attemptPath(1, 1)+"/review", approve, employer, http.StatusNotFound, nil)
+	call(http.MethodGet, workPath(minor)+"/ratings", "", minor, http.StatusNotFound, nil)
+	call(http.MethodPost, collaborationPath(minor)+"/ratings", `{"score":5}`, minor, http.StatusConflict, nil)
 	upload(2, 1, http.StatusConflict)
 	upload(1, 1, http.StatusCreated)
 	upload(1, 1, http.StatusConflict)
-	var submitted shared.WorkAgreementResponse
-	call(http.MethodGet, workPath(employer), "", employer, http.StatusOK, &submitted)
-	if len(submitted.Actions) != 1 || submitted.Actions[0].Path != workPath(employer)+attemptPath(1, 1)+"/review" {
+	var submitted shared.WorkCollaborationResponse
+	call(http.MethodGet, collaborationPath(employer), "", employer, http.StatusOK, &submitted)
+	if len(submitted.Actions) != 1 || submitted.Actions[0].Path != collaborationPath(employer)+attemptPath(1, 1)+"/review" {
 		t.Fatalf("missing submission review action: %+v", submitted.Actions)
 	}
 	attachments := submitted.Deliveries[0].Submission.Attachments
 	if len(attachments) != 1 || attachments[0].ID != 1 || attachments[0].Name != "result.pdf" ||
-		attachments[0].DownloadPath != workPath(employer)+attemptPath(1, 1)+"/attachments/1" {
+		attachments[0].DownloadPath != collaborationPath(employer)+attemptPath(1, 1)+"/attachments/1" {
 		t.Fatalf("missing downloadable attachment: %+v", attachments)
 	}
 	evidence := attachments[0].DownloadPath
 	call(http.MethodGet, evidence, "", employer, http.StatusOK, nil)
-	call(http.MethodGet, workPath(other)+attemptPath(1, 1)+"/attachments/1", "", other, http.StatusNotFound, nil)
+	call(http.MethodGet, collaborationPath(other)+attemptPath(1, 1)+"/attachments/1", "", other, http.StatusNotFound, nil)
 	call(http.MethodGet, evidence, "", parent, http.StatusUnauthorized, nil)
-	put(attemptPath(1, 1)+"/review", `{"decision":"request_correction"}`, employer, http.StatusBadRequest)
-	put(attemptPath(1, 1)+"/review", `{"decision":"request_correction","comment":"Fix cropping"}`, employer, http.StatusOK)
+	reviewVersion(attemptPath(1, 1)+"/review", `{"decision":"request_correction"}`, employer, http.StatusBadRequest)
+	reviewVersion(attemptPath(1, 1)+"/review", `{"decision":"request_correction","comment":"Fix cropping"}`, employer, http.StatusOK)
 	correction := contract(selected.ContractID, minor, entities.AgreementInProgress)
 	if correction.Work.NextAttempt != 2 || correction.Work.ReleasedToman != 0 || correction.HeldAmountToman != total {
 		t.Fatalf("corrections must leave the full amount held: %+v", correction)
 	}
 	upload(1, 2, http.StatusCreated)
-	put(attemptPath(1, 1)+"/review", approve, employer, http.StatusConflict)
-	put(attemptPath(1, 2)+"/review", approve, employer, http.StatusOK)
+	reviewVersion(attemptPath(1, 1)+"/review", approve, employer, http.StatusConflict)
+	reviewVersion(attemptPath(1, 2)+"/review", approve, employer, http.StatusOK)
 	firstPaid := contract(selected.ContractID, minor, entities.AgreementInProgress)
 	if firstPaid.Work.CurrentVersion != 2 || firstPaid.Work.ReleasedToman != 3300 ||
 		firstPaid.Work.WalletBalanceToman == nil || *firstPaid.Work.WalletBalanceToman != 3300 || firstPaid.HeldAmountToman != total-3300 {
 		t.Fatalf("first version payment: %+v", firstPaid)
 	}
-	put(attemptPath(1, 2)+"/review", approve, employer, http.StatusConflict)
+	reviewVersion(attemptPath(1, 2)+"/review", approve, employer, http.StatusConflict)
 	upload(2, 1, http.StatusCreated)
-	put(attemptPath(2, 1)+"/review", approve, employer, http.StatusOK)
+	reviewVersion(attemptPath(2, 1)+"/review", approve, employer, http.StatusOK)
 	upload(3, 1, http.StatusCreated)
-	put(attemptPath(3, 1)+"/review", approve, employer, http.StatusOK)
+	checkClosedChat(func() {
+		reviewVersion(attemptPath(3, 1)+"/review", approve, employer, http.StatusOK)
+	})
 	completed := contract(selected.ContractID, minor, entities.AgreementCompleted)
 	if completed.HeldAmountToman != 0 || completed.PaymentStatus != entities.PaymentReleased || completed.Work.ReleasedToman != total ||
 		completed.Work.Deliveries[2].ReleasedToman != 3401 || *completed.Work.WalletBalanceToman != total || completed.Work.CompletedAt == nil {
 		t.Fatalf("final settlement: %+v", completed)
 	}
-	put(attemptPath(3, 1)+"/review", approve, employer, http.StatusConflict)
-	call(http.MethodPost, workPath(minor)+"/ratings", `{"score":6}`, minor, http.StatusBadRequest, nil)
-	call(http.MethodPost, workPath(minor)+"/ratings", `{"score":5,"comment":"Great collaboration"}`, minor, http.StatusOK, nil)
-	call(http.MethodPost, workPath(employer)+"/ratings", `{"score":4,"comment":"Good delivery"}`, employer, http.StatusOK, nil)
-	call(http.MethodPost, workPath(minor)+"/ratings", `{"score":3}`, minor, http.StatusConflict, nil)
+	reviewVersion(attemptPath(3, 1)+"/review", approve, employer, http.StatusConflict)
+	call(http.MethodPost, collaborationPath(minor)+"/ratings", `{"score":6}`, minor, http.StatusBadRequest, nil)
+	call(http.MethodPost, collaborationPath(minor)+"/ratings", `{"score":5,"comment":"Great collaboration"}`, minor, http.StatusOK, nil)
+	call(http.MethodPost, collaborationPath(employer)+"/ratings", `{"score":4,"comment":"Good delivery"}`, employer, http.StatusOK, nil)
+	call(http.MethodPost, collaborationPath(minor)+"/ratings", `{"score":3}`, minor, http.StatusConflict, nil)
 	var ratings []entities.AgreementRating
-	call(http.MethodGet, workPath(admin)+"/ratings", "", admin, http.StatusOK, &ratings)
+	call(http.MethodGet, collaborationPath(admin)+"/ratings", "", admin, http.StatusOK, &ratings)
 	if len(ratings) != 2 || ratings[1].Comment != "Good delivery" {
 		t.Fatalf("admin ratings: %+v", ratings)
 	}
@@ -394,7 +438,11 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	if err := tx.Model(&models.EmployerWalletModel{}).Where("employer_id = ?", employerID).Update("balance_toman", total).Error; err != nil {
 		t.Fatal(err)
 	}
-	put("/final-approval", sign(1), employer, http.StatusOK)
+	var handoff shared.WorkAgreementResponse
+	call(http.MethodPut, workPath(employer)+"/final-approval", sign(1), employer, http.StatusOK, &handoff)
+	if handoff.CollaborationPath != collaborationPath(employer) || handoff.Status != entities.AgreementScheduled || len(handoff.Actions) != 0 {
+		t.Fatalf("final approval did not hand off to scheduled collaboration: %+v", handoff)
+	}
 	contract(selected.ContractID, adult, entities.AgreementScheduled)
 	checkInternshipAgreementWorkflow(t, tx, router, call, gateway, employerID, employer, adult, admin)
 }

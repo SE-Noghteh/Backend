@@ -32,8 +32,11 @@ func SetUpAdminRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	agreements := app.Controllers.GeneralControllers.WorkAgreementController
 	work := admin.Group("/work-agreements", shared.WorkAgreementRole(enums.RoleAdmin))
 	work.GET("/:id", agreements.AdminWorkDetail)
-	work.GET("/:id/versions/:version/submissions/:attempt/attachments/:attachmentId", agreements.AdminWorkAttachment)
-	work.GET("/:id/ratings", agreements.AdminWorkRatings)
+
+	collaborations := admin.Group("/work-collaborations", shared.WorkAgreementRole(enums.RoleAdmin))
+	collaborations.GET("/:id", agreements.AdminWorkCollaborationDetail)
+	collaborations.GET("/:id/versions/:version/submissions/:attempt/attachments/:attachmentId", agreements.AdminWorkAttachment)
+	collaborations.GET("/:id/ratings", agreements.AdminWorkRatings)
 
 	admin.GET("/contracts", agreements.AdminList)
 	admin.PUT("/disputes/:id/decision", agreements.DecideDispute)

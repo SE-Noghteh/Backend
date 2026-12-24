@@ -76,9 +76,8 @@ func workActionAllowed(row entities.WorkAgreement, actor entities.AgreementActor
 	case entities.ReviewWorkPlan:
 		return seeker && row.Status == entities.AwaitingWorkPlanReview
 	case entities.ApproveWorkFinal:
-		return (row.Status == entities.AwaitingWorkFinalApproval &&
-			((employer && flow.EmployerApprovedAt == nil) || (seeker && flow.JobSeekerApprovedAt == nil))) ||
-			(row.Status == entities.AwaitingWorkFunding && employer)
+		return row.Status == entities.AwaitingWorkFinalApproval &&
+			((employer && flow.EmployerApprovedAt == nil) || (seeker && flow.JobSeekerApprovedAt == nil))
 	case entities.DecideWorkParent:
 		return actor.Role == enums.RoleParent && row.Status == entities.AwaitingParentApproval
 	case entities.TopUpWorkWallet:
@@ -154,12 +153,6 @@ func loadWorkDetails(tx *gorm.DB, actor entities.AgreementActor, row *models.Wor
 		entities.TopUpWorkWallet, entities.SubmitWorkVersion, entities.ReviewWorkVersion, entities.RateWork,
 	} {
 		if workActionAllowed(*view, actor, &flow.State, action) {
-			if action == entities.TopUpWorkWallet && *work.FundingShortfallToman == 0 {
-				continue
-			}
-			if action == entities.ApproveWorkFinal && view.Status == entities.AwaitingWorkFunding && *work.FundingShortfallToman > 0 {
-				continue
-			}
 			view.AllowedActions = append(view.AllowedActions, string(action))
 		}
 	}
@@ -213,8 +206,11 @@ func (r *WorkAgreementRepository) ApplyWorkAction(ctx context.Context, actor ent
 		}
 		replay := false
 		if action == entities.TopUpWorkWallet {
+			if input.TopUp.AmountToman == nil || *input.TopUp.AmountToman < 0 {
+				return domainerrors.ErrInvalidJobApplication
+			}
 			if amount, ok := flow.TopUps[input.IdempotencyKey]; ok {
-				if amount != input.TopUp.AmountToman {
+				if amount != *input.TopUp.AmountToman {
 					return domainerrors.ErrAgreementConflict
 				}
 				replay = true
@@ -282,7 +278,7 @@ func applyWorkAction(tx *gorm.DB, actor entities.AgreementActor, row *models.Wor
 			return domainerrors.ErrInvalidJobApplication
 		}
 	case entities.TopUpWorkWallet:
-		return topUpWorkWallet(tx, row, flow, input.TopUp.AmountToman, input.IdempotencyKey)
+		return topUpWorkWallet(tx, row, flow, *input.TopUp.AmountToman, input.IdempotencyKey)
 	case entities.SubmitWorkVersion:
 		return submitWorkVersion(flow, input.Version, input.Attempt, input.Attachments, now)
 	case entities.ReviewWorkVersion:
@@ -413,9 +409,6 @@ func approveWorkFinal(tx *gorm.DB, row *models.WorkAgreementRow, state *entities
 	}
 	if input.Revision != len(state.DeliveryPlans) {
 		return domainerrors.ErrAgreementConflict
-	}
-	if row.Status == entities.AwaitingWorkFunding {
-		return fundWork(tx, row, state)
 	}
 	now := tx.NowFunc()
 	if employerActor(actor) {

@@ -66,6 +66,7 @@ func NewPostgresDatabase() *gorm.DB {
 			&models.WorkAgreementModel{},
 			&models.WorkPaymentModel{},
 			&models.WorkCollaborationRow{},
+			&models.WorkChatMessageRow{},
 			&models.JobSeekerWalletModel{},
 			&models.AgreementWorkflowRow{},
 			&models.AgreementInstallmentRow{},

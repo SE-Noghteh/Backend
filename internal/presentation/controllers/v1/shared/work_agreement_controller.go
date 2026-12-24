@@ -182,7 +182,7 @@ func (c *WorkAgreementController) Callback(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /job-seekers/contracts [get]
 func (c *WorkAgreementController) SeekerList(ctx *gin.Context) {
-	c.list(ctx, enums.RoleJobSeeker)
+	c.list(ctx, enums.RoleJobSeeker, entities.AllAgreements)
 }
 
 // ParentList godoc
@@ -197,7 +197,7 @@ func (c *WorkAgreementController) SeekerList(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /parents/contract-approvals [get]
 func (c *WorkAgreementController) ParentList(ctx *gin.Context) {
-	c.list(ctx, enums.RoleParent)
+	c.list(ctx, enums.RoleParent, entities.AllAgreements)
 }
 
 // EmployerList godoc
@@ -212,7 +212,7 @@ func (c *WorkAgreementController) ParentList(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /employer/contracts [get]
 func (c *WorkAgreementController) EmployerList(ctx *gin.Context) {
-	c.list(ctx, enums.RoleIndividualEmployer)
+	c.list(ctx, enums.RoleIndividualEmployer, entities.AllAgreements)
 }
 
 // AdminList godoc
@@ -227,10 +227,10 @@ func (c *WorkAgreementController) EmployerList(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /admin/contracts [get]
 func (c *WorkAgreementController) AdminList(ctx *gin.Context) {
-	c.list(ctx, enums.RoleAdmin)
+	c.list(ctx, enums.RoleAdmin, entities.AllAgreements)
 }
 
-func (c *WorkAgreementController) list(ctx *gin.Context, role enums.AccountRole) {
+func (c *WorkAgreementController) list(ctx *gin.Context, role enums.AccountRole, scope entities.AgreementListScope) {
 	token, ok := middleware.BearerToken(ctx)
 	if !ok {
 		controllers.RespondError(ctx, domainerrors.ErrUnauthenticated)
@@ -248,9 +248,8 @@ func (c *WorkAgreementController) list(ctx *gin.Context, role enums.AccountRole)
 	if role == enums.RoleParent && query.Status == "pending" {
 		query.Status = entities.AwaitingParentApproval
 	}
-	workOnly := workAgreementRole(ctx) != ""
-	agreements, err := c.service.List(ctx.Request.Context(), token, role, query.Status, query.Limit, query.Offset, workOnly)
-	if err != nil || !workOnly {
+	agreements, err := c.service.List(ctx.Request.Context(), token, role, query.Status, query.Limit, query.Offset, scope)
+	if err != nil || scope == entities.AllAgreements {
 		respondJobApplication(ctx, http.StatusOK, agreements, err)
 		return
 	}

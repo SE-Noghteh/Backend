@@ -29,19 +29,23 @@ func workAgreementRole(ctx *gin.Context) enums.AccountRole {
 	return accountRole
 }
 
-func (c *WorkAgreementController) readWork(ctx *gin.Context) {
+func (c *WorkAgreementController) readWork(ctx *gin.Context, collaboration bool) {
 	token, id, ok := agreementAccess(ctx)
 	if !ok {
 		return
 	}
 	ctx.Header("Cache-Control", "no-store")
 	agreement, err := c.service.ReadWork(ctx.Request.Context(), token, workAgreementRole(ctx), id)
+	if collaboration {
+		respondWorkCollaboration(ctx, http.StatusOK, agreement, err)
+		return
+	}
 	respondWorkAgreement(ctx, http.StatusOK, agreement, err)
 }
 
-func (c *WorkAgreementController) listWork(ctx *gin.Context) {
+func (c *WorkAgreementController) listWork(ctx *gin.Context, scope entities.AgreementListScope) {
 	ctx.Header("Cache-Control", "no-store")
-	c.list(ctx, workAgreementRole(ctx))
+	c.list(ctx, workAgreementRole(ctx), scope)
 }
 
 func (c *WorkAgreementController) mutateWork(ctx *gin.Context, action entities.WorkAction, read func(*entities.WorkActionInput) any) {
@@ -63,7 +67,12 @@ func (c *WorkAgreementController) mutateWork(ctx *gin.Context, action entities.W
 	}
 	input.IdempotencyKey = ctx.GetHeader("Idempotency-Key")
 	agreement, err := c.service.ApplyWorkAction(ctx.Request.Context(), token, workAgreementRole(ctx), id, action, input)
-	respondWorkAgreement(ctx, http.StatusOK, agreement, err)
+	switch action {
+	case entities.TopUpWorkWallet, entities.RateWork:
+		respondWorkCollaboration(ctx, http.StatusOK, agreement, err)
+	default:
+		respondWorkAgreement(ctx, http.StatusOK, agreement, err)
+	}
 }
 
 func receiveWorkJSON(ctx *gin.Context, body any, maxBytes int64) bool {
@@ -153,7 +162,7 @@ func (c *WorkAgreementController) ReviewWorkPlan(ctx *gin.Context) {
 }
 
 // @Summary Accept the final agreement for the approved plan revision
-// @Description Both parties must accept the same revision. Funding from the employer wallet is attempted after all required approvals. An employer can retry this request if funds become available separately.
+// @Description Both parties must accept the same revision. After all required approvals, the response includes collaboration_path and funding from the employer wallet is attempted.
 // @Tags Employer work agreements
 // @Security BearerAuth
 // @Accept json
@@ -168,7 +177,7 @@ func (c *WorkAgreementController) EmployerWorkFinal(ctx *gin.Context) {
 }
 
 // @Summary Accept the final agreement for the approved plan revision
-// @Description Both parties must accept the same revision. Funding from the employer wallet is attempted after all required approvals. An employer can retry this request if funds become available separately.
+// @Description Both parties must accept the same revision. After all required approvals, the response includes collaboration_path and funding from the employer wallet is attempted.
 // @Tags Job seeker work agreements
 // @Security BearerAuth
 // @Accept json
@@ -201,45 +210,45 @@ func (c *WorkAgreementController) DecideWorkParent(ctx *gin.Context) {
 }
 
 // @Summary Add test credit to the employer wallet for an agreement awaiting funds
-// @Description Credits the requested amount while the wallet is short and attempts to reserve the full agreed amount. The same key and amount can be retried safely.
-// @Tags Employer work agreements
+// @Description Credits the requested amount while the wallet is short and attempts to reserve the full agreed price. Send amount_toman of 0 to retry with the existing balance. Reuse the same key and amount when retrying.
+// @Tags Employer work collaborations
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
 // @Param input body entities.WorkTopUpInput true "Request"
 // @Param Idempotency-Key header string true "Stable top-up attempt key" maxlength(128)
-// @Success 200 {object} WorkAgreementResponse
+// @Success 200 {object} WorkCollaborationResponse
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
-// @Router /employer/work-agreements/{id}/wallet/top-up [post]
+// @Router /employer/work-collaborations/{id}/wallet/top-up [post]
 func (c *WorkAgreementController) TopUpWorkWallet(ctx *gin.Context) {
 	c.mutateWork(ctx, entities.TopUpWorkWallet, func(input *entities.WorkActionInput) any { return &input.TopUp })
 }
 
 // @Summary Rate a completed work collaboration once per party
-// @Tags Employer work agreements
+// @Tags Employer work collaborations
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
 // @Param input body entities.WorkRatingInput true "Request"
-// @Success 200 {object} WorkAgreementResponse
+// @Success 200 {object} WorkCollaborationResponse
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
-// @Router /employer/work-agreements/{id}/ratings [post]
+// @Router /employer/work-collaborations/{id}/ratings [post]
 func (c *WorkAgreementController) EmployerWorkRate(ctx *gin.Context) {
 	c.rateWork(ctx)
 }
 
 // @Summary Rate a completed work collaboration once per party
-// @Tags Job seeker work agreements
+// @Tags Job seeker work collaborations
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
 // @Param input body entities.WorkRatingInput true "Request"
-// @Success 200 {object} WorkAgreementResponse
+// @Success 200 {object} WorkCollaborationResponse
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
-// @Router /job-seekers/work-agreements/{id}/ratings [post]
+// @Router /job-seekers/work-collaborations/{id}/ratings [post]
 func (c *WorkAgreementController) SeekerWorkRate(ctx *gin.Context) {
 	c.rateWork(ctx)
 }
@@ -267,7 +276,7 @@ func workSubmissionAccess(ctx *gin.Context) (string, uint64, int, int, bool) {
 
 // @Summary Upload evidence for the current work version and attempt
 // @Description Use the submit_version action path returned by the contract detail. Repeat attachments for multiple files.
-// @Tags Job seeker work agreements
+// @Tags Job seeker work collaborations
 // @Security BearerAuth
 // @Accept mpfd
 // @Produce json
@@ -275,9 +284,9 @@ func workSubmissionAccess(ctx *gin.Context) (string, uint64, int, int, bool) {
 // @Param version path int true "Version number" minimum(1)
 // @Param attempt path int true "Submission attempt" minimum(1)
 // @Param attachments formData file true "Evidence files (PDF, PNG or JPEG)"
-// @Success 201 {object} WorkAgreementResponse
+// @Success 201 {object} WorkCollaborationResponse
 // @Failure 400,401,404,409,413,500,503 {object} controllers.ErrorResponse
-// @Router /job-seekers/work-agreements/{id}/versions/{version}/submissions/{attempt} [put]
+// @Router /job-seekers/work-collaborations/{id}/versions/{version}/submissions/{attempt} [put]
 func (c *WorkAgreementController) SubmitWorkVersion(ctx *gin.Context) {
 	token, id, version, attempt, ok := workSubmissionAccess(ctx)
 	if !ok || !ReceiveMultipart(ctx, usecase.MaxJobPostingAttachments*usecase.MaxJobPostingAttachmentBytes+128*1024) {
@@ -303,12 +312,12 @@ func (c *WorkAgreementController) SubmitWorkVersion(ctx *gin.Context) {
 		files = append(files, ports.UploadFile{Name: header.Filename, Body: file})
 	}
 	agreement, err := c.service.SubmitWorkVersion(ctx.Request.Context(), token, id, version, attempt, files)
-	respondWorkAgreement(ctx, http.StatusCreated, agreement, err)
+	respondWorkCollaboration(ctx, http.StatusCreated, agreement, err)
 }
 
 // @Summary Approve the current submission or request a correction as the employer
 // @Description Approval releases the agreed share and unlocks the next version. A correction requires a comment and opens another attempt for the same version.
-// @Tags Employer work agreements
+// @Tags Employer work collaborations
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -316,9 +325,9 @@ func (c *WorkAgreementController) SubmitWorkVersion(ctx *gin.Context) {
 // @Param version path int true "Version number" minimum(1)
 // @Param attempt path int true "Submission attempt" minimum(1)
 // @Param input body entities.WorkSubmissionReview true "Submission decision"
-// @Success 200 {object} WorkAgreementResponse
+// @Success 200 {object} WorkCollaborationResponse
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
-// @Router /employer/work-agreements/{id}/versions/{version}/submissions/{attempt}/review [put]
+// @Router /employer/work-collaborations/{id}/versions/{version}/submissions/{attempt}/review [put]
 func (c *WorkAgreementController) ReviewWorkVersion(ctx *gin.Context) {
 	token, id, version, attempt, ok := workSubmissionAccess(ctx)
 	if !ok {
@@ -329,12 +338,12 @@ func (c *WorkAgreementController) ReviewWorkVersion(ctx *gin.Context) {
 		return
 	}
 	agreement, err := c.service.ApplyWorkAction(ctx.Request.Context(), token, workAgreementRole(ctx), id, entities.ReviewWorkVersion, input)
-	respondWorkAgreement(ctx, http.StatusOK, agreement, err)
+	respondWorkCollaboration(ctx, http.StatusOK, agreement, err)
 }
 
 // @Summary Get a private download URL for work evidence
 // @Description Use the download_path from the submission attachment. Attachment IDs start at 1 within each submission attempt.
-// @Tags Employer work agreements
+// @Tags Employer work collaborations
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -343,14 +352,14 @@ func (c *WorkAgreementController) ReviewWorkVersion(ctx *gin.Context) {
 // @Param attachmentId path int true "Attachment ID from the selected submission attempt" minimum(1)
 // @Success 200 {object} DocumentURLResponse
 // @Failure 400,401,404,500,503 {object} controllers.ErrorResponse
-// @Router /employer/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId} [get]
+// @Router /employer/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId} [get]
 func (c *WorkAgreementController) EmployerWorkAttachment(ctx *gin.Context) {
 	c.workAttachmentURL(ctx)
 }
 
 // @Summary Get a private download URL for work evidence
 // @Description Use the download_path from the submission attachment. Attachment IDs start at 1 within each submission attempt.
-// @Tags Job seeker work agreements
+// @Tags Job seeker work collaborations
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -359,14 +368,14 @@ func (c *WorkAgreementController) EmployerWorkAttachment(ctx *gin.Context) {
 // @Param attachmentId path int true "Attachment ID from the selected submission attempt" minimum(1)
 // @Success 200 {object} DocumentURLResponse
 // @Failure 400,401,404,500,503 {object} controllers.ErrorResponse
-// @Router /job-seekers/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId} [get]
+// @Router /job-seekers/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId} [get]
 func (c *WorkAgreementController) SeekerWorkAttachment(ctx *gin.Context) {
 	c.workAttachmentURL(ctx)
 }
 
 // @Summary Get a private download URL for work evidence
 // @Description Use the download_path from the submission attachment. Attachment IDs start at 1 within each submission attempt.
-// @Tags Admin work agreements
+// @Tags Admin work collaborations
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -375,7 +384,7 @@ func (c *WorkAgreementController) SeekerWorkAttachment(ctx *gin.Context) {
 // @Param attachmentId path int true "Attachment ID from the selected submission attempt" minimum(1)
 // @Success 200 {object} DocumentURLResponse
 // @Failure 400,401,404,500,503 {object} controllers.ErrorResponse
-// @Router /admin/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId} [get]
+// @Router /admin/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId} [get]
 func (c *WorkAgreementController) AdminWorkAttachment(ctx *gin.Context) {
 	c.workAttachmentURL(ctx)
 }
@@ -394,37 +403,37 @@ func (c *WorkAgreementController) workAttachmentURL(ctx *gin.Context) {
 }
 
 // @Summary Read work ratings as a participant or an administrator
-// @Tags Employer work agreements
+// @Tags Employer work collaborations
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
 // @Success 200 {array} WorkRatingResponse
 // @Failure 400,401,404,500 {object} controllers.ErrorResponse
-// @Router /employer/work-agreements/{id}/ratings [get]
+// @Router /employer/work-collaborations/{id}/ratings [get]
 func (c *WorkAgreementController) EmployerWorkRatings(ctx *gin.Context) {
 	c.workRatings(ctx)
 }
 
 // @Summary Read work ratings as a participant or an administrator
-// @Tags Job seeker work agreements
+// @Tags Job seeker work collaborations
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
 // @Success 200 {array} WorkRatingResponse
 // @Failure 400,401,404,500 {object} controllers.ErrorResponse
-// @Router /job-seekers/work-agreements/{id}/ratings [get]
+// @Router /job-seekers/work-collaborations/{id}/ratings [get]
 func (c *WorkAgreementController) SeekerWorkRatings(ctx *gin.Context) {
 	c.workRatings(ctx)
 }
 
 // @Summary Read work ratings as a participant or an administrator
-// @Tags Admin work agreements
+// @Tags Admin work collaborations
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
 // @Success 200 {array} WorkRatingResponse
 // @Failure 400,401,404,500 {object} controllers.ErrorResponse
-// @Router /admin/work-agreements/{id}/ratings [get]
+// @Router /admin/work-collaborations/{id}/ratings [get]
 func (c *WorkAgreementController) AdminWorkRatings(ctx *gin.Context) {
 	c.workRatings(ctx)
 }
@@ -440,7 +449,7 @@ func (c *WorkAgreementController) workRatings(ctx *gin.Context) {
 		controllers.RespondError(ctx, err)
 		return
 	}
-	if agreement.Work.Ratings == nil {
+	if !agreement.HasWorkCollaboration() || agreement.Work.Ratings == nil {
 		controllers.RespondError(ctx, domainerrors.ErrAgreementNotFound)
 		return
 	}
@@ -460,7 +469,7 @@ func (c *WorkAgreementController) workRatings(ctx *gin.Context) {
 // @Failure 400,401,404,500 {object} controllers.ErrorResponse
 // @Router /employer/work-agreements/{id} [get]
 func (c *WorkAgreementController) EmployerWorkDetail(ctx *gin.Context) {
-	c.readWork(ctx)
+	c.readWork(ctx, false)
 }
 
 // @Summary List work agreements for the signed-in account
@@ -474,7 +483,7 @@ func (c *WorkAgreementController) EmployerWorkDetail(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /employer/work-agreements [get]
 func (c *WorkAgreementController) EmployerWorkList(ctx *gin.Context) {
-	c.listWork(ctx)
+	c.listWork(ctx, entities.WorkNegotiations)
 }
 
 // @Summary Read a work agreement
@@ -486,7 +495,7 @@ func (c *WorkAgreementController) EmployerWorkList(ctx *gin.Context) {
 // @Failure 400,401,404,500 {object} controllers.ErrorResponse
 // @Router /job-seekers/work-agreements/{id} [get]
 func (c *WorkAgreementController) SeekerWorkDetail(ctx *gin.Context) {
-	c.readWork(ctx)
+	c.readWork(ctx, false)
 }
 
 // @Summary List work agreements for the signed-in account
@@ -500,7 +509,7 @@ func (c *WorkAgreementController) SeekerWorkDetail(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /job-seekers/work-agreements [get]
 func (c *WorkAgreementController) SeekerWorkList(ctx *gin.Context) {
-	c.listWork(ctx)
+	c.listWork(ctx, entities.WorkNegotiations)
 }
 
 // @Summary Read a work agreement
@@ -512,7 +521,7 @@ func (c *WorkAgreementController) SeekerWorkList(ctx *gin.Context) {
 // @Failure 400,401,404,500 {object} controllers.ErrorResponse
 // @Router /parents/work-agreements/{id} [get]
 func (c *WorkAgreementController) ParentWorkDetail(ctx *gin.Context) {
-	c.readWork(ctx)
+	c.readWork(ctx, false)
 }
 
 // @Summary Read a work agreement
@@ -524,5 +533,69 @@ func (c *WorkAgreementController) ParentWorkDetail(ctx *gin.Context) {
 // @Failure 400,401,404,500 {object} controllers.ErrorResponse
 // @Router /admin/work-agreements/{id} [get]
 func (c *WorkAgreementController) AdminWorkDetail(ctx *gin.Context) {
-	c.readWork(ctx)
+	c.readWork(ctx, false)
+}
+
+// @Summary Read a work collaboration after final approval
+// @Tags Employer work collaborations
+// @Security BearerAuth
+// @Produce json
+// @Param id path int true "Contract ID" minimum(1)
+// @Success 200 {object} WorkCollaborationResponse
+// @Failure 400,401,404,500 {object} controllers.ErrorResponse
+// @Router /employer/work-collaborations/{id} [get]
+func (c *WorkAgreementController) EmployerWorkCollaborationDetail(ctx *gin.Context) {
+	c.readWork(ctx, true)
+}
+
+// @Summary List work collaborations for the signed-in account
+// @Tags Employer work collaborations
+// @Security BearerAuth
+// @Produce json
+// @Param status query string false "Collaboration status"
+// @Param limit query int false "Page size" minimum(1) maximum(100) default(20)
+// @Param offset query int false "Page offset" minimum(0) default(0)
+// @Success 200 {array} WorkAgreementSummaryResponse
+// @Failure 400,401,500 {object} controllers.ErrorResponse
+// @Router /employer/work-collaborations [get]
+func (c *WorkAgreementController) EmployerWorkCollaborationList(ctx *gin.Context) {
+	c.listWork(ctx, entities.WorkCollaborations)
+}
+
+// @Summary Read a work collaboration after final approval
+// @Tags Job seeker work collaborations
+// @Security BearerAuth
+// @Produce json
+// @Param id path int true "Contract ID" minimum(1)
+// @Success 200 {object} WorkCollaborationResponse
+// @Failure 400,401,404,500 {object} controllers.ErrorResponse
+// @Router /job-seekers/work-collaborations/{id} [get]
+func (c *WorkAgreementController) SeekerWorkCollaborationDetail(ctx *gin.Context) {
+	c.readWork(ctx, true)
+}
+
+// @Summary List work collaborations for the signed-in account
+// @Tags Job seeker work collaborations
+// @Security BearerAuth
+// @Produce json
+// @Param status query string false "Collaboration status"
+// @Param limit query int false "Page size" minimum(1) maximum(100) default(20)
+// @Param offset query int false "Page offset" minimum(0) default(0)
+// @Success 200 {array} WorkAgreementSummaryResponse
+// @Failure 400,401,500 {object} controllers.ErrorResponse
+// @Router /job-seekers/work-collaborations [get]
+func (c *WorkAgreementController) SeekerWorkCollaborationList(ctx *gin.Context) {
+	c.listWork(ctx, entities.WorkCollaborations)
+}
+
+// @Summary Read a work collaboration after final approval
+// @Tags Admin work collaborations
+// @Security BearerAuth
+// @Produce json
+// @Param id path int true "Contract ID" minimum(1)
+// @Success 200 {object} WorkCollaborationResponse
+// @Failure 400,401,404,500 {object} controllers.ErrorResponse
+// @Router /admin/work-collaborations/{id} [get]
+func (c *WorkAgreementController) AdminWorkCollaborationDetail(ctx *gin.Context) {
+	c.readWork(ctx, true)
 }

@@ -239,49 +239,71 @@ A review records the decision, message, reviewer, and time. Employer `/me` retur
 
 Approving a work application through `PUT /v1/employer/applications/{id}/decision` reserves the applicant and returns a `contract_id`. Use that ID in each role's work agreement URLs. Dates use Gregorian `YYYY-MM-DD` and Tehran calendar days. Amounts use whole toman.
 
-Work agreement lists return `id`, `title`, and `status`. A detail or successful action response also returns `actions`, with the action name, HTTP method, and path for the signed-in role. An empty array means the API has no action for that role in the current state. The detail includes only the applicable terms, latest delivery plan, approval, funding, and delivery information. Use the latest plan's `revision` when reviewing or approving it, and as `base_revision` when submitting a revision.
+Agreement and collaboration lists return `id`, `title`, and `status`, with optional `status`, `limit`, and `offset` filters. Details and successful actions include an `actions` array with the HTTP method and path available to the signed-in role. Use the latest plan's `revision` when reviewing or approving it, and as `base_revision` when submitting a revision.
 
-### Employer
+### Work agreement APIs
 
-Paths are relative to `/v1/employer/work-agreements`.
+`GET /v1/employer/work-agreements` and `GET /v1/job-seekers/work-agreements` list agreements that have yet to enter collaboration. Append `/{id}` for details.
 
-| Method and path | Request or result |
-| --- | --- |
-| `GET` (base path) | List the employer's work agreements with optional `status`, `limit`, and `offset`. |
-| `GET /{id}` | Read the status, current details, and available `actions`. |
-| `PUT /{id}/terms` | Send `amount_toman`, `start_date`, `delivery_deadline`, and optional `requires_parent_approval`. Minors always require a linked parent's approval. The release mode is `per_version`. |
-| `PUT /{id}/terms/cancellation` | Withdraw before the job seeker approves the terms. |
-| `PUT /{id}/delivery-plan` | Send `base_revision` and ordered `versions`, each with `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
-| `PUT /{id}/final-approval` | Send the approved plan `revision` and `accepted: true`. |
-| `POST /{id}/wallet/top-up` | Send `amount_toman` and an `Idempotency-Key` to add test credit when funding is short. |
-| `GET /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}` | Call the attachment’s `download_path` to get a five-minute download URL. |
-| `PUT /{id}/versions/{version}/submissions/{attempt}/review` | Send `decision` of `approve` or `request_correction`. Corrections require a `comment` and open another attempt. Approval releases the version's share. |
-| `POST /{id}/ratings` | After completion, send a `score` from 1 to 5 and an optional `comment`. |
-| `GET /{id}/ratings` | Read the recorded scores and comments. |
+| Actor | Method and path | Request or result |
+| --- | --- | --- |
+| Employer | `PUT /v1/employer/work-agreements/{id}/terms` | Send `amount_toman`, `start_date`, `delivery_deadline`, and optional `requires_parent_approval`. Minors always require a linked parent's approval. |
+| Employer | `PUT /v1/employer/work-agreements/{id}/terms/cancellation` | Withdraw before the job seeker approves the terms. |
+| Job seeker | `PUT /v1/job-seekers/work-agreements/{id}/terms/approval` | Approve the submitted terms. |
+| Employer | `PUT /v1/employer/work-agreements/{id}/delivery-plan` | Send `base_revision` and ordered `versions`, each with `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
+| Job seeker | `PUT /v1/job-seekers/work-agreements/{id}/delivery-plan/review` | Send `revision` and `decision` of `approve` or `request_changes`. Changes require `comments` with one `{version, comment}` per version being returned. Version numbers start at 1. |
+| Both parties | `PUT /v1/{role}/work-agreements/{id}/final-approval` | Use `employer` or `job-seekers` as `{role}`. Each party sends the approved plan `revision` and `accepted: true`. The frontend supplies the standard agreement clauses. |
+| Linked parent | `PUT /v1/parents/work-agreements/{id}/parent-decision` | When required, send `revision` and `decision` of `approve` or `reject`. |
 
-### Job seeker
+Once all required approvals are in, the employer and job seeker can read `collaboration_path` on their agreement detail. Follow that path using the same contract ID. Approved agreement details remain available at the agreement URL.
 
-Paths are relative to `/v1/job-seekers/work-agreements`.
+### Work collaboration APIs
 
-| Method and path | Request or result |
-| --- | --- |
-| `GET` (base path) | List the job seeker's work agreements with optional `status`, `limit`, and `offset`. |
-| `GET /{id}` | Read the status, current details, and available `actions`. |
-| `PUT /{id}/terms/approval` | Approve the submitted terms. |
-| `PUT /{id}/delivery-plan/review` | Send `revision` and `decision` of `approve` or `request_changes`. Changes require `comments` with one `{version, comment}` per version being returned. Version numbers start at 1. |
-| `PUT /{id}/final-approval` | Send the approved plan `revision` and `accepted: true`. The frontend supplies the standard agreement clauses. |
-| `PUT /{id}/versions/{version}/submissions/{attempt}` | Upload multipart evidence in one or more `attachments` fields. Use the `submit_version` action path, which already includes the current version and attempt. |
-| `GET /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}` | Call the attachment’s `download_path` to get a five-minute download URL. |
-| `POST /{id}/ratings` | After completion, send a `score` from 1 to 5 and an optional `comment`. |
-| `GET /{id}/ratings` | Read the recorded scores and comments. |
+`GET /v1/employer/work-collaborations` and `GET /v1/job-seekers/work-collaborations` list work that has entered collaboration, including work awaiting funding. Append `/{id}` for the current version, deliveries, payout progress, and available actions.
 
-Linked parents can read `GET /v1/parents/work-agreements/{id}` and send `revision` and `decision` of `approve` or `reject` to `PUT /v1/parents/work-agreements/{id}/parent-decision` when approval is required. Administrators can read agreement details, evidence, and ratings under `/v1/admin/work-agreements/{id}`.
+The paths below are relative to the appropriate `/v1/{role}/work-collaborations/{id}` base. Use `employer`, `job-seekers`, or `admin` for `{role}`.
+
+| Actor | Method and path | Request or result |
+| --- | --- | --- |
+| Employer | `POST /wallet/top-up` | Send `amount_toman` and an `Idempotency-Key`. A positive amount adds test credit while funding is short. Use `0` to retry funding with the existing balance. |
+| Job seeker | `PUT /versions/{version}/submissions/{attempt}` | Upload multipart evidence in one or more `attachments` fields. The `submit_version` action path supplies the version and attempt. |
+| Employer, job seeker, admin | `GET /versions/{version}/submissions/{attempt}/attachments/{attachmentId}` | Call the attachment's `download_path` to get a five-minute download URL. |
+| Employer | `PUT /versions/{version}/submissions/{attempt}/review` | Send `decision` of `approve` or `request_correction`. Corrections require a `comment` and open another attempt. Approval releases the version's share. |
+| Employer or job seeker | `POST /ratings` | After completion, send a `score` from 1 to 5 and an optional `comment`. |
+| Employer, job seeker, admin | `GET /ratings` | Read the recorded scores and comments. |
 
 An attachment's `id` is assigned by the backend and starts at 1 for each submission attempt. It identifies the file within that attempt. The latest submission for each version includes `attachments` with `id`, `name`, and `download_path`. Call that path with the same bearer token to receive the temporary download URL.
 
-After all required approvals, the backend attempts to reserve the entire price from the employer wallet and closes the posting when that succeeds. If the balance is short, the employer sees `funding.wallet_balance_toman` and `funding.shortfall_toman` in the contract detail. Separate wallet credits can also cover the shortfall, after which the employer can retry final approval to reserve the amount. The wallet flow uses internal test credits and makes no external payment calls. Each approved delivery credits the job seeker's wallet and unlocks the next version. The last approval releases any rounding remainder and completes the collaboration. Evidence uses the existing private storage policy of up to five PDF, PNG, or JPEG files of up to 10 MiB each under `contracts/*`.
+After all required approvals, the backend attempts to reserve the entire price from the employer wallet and closes the posting when that succeeds. If the balance is short, the employer sees `funding.wallet_balance_toman` and `funding.shortfall_toman` in the collaboration detail. The wallet flow uses internal test credits and makes no external payment calls. Each approved delivery credits the job seeker's wallet and unlocks the next version. The last approval releases any rounding remainder and completes the collaboration. Evidence uses the existing private storage policy of up to five PDF, PNG, or JPEG files of up to 10 MiB each under `contracts/*`.
 
 Startup moves eligible unfunded legacy work negotiations back to the terms stage for fresh approvals. It retains the old records. Existing work that already has an outstanding checkout, delivery or case history, or a previous funding or settlement record remains available as historical contract detail. Review open legacy agreements and reconcile any external payments before retiring the legacy operational process. The former change-request, receipt, dispute, settlement and checkout mutations accept internship agreements only.
+
+### Work agreement chat
+
+Chat opens as soon as the employer approves the application and receives a `contract_id`. The employer and selected job seeker can exchange messages throughout negotiation and delivery. A cancelled, rejected, or completed agreement closes live chat and keeps message history available to both participants.
+
+Read the role-specific work agreement or collaboration detail and use its `chat.history_path` and `chat.websocket_path`. Both link to the same conversation. The socket path is included while the agreement is open.
+
+| Actor | History | WebSocket |
+| --- | --- | --- |
+| Employer | `GET /v1/employer/work-agreements/{id}/chat/messages` | `/v1/employer/work-agreements/{id}/chat/ws` |
+| Job seeker | `GET /v1/job-seekers/work-agreements/{id}/chat/messages` | `/v1/job-seekers/work-agreements/{id}/chat/ws` |
+
+History uses the actor's bearer token. It returns the latest 50 messages in chronological order by default. Use `before_id` set to the returned `next_before_id` for the preceding page, with `limit` from 1 to 100. `can_send` indicates whether the agreement still accepts messages.
+
+Connect with a WebSocket client. Use `wss://` when the API is served over HTTPS. Within five seconds, send an authentication frame with the raw access token for that role. Keep the token out of the URL.
+
+```json
+{"type":"auth","token":"<access_token>","after_id":42}
+```
+
+Set `after_id` to the last message actually displayed, or omit it to replay from the beginning. After the server sends `{"type":"ready"}`, send a message like this.
+
+```json
+{"type":"send","client_id":"dc0aa30f-b7af-4433-8049-dbbbafaeeb24","text":"Can we discuss the delivery plan?"}
+```
+
+Messages contain up to 2,000 characters. Use a unique `client_id` for each message and reuse it with the same text on retry. The server acknowledges the sender with `{"type":"sent","client_id":"…","id":43}` and delivers `{"type":"message","message":{…}}` to both participants. Render the `message` event and deduplicate by its ID. Message objects contain `id`, `sender`, `client_id`, `text`, and `created_at`. An event with `type: "error"` and `code: "chat_closed"` means the collaboration ended. The history endpoint remains available.
 
 ## Internship agreements and stipend payments
 

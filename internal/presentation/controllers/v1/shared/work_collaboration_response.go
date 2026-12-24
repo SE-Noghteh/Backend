@@ -8,6 +8,7 @@ import (
 
 	"zedlancer/backend/internal/domain/entities"
 	"zedlancer/backend/internal/domain/enums"
+	domainerrors "zedlancer/backend/internal/domain/errors"
 )
 
 type WorkAgreementSummaryResponse struct {
@@ -16,17 +17,33 @@ type WorkAgreementSummaryResponse struct {
 	Status entities.WorkAgreementStatus `json:"status"`
 }
 
-type WorkAgreementResponse struct {
+type WorkDetailsResponse struct {
 	WorkAgreementSummaryResponse
+	Terms        *WorkTermsResponse `json:"terms,omitempty"`
+	DeliveryPlan *WorkPlanResponse  `json:"delivery_plan,omitempty"`
+	Chat         *WorkChatLinks     `json:"chat,omitempty"`
+}
+
+type WorkAgreementResponse struct {
+	WorkDetailsResponse
+	Actions           []WorkActionResponse   `json:"actions"`
+	FinalApprovals    *WorkApprovalsResponse `json:"final_approvals,omitempty"`
+	CollaborationPath string                 `json:"collaboration_path,omitempty"`
+}
+
+type WorkCollaborationResponse struct {
+	WorkDetailsResponse
 	Actions        []WorkActionResponse   `json:"actions"`
-	Terms          *WorkTermsResponse     `json:"terms,omitempty"`
-	DeliveryPlan   *WorkPlanResponse      `json:"delivery_plan,omitempty"`
-	FinalApprovals *WorkApprovalsResponse `json:"final_approvals,omitempty"`
 	Funding        *WorkFundingResponse   `json:"funding,omitempty"`
 	CurrentVersion int                    `json:"current_version,omitempty"`
 	Deliveries     []WorkDeliveryResponse `json:"deliveries,omitempty"`
 	HeldToman      int64                  `json:"held_toman,omitempty"`
 	ReleasedToman  int64                  `json:"released_toman,omitempty"`
+}
+
+type WorkChatLinks struct {
+	HistoryPath   string `json:"history_path"`
+	WebSocketPath string `json:"websocket_path,omitempty"`
 }
 
 type WorkActionResponse struct {
@@ -89,18 +106,21 @@ func workSummary(agreement *entities.WorkAgreement) WorkAgreementSummaryResponse
 	return WorkAgreementSummaryResponse{ID: agreement.ID, Title: agreement.Title, Status: agreement.Status}
 }
 
-func workResponsePath(role enums.AccountRole, id uint64) string {
+func workResponsePath(role enums.AccountRole, id uint64, collection string) string {
+	var prefix string
 	switch role {
 	case enums.RoleIndividualEmployer, enums.RoleLegalEmployer:
-		return fmt.Sprintf("/v1/employer/work-agreements/%d", id)
+		prefix = "/v1/employer"
 	case enums.RoleJobSeeker:
-		return fmt.Sprintf("/v1/job-seekers/work-agreements/%d", id)
+		prefix = "/v1/job-seekers"
 	case enums.RoleParent:
-		return fmt.Sprintf("/v1/parents/work-agreements/%d", id)
+		prefix = "/v1/parents"
 	case enums.RoleAdmin:
-		return fmt.Sprintf("/v1/admin/work-agreements/%d", id)
+		prefix = "/v1/admin"
+	default:
+		return ""
 	}
-	return ""
+	return fmt.Sprintf("%s/%s/%d", prefix, collection, id)
 }
 
 func workSubmissionPath(base string, version, attempt int) string {
@@ -140,18 +160,16 @@ func workActionResponse(name entities.WorkAction, base string, work *entities.Wo
 	return action, true
 }
 
-func respondWorkAgreement(ctx *gin.Context, status int, agreement *entities.WorkAgreement, err error) {
-	if err != nil {
-		respondJobApplication(ctx, status, nil, err)
-		return
-	}
+func workDetails(agreement *entities.WorkAgreement, role enums.AccountRole) WorkDetailsResponse {
 	work := agreement.Work
-	base := workResponsePath(workAgreementRole(ctx), agreement.ID)
-	response := WorkAgreementResponse{
-		WorkAgreementSummaryResponse: workSummary(agreement),
-		Actions:                      make([]WorkActionResponse, 0, len(agreement.AllowedActions)),
-		CurrentVersion:               work.CurrentVersion,
-		HeldToman:                    agreement.HeldAmountToman, ReleasedToman: work.ReleasedToman,
+	response := WorkDetailsResponse{WorkAgreementSummaryResponse: workSummary(agreement)}
+	switch role {
+	case enums.RoleIndividualEmployer, enums.RoleLegalEmployer, enums.RoleJobSeeker:
+		base := workResponsePath(role, agreement.ID, "work-agreements")
+		response.Chat = &WorkChatLinks{HistoryPath: base + "/chat/messages"}
+		if agreement.Active {
+			response.Chat.WebSocketPath = base + "/chat/ws"
+		}
 	}
 	if terms := work.Terms; terms != nil {
 		response.Terms = &WorkTermsResponse{
@@ -165,21 +183,65 @@ func respondWorkAgreement(ctx *gin.Context, status int, agreement *entities.Work
 			Revision: plan.Revision, Versions: plan.Versions, Decision: plan.Decision, Comments: plan.Comments,
 		}
 	}
+	return response
+}
+
+func workActions(agreement *entities.WorkAgreement, base string) []WorkActionResponse {
+	actions := make([]WorkActionResponse, 0, len(agreement.AllowedActions))
+	for _, name := range agreement.AllowedActions {
+		if action, ok := workActionResponse(entities.WorkAction(name), base, agreement.Work); ok {
+			actions = append(actions, action)
+		}
+	}
+	return actions
+}
+
+func respondWorkAgreement(ctx *gin.Context, status int, agreement *entities.WorkAgreement, err error) {
+	if err != nil {
+		respondJobApplication(ctx, status, nil, err)
+		return
+	}
+	role := workAgreementRole(ctx)
+	response := WorkAgreementResponse{WorkDetailsResponse: workDetails(agreement, role)}
+	if agreement.HasWorkCollaboration() {
+		response.Actions = []WorkActionResponse{}
+		if role != enums.RoleParent {
+			response.CollaborationPath = workResponsePath(role, agreement.ID, "work-collaborations")
+		}
+	} else {
+		response.Actions = workActions(agreement, workResponsePath(role, agreement.ID, "work-agreements"))
+	}
 	if agreement.Status == entities.AwaitingWorkFinalApproval || agreement.Status == entities.AwaitingParentApproval {
 		response.FinalApprovals = &WorkApprovalsResponse{
-			Employer: work.EmployerApprovedAt != nil, JobSeeker: work.JobSeekerApprovedAt != nil,
+			Employer: agreement.Work.EmployerApprovedAt != nil, JobSeeker: agreement.Work.JobSeekerApprovedAt != nil,
 		}
+	}
+	respondJobApplication(ctx, status, response, nil)
+}
+
+func respondWorkCollaboration(ctx *gin.Context, status int, agreement *entities.WorkAgreement, err error) {
+	if err != nil {
+		respondJobApplication(ctx, status, nil, err)
+		return
+	}
+	if !agreement.HasWorkCollaboration() {
+		respondJobApplication(ctx, status, nil, domainerrors.ErrAgreementNotFound)
+		return
+	}
+	role := workAgreementRole(ctx)
+	work := agreement.Work
+	base := workResponsePath(role, agreement.ID, "work-collaborations")
+	response := WorkCollaborationResponse{
+		WorkDetailsResponse: workDetails(agreement, role),
+		Actions:             workActions(agreement, base), CurrentVersion: work.CurrentVersion,
+		HeldToman: agreement.HeldAmountToman, ReleasedToman: work.ReleasedToman,
 	}
 	if work.FundingShortfallToman != nil {
 		response.Funding = &WorkFundingResponse{
 			WalletBalanceToman: *work.WalletBalanceToman, ShortfallToman: *work.FundingShortfallToman,
 		}
 	}
-	for _, name := range agreement.AllowedActions {
-		if action, ok := workActionResponse(entities.WorkAction(name), base, work); ok {
-			response.Actions = append(response.Actions, action)
-		}
-	}
+
 	for _, delivery := range work.Deliveries {
 		item := WorkDeliveryResponse{
 			Version: delivery.Version, Approved: delivery.ApprovedAt != nil, ReleasedToman: delivery.ReleasedToman,

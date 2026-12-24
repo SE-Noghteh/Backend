@@ -1278,12 +1278,6 @@ definitions:
     type: object
   entities.WorkAgreementStatus:
     enum:
-    - awaiting_work_terms
-    - awaiting_work_terms_approval
-    - awaiting_work_delivery_plan
-    - awaiting_work_delivery_plan_review
-    - awaiting_work_final_approval
-    - awaiting_work_funding
     - awaiting_job_seeker_approval
     - awaiting_parent_approval
     - awaiting_employer_payment
@@ -1296,14 +1290,14 @@ definitions:
     - completed
     - cancelled
     - cancelled_by_job_seeker
+    - awaiting_work_terms
+    - awaiting_work_terms_approval
+    - awaiting_work_delivery_plan
+    - awaiting_work_delivery_plan_review
+    - awaiting_work_final_approval
+    - awaiting_work_funding
     type: string
     x-enum-varnames:
-    - AwaitingWorkTerms
-    - AwaitingWorkTermsApproval
-    - AwaitingWorkPlan
-    - AwaitingWorkPlanReview
-    - AwaitingWorkFinalApproval
-    - AwaitingWorkFunding
     - AwaitingSeekerApproval
     - AwaitingParentApproval
     - AwaitingEmployerPayment
@@ -1316,6 +1310,39 @@ definitions:
     - AgreementCompleted
     - AgreementEndedCancelled
     - AgreementSeekerCancelled
+    - AwaitingWorkTerms
+    - AwaitingWorkTermsApproval
+    - AwaitingWorkPlan
+    - AwaitingWorkPlanReview
+    - AwaitingWorkFinalApproval
+    - AwaitingWorkFunding
+  entities.WorkChatMessage:
+    properties:
+      client_id:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: integer
+      sender:
+        enum:
+        - employer
+        - job_seeker
+        type: string
+      text:
+        type: string
+    type: object
+  entities.WorkChatPage:
+    properties:
+      can_send:
+        type: boolean
+      messages:
+        items:
+          $ref: '#/definitions/entities.WorkChatMessage'
+        type: array
+      next_before_id:
+        type: integer
+    type: object
   entities.WorkCollaborationView:
     properties:
       completed_at:
@@ -1563,6 +1590,7 @@ definitions:
   entities.WorkTopUpInput:
     properties:
       amount_toman:
+        minimum: 0
         type: integer
     required:
     - amount_toman
@@ -2859,23 +2887,15 @@ definitions:
         items:
           $ref: '#/definitions/shared.WorkActionResponse'
         type: array
-      current_version:
-        type: integer
-      deliveries:
-        items:
-          $ref: '#/definitions/shared.WorkDeliveryResponse'
-        type: array
+      chat:
+        $ref: '#/definitions/shared.WorkChatLinks'
+      collaboration_path:
+        type: string
       delivery_plan:
         $ref: '#/definitions/shared.WorkPlanResponse'
       final_approvals:
         $ref: '#/definitions/shared.WorkApprovalsResponse'
-      funding:
-        $ref: '#/definitions/shared.WorkFundingResponse'
-      held_toman:
-        type: integer
       id:
-        type: integer
-      released_toman:
         type: integer
       status:
         $ref: '#/definitions/entities.WorkAgreementStatus'
@@ -2899,6 +2919,44 @@ definitions:
         type: boolean
       job_seeker:
         type: boolean
+    type: object
+  shared.WorkChatLinks:
+    properties:
+      history_path:
+        type: string
+      websocket_path:
+        type: string
+    type: object
+  shared.WorkCollaborationResponse:
+    properties:
+      actions:
+        items:
+          $ref: '#/definitions/shared.WorkActionResponse'
+        type: array
+      chat:
+        $ref: '#/definitions/shared.WorkChatLinks'
+      current_version:
+        type: integer
+      deliveries:
+        items:
+          $ref: '#/definitions/shared.WorkDeliveryResponse'
+        type: array
+      delivery_plan:
+        $ref: '#/definitions/shared.WorkPlanResponse'
+      funding:
+        $ref: '#/definitions/shared.WorkFundingResponse'
+      held_toman:
+        type: integer
+      id:
+        type: integer
+      released_toman:
+        type: integer
+      status:
+        $ref: '#/definitions/entities.WorkAgreementStatus'
+      terms:
+        $ref: '#/definitions/shared.WorkTermsResponse'
+      title:
+        type: string
     type: object
   shared.WorkDeliveryResponse:
     properties:
@@ -4126,7 +4184,44 @@ paths:
       summary: Read a work agreement
       tags:
       - Admin work agreements
-  /admin/work-agreements/{id}/ratings:
+  /admin/work-collaborations/{id}:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.WorkCollaborationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read a work collaboration after final approval
+      tags:
+      - Admin work collaborations
+  /admin/work-collaborations/{id}/ratings:
     get:
       parameters:
       - description: Contract ID
@@ -4164,8 +4259,8 @@ paths:
       - BearerAuth: []
       summary: Read work ratings as a participant or an administrator
       tags:
-      - Admin work agreements
-  /admin/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}:
+      - Admin work collaborations
+  /admin/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}:
     get:
       description: Use the download_path from the submission attachment. Attachment
         IDs start at 1 within each submission attempt.
@@ -4225,7 +4320,7 @@ paths:
       - BearerAuth: []
       summary: Get a private download URL for work evidence
       tags:
-      - Admin work agreements
+      - Admin work collaborations
   /categories:
     get:
       description: Returns the Persian category options for work and internship postings
@@ -6322,6 +6417,80 @@ paths:
       summary: Read a work agreement
       tags:
       - Employer work agreements
+  /employer/work-agreements/{id}/chat/messages:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Fetch messages older than this message ID
+        in: query
+        name: before_id
+        type: integer
+      - default: 50
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkChatPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read employer work chat history
+      tags:
+      - Employer work agreements
+  /employer/work-agreements/{id}/chat/ws:
+    get:
+      description: After upgrading, send an auth frame with the employer access token
+        and optional after_id. The connection is available from applicant selection
+        through the end of the collaboration.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      responses:
+        "101":
+          description: Switching Protocols
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      summary: Connect to employer work chat using WebSocket
+      tags:
+      - Employer work agreements
   /employer/work-agreements/{id}/delivery-plan:
     put:
       consumes:
@@ -6377,9 +6546,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Both parties must accept the same revision. Funding from the employer
-        wallet is attempted after all required approvals. An employer can retry this
-        request if funds become available separately.
+      description: Both parties must accept the same revision. After all required
+        approvals, the response includes collaboration_path and funding from the employer
+        wallet is attempted.
       parameters:
       - description: Contract ID
         in: path
@@ -6423,93 +6592,6 @@ paths:
       security:
       - BearerAuth: []
       summary: Accept the final agreement for the approved plan revision
-      tags:
-      - Employer work agreements
-  /employer/work-agreements/{id}/ratings:
-    get:
-      parameters:
-      - description: Contract ID
-        in: path
-        minimum: 1
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            items:
-              $ref: '#/definitions/shared.WorkRatingResponse'
-            type: array
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Read work ratings as a participant or an administrator
-      tags:
-      - Employer work agreements
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Contract ID
-        in: path
-        minimum: 1
-        name: id
-        required: true
-        type: integer
-      - description: Request
-        in: body
-        name: input
-        required: true
-        schema:
-          $ref: '#/definitions/entities.WorkRatingInput'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/shared.WorkAgreementResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Rate a completed work collaboration once per party
       tags:
       - Employer work agreements
   /employer/work-agreements/{id}/terms:
@@ -6602,7 +6684,177 @@ paths:
       summary: Withdraw the work agreement before the job seeker approves the terms
       tags:
       - Employer work agreements
-  /employer/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}:
+  /employer/work-collaborations:
+    get:
+      parameters:
+      - description: Collaboration status
+        in: query
+        name: status
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/shared.WorkAgreementSummaryResponse'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List work collaborations for the signed-in account
+      tags:
+      - Employer work collaborations
+  /employer/work-collaborations/{id}:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.WorkCollaborationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read a work collaboration after final approval
+      tags:
+      - Employer work collaborations
+  /employer/work-collaborations/{id}/ratings:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/shared.WorkRatingResponse'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read work ratings as a participant or an administrator
+      tags:
+      - Employer work collaborations
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkRatingInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.WorkCollaborationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Rate a completed work collaboration once per party
+      tags:
+      - Employer work collaborations
+  /employer/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}:
     get:
       description: Use the download_path from the submission attachment. Attachment
         IDs start at 1 within each submission attempt.
@@ -6662,8 +6914,8 @@ paths:
       - BearerAuth: []
       summary: Get a private download URL for work evidence
       tags:
-      - Employer work agreements
-  /employer/work-agreements/{id}/versions/{version}/submissions/{attempt}/review:
+      - Employer work collaborations
+  /employer/work-collaborations/{id}/versions/{version}/submissions/{attempt}/review:
     put:
       consumes:
       - application/json
@@ -6700,7 +6952,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/shared.WorkAgreementResponse'
+            $ref: '#/definitions/shared.WorkCollaborationResponse'
         "400":
           description: Bad Request
           schema:
@@ -6725,14 +6977,14 @@ paths:
       - BearerAuth: []
       summary: Approve the current submission or request a correction as the employer
       tags:
-      - Employer work agreements
-  /employer/work-agreements/{id}/wallet/top-up:
+      - Employer work collaborations
+  /employer/work-collaborations/{id}/wallet/top-up:
     post:
       consumes:
       - application/json
       description: Credits the requested amount while the wallet is short and attempts
-        to reserve the full agreed amount. The same key and amount can be retried
-        safely.
+        to reserve the full agreed price. Send amount_toman of 0 to retry with the
+        existing balance. Reuse the same key and amount when retrying.
       parameters:
       - description: Contract ID
         in: path
@@ -6758,7 +7010,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/shared.WorkAgreementResponse'
+            $ref: '#/definitions/shared.WorkCollaborationResponse'
         "400":
           description: Bad Request
           schema:
@@ -6783,7 +7035,7 @@ paths:
       - BearerAuth: []
       summary: Add test credit to the employer wallet for an agreement awaiting funds
       tags:
-      - Employer work agreements
+      - Employer work collaborations
   /individual-employers/documents/{kind}:
     get:
       description: The signed link expires in five minutes. No public S3 URLs or credentials
@@ -9642,6 +9894,80 @@ paths:
       summary: Read a work agreement
       tags:
       - Job seeker work agreements
+  /job-seekers/work-agreements/{id}/chat/messages:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Fetch messages older than this message ID
+        in: query
+        name: before_id
+        type: integer
+      - default: 50
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkChatPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read job seeker work chat history
+      tags:
+      - Job seeker work agreements
+  /job-seekers/work-agreements/{id}/chat/ws:
+    get:
+      description: After upgrading, send an auth frame with the job seeker access
+        token and optional after_id. The connection is available immediately after
+        selection.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      responses:
+        "101":
+          description: Switching Protocols
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      summary: Connect to job seeker work chat using WebSocket
+      tags:
+      - Job seeker work agreements
   /job-seekers/work-agreements/{id}/delivery-plan/review:
     put:
       consumes:
@@ -9697,9 +10023,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Both parties must accept the same revision. Funding from the employer
-        wallet is attempted after all required approvals. An employer can retry this
-        request if funds become available separately.
+      description: Both parties must accept the same revision. After all required
+        approvals, the response includes collaboration_path and funding from the employer
+        wallet is attempted.
       parameters:
       - description: Contract ID
         in: path
@@ -9745,93 +10071,6 @@ paths:
       summary: Accept the final agreement for the approved plan revision
       tags:
       - Job seeker work agreements
-  /job-seekers/work-agreements/{id}/ratings:
-    get:
-      parameters:
-      - description: Contract ID
-        in: path
-        minimum: 1
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            items:
-              $ref: '#/definitions/shared.WorkRatingResponse'
-            type: array
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Read work ratings as a participant or an administrator
-      tags:
-      - Job seeker work agreements
-    post:
-      consumes:
-      - application/json
-      parameters:
-      - description: Contract ID
-        in: path
-        minimum: 1
-        name: id
-        required: true
-        type: integer
-      - description: Request
-        in: body
-        name: input
-        required: true
-        schema:
-          $ref: '#/definitions/entities.WorkRatingInput'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/shared.WorkAgreementResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Rate a completed work collaboration once per party
-      tags:
-      - Job seeker work agreements
   /job-seekers/work-agreements/{id}/terms/approval:
     put:
       parameters:
@@ -9873,7 +10112,177 @@ paths:
       summary: Approve the employer’s work terms as the selected job seeker
       tags:
       - Job seeker work agreements
-  /job-seekers/work-agreements/{id}/versions/{version}/submissions/{attempt}:
+  /job-seekers/work-collaborations:
+    get:
+      parameters:
+      - description: Collaboration status
+        in: query
+        name: status
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/shared.WorkAgreementSummaryResponse'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List work collaborations for the signed-in account
+      tags:
+      - Job seeker work collaborations
+  /job-seekers/work-collaborations/{id}:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.WorkCollaborationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read a work collaboration after final approval
+      tags:
+      - Job seeker work collaborations
+  /job-seekers/work-collaborations/{id}/ratings:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/shared.WorkRatingResponse'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read work ratings as a participant or an administrator
+      tags:
+      - Job seeker work collaborations
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Request
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/entities.WorkRatingInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.WorkCollaborationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Rate a completed work collaboration once per party
+      tags:
+      - Job seeker work collaborations
+  /job-seekers/work-collaborations/{id}/versions/{version}/submissions/{attempt}:
     put:
       consumes:
       - multipart/form-data
@@ -9909,7 +10318,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/shared.WorkAgreementResponse'
+            $ref: '#/definitions/shared.WorkCollaborationResponse'
         "400":
           description: Bad Request
           schema:
@@ -9942,8 +10351,8 @@ paths:
       - BearerAuth: []
       summary: Upload evidence for the current work version and attempt
       tags:
-      - Job seeker work agreements
-  /job-seekers/work-agreements/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}:
+      - Job seeker work collaborations
+  /job-seekers/work-collaborations/{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}:
     get:
       description: Use the download_path from the submission attachment. Attachment
         IDs start at 1 within each submission attempt.
@@ -10003,7 +10412,7 @@ paths:
       - BearerAuth: []
       summary: Get a private download URL for work evidence
       tags:
-      - Job seeker work agreements
+      - Job seeker work collaborations
   /legal-employers/documents/{kind}:
     get:
       description: The signed link expires in five minutes. No public S3 URLs or credentials

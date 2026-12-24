@@ -39,32 +39,43 @@ window.onload = function () {
 
   removeExpiredAuthorization();
 
-  const tagOrder = ["Job seekers", "Parents", "Individual employers", "Legal employers", "Employer work agreements", "Job seeker work agreements", "Parent work agreements", "Admin work agreements", "Password reset", "Admin", "Signup review"];
-  const workAgreementOrder = {
-    employer: [
-      "get", "get /{id}", "put /{id}/terms", "put /{id}/terms/cancellation",
-      "put /{id}/delivery-plan", "put /{id}/final-approval", "post /{id}/wallet/top-up",
+  const tagOrder = [
+    "Job seekers", "Parents", "Individual employers", "Legal employers",
+    "Employer work agreements", "Job seeker work agreements", "Parent work agreements", "Admin work agreements",
+    "Employer work collaborations", "Job seeker work collaborations", "Admin work collaborations",
+    "Password reset", "Admin", "Signup review",
+  ];
+  const workFlowOrder = {
+    "employer/work-agreements": [
+      "get", "get /{id}", "get /{id}/chat/messages", "get /{id}/chat/ws",
+      "put /{id}/terms", "put /{id}/terms/cancellation", "put /{id}/delivery-plan", "put /{id}/final-approval",
+    ],
+    "job-seekers/work-agreements": [
+      "get", "get /{id}", "get /{id}/chat/messages", "get /{id}/chat/ws",
+      "put /{id}/terms/approval", "put /{id}/delivery-plan/review", "put /{id}/final-approval",
+    ],
+    "parents/work-agreements": ["get /{id}", "put /{id}/parent-decision"],
+    "admin/work-agreements": ["get /{id}"],
+    "employer/work-collaborations": [
+      "get", "get /{id}", "post /{id}/wallet/top-up",
       "get /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}",
-      "put /{id}/versions/{version}/submissions/{attempt}/review",
+      "put /{id}/versions/{version}/submissions/{attempt}/review", "post /{id}/ratings", "get /{id}/ratings",
+    ],
+    "job-seekers/work-collaborations": [
+      "get", "get /{id}", "put /{id}/versions/{version}/submissions/{attempt}",
+      "get /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}",
       "post /{id}/ratings", "get /{id}/ratings",
     ],
-    "job-seekers": [
-      "get", "get /{id}", "put /{id}/terms/approval", "put /{id}/delivery-plan/review",
-      "put /{id}/final-approval", "put /{id}/versions/{version}/submissions/{attempt}",
-      "get /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}",
-      "post /{id}/ratings", "get /{id}/ratings",
-    ],
-    parents: ["get /{id}", "put /{id}/parent-decision"],
-    admin: [
+    "admin/work-collaborations": [
       "get /{id}", "get /{id}/versions/{version}/submissions/{attempt}/attachments/{attachmentId}",
       "get /{id}/ratings",
     ],
   };
   const operationOrder = [
-    ...Object.entries(workAgreementOrder).flatMap(([group, operations]) =>
+    ...Object.entries(workFlowOrder).flatMap(([group, operations]) =>
       operations.map(operation => {
         const [method, suffix = ""] = operation.split(" ");
-        return method + " /" + group + "/work-agreements" + suffix;
+        return method + " /" + group + suffix;
       })
     ),
     "get /job-seekers/signup-options",

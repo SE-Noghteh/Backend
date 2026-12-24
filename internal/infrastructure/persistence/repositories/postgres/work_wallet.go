@@ -36,26 +36,34 @@ func fundWork(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.WorkCol
 }
 
 func topUpWorkWallet(tx *gorm.DB, row *models.WorkAgreementRow, flow *models.WorkCollaborationRow, amount int64, key string) error {
-	if amount <= 0 || key == "" {
+	if amount < 0 || key == "" {
 		return domainerrors.ErrInvalidJobApplication
 	}
-	// The upsert tests the current wallet balance while holding its write lock.
-	result := tx.Exec(`
-		INSERT INTO employer_wallets (employer_id, balance_toman) VALUES (?, ?)
-		ON CONFLICT (employer_id) DO UPDATE SET balance_toman = employer_wallets.balance_toman + EXCLUDED.balance_toman
-		WHERE employer_wallets.balance_toman < ?
-		AND employer_wallets.balance_toman <= ?`, row.EmployerID, amount, row.AmountToman, math.MaxInt64-amount)
-	if result.Error != nil {
-		return result.Error
+	if amount > 0 {
+		// The upsert tests the current wallet balance while holding its write lock.
+		result := tx.Exec(`
+			INSERT INTO employer_wallets (employer_id, balance_toman) VALUES (?, ?)
+			ON CONFLICT (employer_id) DO UPDATE SET balance_toman = employer_wallets.balance_toman + EXCLUDED.balance_toman
+			WHERE employer_wallets.balance_toman < ?
+			AND employer_wallets.balance_toman <= ?`, row.EmployerID, amount, row.AmountToman, math.MaxInt64-amount)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return domainerrors.ErrAgreementConflict
+		}
 	}
-	if result.RowsAffected == 0 {
-		return domainerrors.ErrAgreementConflict
+	if err := fundWork(tx, row, &flow.State); err != nil {
+		return err
+	}
+	if amount == 0 && row.Status == entities.AwaitingWorkFunding {
+		return nil
 	}
 	if flow.TopUps == nil {
 		flow.TopUps = make(map[string]int64)
 	}
 	flow.TopUps[key] = amount
-	return fundWork(tx, row, &flow.State)
+	return nil
 }
 
 func releaseWorkVersion(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.WorkCollaboration, delivery *entities.WorkVersionDelivery) error {
