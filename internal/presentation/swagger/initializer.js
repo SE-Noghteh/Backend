@@ -41,9 +41,9 @@ window.onload = function () {
 
   const tagOrder = [
     "Job seekers", "Parents", "Individual employers", "Legal employers",
-    "Job applications", "Employer work agreements", "Job seeker work agreements", "Parent work agreements", "Admin work agreements",
+    "Work postings", "Job applications", "Employer work agreements", "Job seeker work agreements", "Parent work agreements", "Admin work agreements",
     "Employer work collaborations", "Job seeker work collaborations", "Admin work collaborations",
-    "Internship agreements", "Password reset", "Admin", "Signup review",
+    "Internship agreements", "Ticket", "Password reset", "Admin", "Signup review",
   ];
   const workFlowOrder = {
     "employer/work-agreements": [
@@ -72,6 +72,21 @@ window.onload = function () {
     ],
   };
   const operationOrder = [
+    "get /tickets/categories",
+    "get /tickets/options/{category}",
+    "post /tickets",
+    "get /tickets",
+    "get /tickets/{id}",
+    "post /tickets/{id}/messages",
+    "get /tickets/{id}/messages/{messageId}/attachments/{attachmentId}",
+    "get /admin/tickets",
+    "put /admin/tickets/{id}/status",
+    "post /employer/job-postings/drafts",
+    "get /employer/job-postings/{id}",
+    "put /employer/job-postings/{id}",
+    "put /employer/job-postings/{id}/attachments",
+    "post /employer/job-postings/{id}/publish",
+    "delete /employer/job-postings/{id}",
     "get /employer/applications",
     "get /employer/applications/{id}",
     "get /employer/applications/{id}/resume",
@@ -129,6 +144,7 @@ window.onload = function () {
       "put /" + group + "/signup",
     ]),
     "post /admin/login",
+    "get /admin/signup-correction-fields",
     "get /admin/job-seekers",
     "get /admin/job-seekers/{id}",
     "get /admin/job-seekers/{id}/documents/video",

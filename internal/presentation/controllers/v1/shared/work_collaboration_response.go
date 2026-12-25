@@ -19,9 +19,11 @@ type WorkAgreementSummaryResponse struct {
 
 type WorkDetailsResponse struct {
 	WorkAgreementSummaryResponse
-	Terms        *WorkTermsResponse `json:"terms,omitempty"`
-	DeliveryPlan *WorkPlanResponse  `json:"delivery_plan,omitempty"`
-	Chat         *WorkChatLinks     `json:"chat,omitempty"`
+	Terms          *WorkTermsResponse `json:"terms,omitempty"`
+	DeliveryPlan   *WorkPlanResponse  `json:"delivery_plan,omitempty"`
+	Chat           *WorkChatLinks     `json:"chat,omitempty"`
+	ExpectedOutput string             `json:"expected_output,omitempty"`
+	DeliveryFormat string             `json:"delivery_format,omitempty"`
 }
 
 type WorkAgreementResponse struct {
@@ -60,10 +62,11 @@ type WorkTermsResponse struct {
 }
 
 type WorkPlanResponse struct {
-	Revision int                           `json:"revision"`
-	Versions []entities.WorkVersionInput   `json:"versions"`
-	Decision string                        `json:"decision,omitempty"`
-	Comments []entities.WorkVersionComment `json:"comments,omitempty"`
+	Revision         int                           `json:"revision"`
+	Versions         []entities.WorkVersionInput   `json:"versions"`
+	Decision         string                        `json:"decision,omitempty"`
+	ApprovedVersions []int                         `json:"approved_versions,omitempty"`
+	Comments         []entities.WorkVersionComment `json:"comments,omitempty"`
 }
 
 type WorkApprovalsResponse struct {
@@ -162,7 +165,7 @@ func workActionResponse(name entities.WorkAction, base string, work *entities.Wo
 
 func workDetails(agreement *entities.WorkAgreement, role enums.AccountRole) WorkDetailsResponse {
 	work := agreement.Work
-	response := WorkDetailsResponse{WorkAgreementSummaryResponse: workSummary(agreement)}
+	response := WorkDetailsResponse{WorkAgreementSummaryResponse: workSummary(agreement), ExpectedOutput: work.ExpectedOutput, DeliveryFormat: work.DeliveryFormat}
 	switch role {
 	case enums.RoleIndividualEmployer, enums.RoleLegalEmployer, enums.RoleJobSeeker:
 		base := workResponsePath(role, agreement.ID, "work-agreements")
@@ -180,7 +183,7 @@ func workDetails(agreement *entities.WorkAgreement, role enums.AccountRole) Work
 	if count := len(work.DeliveryPlans); count > 0 {
 		plan := work.DeliveryPlans[count-1]
 		response.DeliveryPlan = &WorkPlanResponse{
-			Revision: plan.Revision, Versions: plan.Versions, Decision: plan.Decision, Comments: plan.Comments,
+			Revision: plan.Revision, Versions: plan.Versions, Decision: plan.Decision, Comments: plan.Comments, ApprovedVersions: plan.ApprovedVersions,
 		}
 	}
 	return response
@@ -189,6 +192,11 @@ func workDetails(agreement *entities.WorkAgreement, role enums.AccountRole) Work
 func workActions(agreement *entities.WorkAgreement, base string) []WorkActionResponse {
 	actions := make([]WorkActionResponse, 0, len(agreement.AllowedActions))
 	for _, name := range agreement.AllowedActions {
+		if name == string(entities.EditWorkPosting) {
+			actions = append(actions, WorkActionResponse{Name: entities.EditWorkPosting, Method: http.MethodPut,
+				Path: fmt.Sprintf("/v1/employer/job-postings/%d", agreement.JobPostingID)})
+			continue
+		}
 		if action, ok := workActionResponse(entities.WorkAction(name), base, agreement.Work); ok {
 			actions = append(actions, action)
 		}

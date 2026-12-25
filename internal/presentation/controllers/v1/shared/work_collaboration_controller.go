@@ -132,7 +132,7 @@ func (c *WorkAgreementController) CancelWorkTerms(ctx *gin.Context) {
 }
 
 // @Summary Submit an ordered delivery plan as the employer
-// @Description Send the last reviewed base_revision (zero for the first plan). Versions must use chronological dates and payment percentages totaling 100.
+// @Description This endpoint serves older agreements. Edit the work posting to revise a plan supplied by the posting. For an older agreement, send the last reviewed base_revision and versions with chronological dates and payment percentages totaling 100.
 // @Tags Employer work agreements
 // @Security BearerAuth
 // @Accept json
@@ -148,6 +148,7 @@ func (c *WorkAgreementController) SubmitWorkPlan(ctx *gin.Context) {
 
 // @Summary Approve the plan or request changes as the job seeker
 // @Description Send one comment per version requiring changes, keyed by its one-based position in the reviewed revision.
+// @Description For a plan supplied by the posting, send version with decision approve to approve one version. Omit version to approve the full revision. Posting edits create a new revision and clear partial approvals.
 // @Tags Job seeker work agreements
 // @Security BearerAuth
 // @Accept json

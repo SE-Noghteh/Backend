@@ -45,10 +45,11 @@ type WorkTerms struct {
 }
 
 type WorkVersionInput struct {
-	Title          string `json:"title" binding:"required,max=200"`
-	Description    string `json:"description" binding:"required,max=5000"`
-	DeliveryDate   string `json:"delivery_date" binding:"required,datetime=2006-01-02" format:"date"`
-	PaymentPercent int    `json:"payment_percent" binding:"min=0,max=100"`
+	Title              string `json:"title" binding:"required,max=200"`
+	Description        string `json:"description" binding:"required,max=5000"`
+	AcceptanceCriteria string `json:"acceptance_criteria,omitempty" binding:"max=5000"`
+	DeliveryDate       string `json:"delivery_date" binding:"required,datetime=2006-01-02" format:"date"`
+	PaymentPercent     int    `json:"payment_percent" binding:"min=0,max=100"`
 }
 
 type WorkPlanInput struct {
@@ -65,16 +66,18 @@ type WorkVersionComment struct {
 type WorkPlanReview struct {
 	Revision int                  `json:"revision" binding:"required,min=1"`
 	Decision string               `json:"decision" binding:"required,oneof=approve request_changes"`
+	Version  int                  `json:"version,omitempty" binding:"min=0" minimum:"1"`
 	Comments []WorkVersionComment `json:"comments,omitempty" binding:"dive"`
 }
 
 type WorkDeliveryPlan struct {
-	Revision    int                  `json:"revision"`
-	Versions    []WorkVersionInput   `json:"versions"`
-	SubmittedAt time.Time            `json:"submitted_at"`
-	ReviewedAt  *time.Time           `json:"reviewed_at,omitempty"`
-	Decision    string               `json:"decision,omitempty"`
-	Comments    []WorkVersionComment `json:"comments,omitempty"`
+	Revision         int                  `json:"revision"`
+	Versions         []WorkVersionInput   `json:"versions"`
+	SubmittedAt      time.Time            `json:"submitted_at"`
+	ReviewedAt       *time.Time           `json:"reviewed_at,omitempty"`
+	Decision         string               `json:"decision,omitempty"`
+	ApprovedVersions []int                `json:"approved_versions,omitempty"`
+	Comments         []WorkVersionComment `json:"comments,omitempty"`
 }
 
 type WorkFinalApproval struct {
@@ -118,6 +121,9 @@ type WorkTopUpInput struct {
 }
 
 type WorkCollaboration struct {
+	PostingPlan         bool                  `json:"posting_plan,omitempty"`
+	ExpectedOutput      string                `json:"expected_output,omitempty"`
+	DeliveryFormat      string                `json:"delivery_format,omitempty"`
 	Terms               *WorkTerms            `json:"terms,omitempty"`
 	TermsApprovedAt     *time.Time            `json:"terms_approved_at,omitempty"`
 	DeliveryPlans       []WorkDeliveryPlan    `json:"delivery_plans"`
@@ -146,6 +152,7 @@ const (
 	ApproveWorkTerms  WorkAction = "approve_terms"
 	CancelWorkTerms   WorkAction = "cancel_terms"
 	SubmitWorkPlan    WorkAction = "submit_delivery_plan"
+	EditWorkPosting   WorkAction = "edit_posting"
 	ReviewWorkPlan    WorkAction = "review_delivery_plan"
 	ApproveWorkFinal  WorkAction = "approve_final"
 	DecideWorkParent  WorkAction = "decide_parent_approval"

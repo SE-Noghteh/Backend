@@ -81,10 +81,17 @@ func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, applic
 	if details.OpportunityType == entities.WorkPosting {
 		agreement.VersionedWork = true
 		agreement.Status, agreement.AmountToman = entities.AwaitingWorkTerms, 0
+		flow := newWorkCollaboration(0)
+		if details.HasPostingPlan() {
+			if err := setPostingWorkPlan(tx, &agreement, &flow.State, details); err != nil {
+				return nil, err
+			}
+		}
 		if err := tx.Create(&agreement).Error; err != nil {
 			return nil, err
 		}
-		return agreement.Entity(), tx.Create(newWorkCollaboration(agreement.ID)).Error
+		flow.ContractID = agreement.ID
+		return agreement.Entity(), tx.Create(flow).Error
 	}
 	startDate := details.StartDate
 	if details.OpportunityType == entities.InternshipPosting {

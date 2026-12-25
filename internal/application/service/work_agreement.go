@@ -99,7 +99,11 @@ func (s *WorkAgreementService) JobSeekerCollaborations(ctx context.Context, toke
 }
 
 func (s *WorkAgreementService) contractActor(ctx context.Context, token string) (entities.AgreementActor, error) {
-	for _, role := range []enums.AccountRole{enums.RoleJobSeeker, enums.RoleParent, enums.RoleIndividualEmployer, enums.RoleAdmin} {
+	return s.actorForRoles(ctx, token, enums.RoleJobSeeker, enums.RoleParent, enums.RoleIndividualEmployer, enums.RoleAdmin)
+}
+
+func (s *WorkAgreementService) actorForRoles(ctx context.Context, token string, roles ...enums.AccountRole) (entities.AgreementActor, error) {
+	for _, role := range roles {
 		actor, err := s.actor(ctx, token, role)
 		if errors.Is(err, domainerrors.ErrUnauthenticated) {
 			continue

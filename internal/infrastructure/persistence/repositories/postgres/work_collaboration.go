@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,9 +71,12 @@ func workActionAllowed(row entities.WorkAgreement, actor entities.AgreementActor
 	case entities.ApproveWorkTerms:
 		return seeker && row.Status == entities.AwaitingWorkTermsApproval
 	case entities.CancelWorkTerms:
-		return employer && (row.Status == entities.AwaitingWorkTerms || row.Status == entities.AwaitingWorkTermsApproval)
+		return employer && (row.Status == entities.AwaitingWorkTerms || row.Status == entities.AwaitingWorkTermsApproval ||
+			editPostingWorkPlan(row.Status, flow))
 	case entities.SubmitWorkPlan:
-		return employer && row.Status == entities.AwaitingWorkPlan
+		return employer && !flow.PostingPlan && row.Status == entities.AwaitingWorkPlan
+	case entities.EditWorkPosting:
+		return employer && editPostingWorkPlan(row.Status, flow)
 	case entities.ReviewWorkPlan:
 		return seeker && row.Status == entities.AwaitingWorkPlanReview
 	case entities.ApproveWorkFinal:
@@ -149,7 +153,7 @@ func loadWorkDetails(tx *gorm.DB, actor entities.AgreementActor, row *models.Wor
 	}
 	for _, action := range []entities.WorkAction{
 		entities.SubmitWorkTerms, entities.ApproveWorkTerms, entities.CancelWorkTerms,
-		entities.SubmitWorkPlan, entities.ReviewWorkPlan, entities.ApproveWorkFinal, entities.DecideWorkParent,
+		entities.SubmitWorkPlan, entities.EditWorkPosting, entities.ReviewWorkPlan, entities.ApproveWorkFinal, entities.DecideWorkParent,
 		entities.TopUpWorkWallet, entities.SubmitWorkVersion, entities.ReviewWorkVersion, entities.RateWork,
 	} {
 		if workActionAllowed(*view, actor, &flow.State, action) {
@@ -343,25 +347,14 @@ func submitWorkPlan(row *models.WorkAgreementRow, state *entities.WorkCollaborat
 	if input.BaseRevision != len(state.DeliveryPlans) {
 		return domainerrors.ErrAgreementConflict
 	}
-	if len(input.Versions) == 0 {
+	if err := entities.ValidateWorkVersions(input.Versions, state.Terms.StartDate, state.Terms.DeliveryDeadline); err != nil {
 		return domainerrors.ErrInvalidJobApplication
 	}
-	total := 0
-	previous := state.Terms.StartDate
 	for i := range input.Versions {
 		version := &input.Versions[i]
-		version.Title, version.Description = strings.TrimSpace(version.Title), strings.TrimSpace(version.Description)
-		if _, err := agreementDate(version.DeliveryDate); err != nil || version.DeliveryDate < previous ||
-			version.DeliveryDate > state.Terms.DeliveryDeadline || version.PaymentPercent < 0 ||
-			version.PaymentPercent > 100-total || !validWorkText(version.Title, 1, 200) ||
-			!validWorkText(version.Description, 1, 5000) {
-			return domainerrors.ErrInvalidJobApplication
-		}
-		previous = version.DeliveryDate
-		total += version.PaymentPercent
-	}
-	if total != 100 {
-		return domainerrors.ErrInvalidJobApplication
+		version.Title = strings.TrimSpace(version.Title)
+		version.Description = strings.TrimSpace(version.Description)
+		version.AcceptanceCriteria = strings.TrimSpace(version.AcceptanceCriteria)
 	}
 	state.DeliveryPlans = append(state.DeliveryPlans, entities.WorkDeliveryPlan{
 		Revision: input.BaseRevision + 1, Versions: input.Versions, SubmittedAt: now,
@@ -371,14 +364,36 @@ func submitWorkPlan(row *models.WorkAgreementRow, state *entities.WorkCollaborat
 }
 
 func reviewWorkPlan(row *models.WorkAgreementRow, state *entities.WorkCollaboration, input entities.WorkPlanReview, now time.Time) error {
-	if input.Revision != len(state.DeliveryPlans) {
+	if input.Revision < 1 || input.Revision != len(state.DeliveryPlans) {
 		return domainerrors.ErrAgreementConflict
 	}
 	plan := &state.DeliveryPlans[input.Revision-1]
+	if input.Version < 0 || input.Version > len(plan.Versions) ||
+		(input.Version != 0 && (!state.PostingPlan || input.Decision != "approve")) {
+		return domainerrors.ErrInvalidJobApplication
+	}
 	switch input.Decision {
 	case "approve":
 		if len(input.Comments) != 0 {
 			return domainerrors.ErrInvalidJobApplication
+		}
+		if input.Version != 0 {
+			if !slices.Contains(plan.ApprovedVersions, input.Version) {
+				plan.ApprovedVersions = append(plan.ApprovedVersions, input.Version)
+				slices.Sort(plan.ApprovedVersions)
+			}
+			if len(plan.ApprovedVersions) < len(plan.Versions) {
+				return nil
+			}
+		}
+		if state.PostingPlan {
+			if input.Version == 0 {
+				plan.ApprovedVersions = make([]int, len(plan.Versions))
+				for i := range plan.ApprovedVersions {
+					plan.ApprovedVersions[i] = i + 1
+				}
+			}
+			state.TermsApprovedAt = &now
 		}
 		row.Status = entities.AwaitingWorkFinalApproval
 	case "request_changes":

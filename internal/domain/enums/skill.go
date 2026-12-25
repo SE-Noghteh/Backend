@@ -108,3 +108,7 @@ var skillNames = []string{
 func Skills() []string {
 	return slices.Clone(skillNames)
 }
+
+func IsCatalogSkill(name string) bool {
+	return slices.Contains(skillNames, name)
+}

@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,6 +159,13 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	apply(posting.ID, seeker(23, nil), http.StatusForbidden)
 	first, second := apply(posting.ID, minor, http.StatusCreated), apply(posting.ID, adult, http.StatusCreated)
 	selected := selectApplicant(first.ID, http.StatusOK)
+	var ticketChoices entities.TicketOptionsPage
+	call("GET", "/v1/tickets/options/collaboration", "", minor, http.StatusOK, &ticketChoices)
+	if !slices.ContainsFunc(ticketChoices.Options, func(option entities.TicketReferenceOption) bool {
+		return option.Kind == entities.TicketAgreement && option.ID == selected.ContractID
+	}) {
+		t.Fatalf("agreement under negotiation is missing from ticket options: %+v", ticketChoices)
+	}
 	if selected.ContractID == 0 || selected.ContractStatus != entities.AwaitingWorkTerms {
 		t.Fatalf("selection: %+v", selected)
 	}
@@ -445,4 +453,6 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 	}
 	contract(selected.ContractID, adult, entities.AgreementScheduled)
 	checkInternshipAgreementWorkflow(t, tx, router, call, gateway, employerID, employer, adult, admin)
+	checkTicketFlow(t, router, call, posting.ID, completed.ID, minor, adult, employer, parent, admin)
+	checkPostingBasedWorkPlan(t, tx, call, employerID, employer, adult)
 }

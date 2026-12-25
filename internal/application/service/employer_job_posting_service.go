@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -83,127 +84,126 @@ func (s *EmployerJobPostingService) ListOwned(ctx context.Context, token string,
 }
 
 func validateJobPosting(in usecase.SaveJobPosting) error {
+	return validatePosting(in, postingValidationOptions{})
+}
+
+type postingValidationOptions struct {
+	requireWorkPlan          bool
+	requireWorkCatalogSkills bool
+}
+
+func validatePosting(in usecase.SaveJobPosting, options postingValidationOptions) error {
 	invalid := func(message string) error { return fmt.Errorf("%w: %s", domainerrors.ErrInvalidJobPosting, message) }
+	issues := &domainerrors.JobPostingValidationError{}
 	if strings.TrimSpace(in.Title) == "" || utf8.RuneCountInString(in.Title) > 255 {
-		return invalid("title is required, maximum 255 characters")
+		issues.AddError("title", "postingTitle")
 	}
 	if len(in.Description) > 50000 {
-		return invalid("description cannot exceed 50000 bytes")
+		issues.AddError("description", "postingDescriptionSize")
 	}
 	d := in.Details
 	if d == nil {
-		return invalid("details are required")
+		issues.AddError("details", "postingDetailsRequired")
+		return issues
 	}
 	if d.OpportunityType != entities.WorkPosting && d.OpportunityType != entities.InternshipPosting {
 		return invalid("opportunity_type must be work or internship")
 	}
 	if strings.TrimSpace(d.Category) == "" || utf8.RuneCountInString(d.Category) > 200 {
-		return invalid("category is required, maximum 200 characters")
+		issues.AddError("details.category", "postingCategory")
 	}
 	if len(d.Skills) > 30 {
-		return invalid("maximum 30 skills")
+		issues.AddError("details.skills", "postingSkillsCount")
 	}
 	if d.SkillLevel != "" && !d.SkillLevel.Valid() {
-		return invalid("skill_level must be beginner, intermediate or advanced")
+		issues.AddError("details.skill_level", "postingSkillLevel")
 	}
 	seen := map[string]bool{}
-	for _, skill := range d.Skills {
+	for i, skill := range d.Skills {
 		key := strings.ToLower(strings.TrimSpace(skill))
-		if key == "" || utf8.RuneCountInString(key) > 100 || seen[key] {
-			return invalid("skills must be distinct non-empty names of at most 100 characters")
+		if options.requireWorkCatalogSkills && d.OpportunityType == entities.WorkPosting && !enums.IsCatalogSkill(skill) {
+			issues.AddError(fmt.Sprintf("details.skills[%d]", i), "postingSkillCatalog")
+		} else if key == "" || utf8.RuneCountInString(key) > 100 || seen[key] {
+			issues.AddError(fmt.Sprintf("details.skills[%d]", i), "postingSkillName")
 		}
 		seen[key] = true
 	}
-	if d.WorkMode != "online" && d.WorkMode != "onsite" && d.WorkMode != "hybrid" {
-		return invalid("work_mode must be online, onsite or hybrid")
+	if !d.HasPostingPlan() && d.OpportunityType == entities.WorkPosting && (options.requireWorkPlan || d.WorkMode == "" || d.DeliveryFormat != "" || len(d.Versions) > 0) {
+		issues.AddError("details.expected_output", "postingExpectedOutput")
+	} else if !(d.HasPostingPlan() && d.WorkMode == "") && d.WorkMode != "online" && d.WorkMode != "onsite" && d.WorkMode != "hybrid" {
+		issues.AddError("details.work_mode", "postingWorkMode")
 	}
-	if d.MinimumAge < 14 || d.MaximumAge > 100 || d.MaximumAge < d.MinimumAge {
-		return invalid("age range must be between 14 and 100")
+	if d.MinimumAge < 14 || d.MinimumAge > 100 {
+		issues.AddError("details.minimum_age", "postingAge")
 	}
-	if d.MinimumAge < 18 && (!d.AcceptUnder18 || !d.RequiresParentApproval) {
-		return invalid("accepting applicants under 18 requires parent approval")
+	if d.MaximumAge < 14 || d.MaximumAge > 100 {
+		issues.AddError("details.maximum_age", "postingAge")
+	} else if d.MaximumAge < d.MinimumAge && d.MinimumAge <= 100 {
+		issues.AddError("details.maximum_age", "postingAgeOrder")
 	}
-	if d.MinimumAge >= 18 && (d.AcceptUnder18 || d.RequiresParentApproval) {
-		return invalid("under-18 settings require an age range that includes applicants under 18")
+	if !d.HasPostingPlan() {
+		if d.AcceptUnder18 != (d.MinimumAge < 18) {
+			issues.AddError("details.accept_under_18", "postingMinorSettings")
+		}
+		if d.RequiresParentApproval != (d.MinimumAge < 18) {
+			issues.AddError("details.requires_parent_approval", "postingMinorSettings")
+		}
 	}
-	apply, err := time.Parse("2006-01-02", d.ApplyDeadline)
-	if err != nil {
-		return invalid("apply_deadline must use YYYY-MM-DD")
+	apply, applyErr := time.Parse(time.DateOnly, d.ApplyDeadline)
+	if applyErr != nil {
+		issues.AddError("details.apply_deadline", "postingDate")
 	}
 	if d.AgreedHours != nil && (*d.AgreedHours < 1 || *d.AgreedHours > 100000) {
-		return invalid("agreed_hours must be 1-100000")
+		issues.AddError("details.agreed_hours", "postingAgreedHours")
 	}
 	if d.OpportunityType == entities.WorkPosting {
-		if strings.TrimSpace(in.Description) == "" {
-			return invalid("description is required for work ads")
+		validateWorkPostingFields(in, apply, issues)
+		if len(issues.FieldErrors) > 0 {
+			return issues
 		}
-		if d.Internship != nil {
-			return invalid("work ads cannot contain internship terms")
+		return nil
+	}
+	if len(issues.FieldErrors) > 0 {
+		return issues
+	}
+	i := d.Internship
+	if i == nil {
+		return invalid("internship terms are required")
+	}
+	if d.BudgetToman != 0 || d.DeliveryDeadline != "" || d.DurationDays != 0 || len(d.Deliverables) > 0 || len(d.DeliveryFormats) > 0 {
+		return invalid("internships use stipend and start date instead of work budget and delivery deadline")
+	}
+	if strings.TrimSpace(i.LearningOutcomes) == "" || strings.TrimSpace(i.Responsibilities) == "" {
+		return invalid("learning_outcomes and responsibilities are required")
+	}
+	if len(i.Responsibilities) > 50000 {
+		return invalid("responsibilities cannot exceed 50000 bytes")
+	}
+	start, err := time.Parse("2006-01-02", i.StartDate)
+	if err != nil || start.Before(apply) {
+		return invalid("start_date must be on or after apply_deadline")
+	}
+	if i.DurationMonths < 1 || i.DurationMonths > 24 || i.HoursPerWeek < 1 || i.HoursPerWeek > 168 {
+		return invalid("duration must be 1-24 months and hours_per_week 1-168")
+	}
+	if (i.HasMonthlyStipend && i.MonthlyStipendToman <= 0) || (!i.HasMonthlyStipend && i.MonthlyStipendToman != 0) {
+		return invalid("monthly stipend must match has_monthly_stipend")
+	}
+	switch i.PaymentMode {
+	case "":
+	case entities.InternshipUnpaid:
+		if i.HasMonthlyStipend {
+			return invalid("unpaid internships cannot have a stipend")
 		}
-		start, err := time.Parse(time.DateOnly, d.StartDate)
-		if err != nil || start.Before(apply) {
-			return invalid("start_date must be on or after apply_deadline")
+	case entities.InternshipMonthly, entities.InternshipFundedMonthly, entities.InternshipUpfront, entities.InternshipEnd:
+		if !i.HasMonthlyStipend {
+			return invalid("paid internship payment modes require a stipend")
 		}
-		deadline, err := time.Parse(time.DateOnly, d.DeliveryDeadline)
-		if err != nil || deadline.Before(start) {
-			return invalid("delivery_deadline must be on or after start_date")
-		}
-		if d.BudgetToman <= 0 {
-			return invalid("budget_toman must be positive")
-		}
-		if d.DurationDays < 0 {
-			return invalid("duration_days must be positive when set")
-		}
-		for _, values := range [][]string{d.Deliverables, d.DeliveryFormats} {
-			if len(values) > 30 {
-				return invalid("deliverables and delivery_formats accept up to 30 items each")
-			}
-			for _, value := range values {
-				if strings.TrimSpace(value) == "" || utf8.RuneCountInString(value) > 200 {
-					return invalid("deliverables and delivery_formats require nonempty items of at most 200 characters")
-				}
-			}
-		}
-	} else {
-		i := d.Internship
-		if i == nil {
-			return invalid("internship terms are required")
-		}
-		if d.BudgetToman != 0 || d.DeliveryDeadline != "" || d.DurationDays != 0 || len(d.Deliverables) > 0 || len(d.DeliveryFormats) > 0 {
-			return invalid("internships use stipend and start date instead of work budget and delivery deadline")
-		}
-		if strings.TrimSpace(i.LearningOutcomes) == "" || strings.TrimSpace(i.Responsibilities) == "" {
-			return invalid("learning_outcomes and responsibilities are required")
-		}
-		if len(i.Responsibilities) > 50000 {
-			return invalid("responsibilities cannot exceed 50000 bytes")
-		}
-		start, err := time.Parse("2006-01-02", i.StartDate)
-		if err != nil || start.Before(apply) {
-			return invalid("start_date must be on or after apply_deadline")
-		}
-		if i.DurationMonths < 1 || i.DurationMonths > 24 || i.HoursPerWeek < 1 || i.HoursPerWeek > 168 {
-			return invalid("duration must be 1-24 months and hours_per_week 1-168")
-		}
-		if (i.HasMonthlyStipend && i.MonthlyStipendToman <= 0) || (!i.HasMonthlyStipend && i.MonthlyStipendToman != 0) {
-			return invalid("monthly stipend must match has_monthly_stipend")
-		}
-		switch i.PaymentMode {
-		case "":
-		case entities.InternshipUnpaid:
-			if i.HasMonthlyStipend {
-				return invalid("unpaid internships cannot have a stipend")
-			}
-		case entities.InternshipMonthly, entities.InternshipFundedMonthly, entities.InternshipUpfront, entities.InternshipEnd:
-			if !i.HasMonthlyStipend {
-				return invalid("paid internship payment modes require a stipend")
-			}
-		default:
-			return invalid("unsupported internship payment mode")
-		}
-		if i.MonthlyStipendToman > math.MaxInt64/int64(i.DurationMonths) {
-			return invalid("total internship stipend exceeds the allowed amount")
-		}
+	default:
+		return invalid("unsupported internship payment mode")
+	}
+	if i.MonthlyStipendToman > math.MaxInt64/int64(i.DurationMonths) {
+		return invalid("total internship stipend exceeds the allowed amount")
 	}
 	return nil
 }
@@ -247,10 +247,11 @@ func (s *EmployerJobPostingService) attachmentDownloads(ctx context.Context, fil
 }
 
 func (s *EmployerJobPostingService) Update(ctx context.Context, token string, id uint64, in usecase.SaveJobPosting) error {
+	in.Details = normalizedPostingDetails(in.Details)
 	if id == 0 {
 		return domainerrors.ErrInvalidJobPosting
 	}
-	if err := validateJobPosting(in); err != nil {
+	if err := validatePosting(in, postingValidationOptions{requireWorkCatalogSkills: true}); err != nil {
 		return err
 	}
 	employerID, err := s.verifiedEmployerID(ctx, token)
@@ -370,4 +371,29 @@ func (s *EmployerJobPostingService) modifyOwned(ctx context.Context, id, employe
 		cleanupEmployerUploads(ctx, s.storage, keys)
 	}
 	return err
+}
+
+func normalizedPostingDetails(details *entities.JobPostingDetails) *entities.JobPostingDetails {
+	if details == nil || !details.HasPostingPlan() {
+		return details
+	}
+	normalized := *details
+	normalized.ExpectedOutput = strings.TrimSpace(details.ExpectedOutput)
+	normalized.DeliveryFormat = strings.TrimSpace(details.DeliveryFormat)
+	if normalized.MinimumAge == 0 {
+		normalized.MinimumAge = 14
+	}
+	if normalized.MaximumAge == 0 {
+		normalized.MaximumAge = 100
+	}
+	normalized.AcceptUnder18 = normalized.MinimumAge < 18
+	normalized.RequiresParentApproval = normalized.AcceptUnder18
+	normalized.Versions = slices.Clone(details.Versions)
+	for i := range normalized.Versions {
+		version := &normalized.Versions[i]
+		version.Title = strings.TrimSpace(version.Title)
+		version.Description = strings.TrimSpace(version.Description)
+		version.AcceptanceCriteria = strings.TrimSpace(version.AcceptanceCriteria)
+	}
+	return &normalized
 }

@@ -99,13 +99,17 @@ The API supports job seekers, parents, individual employers and legal employers.
 
 For example, send `correction_attempts=0` and `last_name=Ahmadi` as multipart fields. Send all three birth date parts together to change a birth date. Repeat `interests` or `activities` for each selection. Existing clients can also send a JSON patch in `data`. Use each field in one place. Omitted fields and documents retain their values. A request must change at least one value or replace a file to consume a correction. Clear optional text with an empty multipart value, or clear optional fields and documents with JSON `null` in `data`. If sent, `phone` must match the verified number. The parent invitation field `code` is accepted for form compatibility. Account authorization uses the bearer token, and `consent_accepted`, when sent, must be true. Password changes require a new login.
 
+With an admin bearer token, `GET /v1/admin/signup-correction-fields` returns the editable signup fields and English and Persian labels for all four account types. Use the `field` value in `field_issues` when `reviewable` is true. The password can be changed through the correction form and has `reviewable: false`.
+
 The admin review routes accept `field_issues` with a field name and message for each rejected field. Send the `correction_attempts` from the admin detail response when reviewing an updated submission. For example:
 
 ```json
 {"status":"rejected","correction_attempts":0,"field_issues":[{"field":"identity_document","message":"تصویر واضح‌تری بارگذاری کنید."}]}
 ```
 
-The original submission uses zero correction opportunities. A successful PUT consumes one opportunity and returns the signup to `pending`. The fifth corrected submission can still be approved. If the admin rejects it, the account is deleted and the old tracking code continues to show `rejected` and the final field issues. The final admin response contains only `{"status":"rejected"}`. An employer account with a positive wallet balance returns HTTP 409 on final rejection and stays pending. In Swagger, authorize with the account token for reading or changing the form. For status tracking, the **SignupTrackingCode** authorization accepts the code returned by OTP verification and takes precedence over the token. A new signup receives a new tracking code and starts with five opportunities. A parent starts a new signup with a fresh invitation from a job seeker.
+Job seekers can read `correction_history` in the existing signup form and status responses. Admins can read the same history on the job seeker's detail and review responses. Entries appear oldest first and include the correction count, review time, reviewer message, and field-specific feedback. Current `field_issues` still describe the changes requested on the current submission. A resubmission clears the current issues and keeps the history.
+
+The original submission uses zero correction opportunities. A successful PUT consumes one opportunity and returns the signup to `pending`. The fifth corrected submission can still be approved. If the admin rejects it, the account is deleted and the old tracking code continues to show `rejected` and the final field issues. The final job seeker admin review response includes `status: "rejected"` and the correction history. An employer account with a positive wallet balance returns HTTP 409 on final rejection and stays pending. In Swagger, authorize with the account token for reading or changing the form. For status tracking, the **SignupTrackingCode** authorization accepts the code returned by OTP verification and takes precedence over the token. A new signup receives a new tracking code and starts with five opportunities. A parent starts a new signup with a fresh invitation from a job seeker.
 
 ## Job seeker parent approval
 
@@ -241,16 +245,38 @@ Approving a work application through `PUT /v1/employer/applications/{id}/decisio
 
 Agreement and collaboration lists return `id`, `title`, and `status`, with optional `status`, `limit`, and `offset` filters. Details and successful actions include an `actions` array with the HTTP method and path available to the signed-in role. Use the latest plan's `revision` when reviewing or approving it, and as `base_revision` when submitting a revision.
 
+### Create and review a work posting
+
+Save the completed work form with `POST /v1/employer/job-postings/drafts`. Use the returned `id` with `GET /v1/employer/job-postings/{id}` for step 5. The frontend displays the saved information and handles the confirmation checkbox. For step 6, use the existing publication quote and wallet APIs, then call `POST /v1/employer/job-postings/{id}/publish` to charge the publication fee and publish that draft. A retry returns the saved receipt.
+
+| Input | Required information |
+| --- | --- |
+| Posting | `title`, `description`, and `details`. |
+| Details | `category`, `expected_output`, `apply_deadline`, `start_date`, `delivery_deadline`, and `budget_toman`. |
+| Optional details | `skills`, `delivery_format`, `minimum_age`, `maximum_age`, and `versions`. The age bounds default to 14 and 100. |
+| Each explicit version | `title`, `description` for the expected output, `acceptance_criteria`, `delivery_date`, and `payment_percent`. Dates must be in order and within the project dates. Shares must total 100. |
+| Optional attachments | In a multipart request, put the posting JSON in `posting` and repeat the `attachments` field for each file. |
+
+For `details.skills`, fetch `GET /v1/skills` and send up to 30 distinct names exactly as returned, for example `["طراحی پست و استوری", "طراحی رابط کاربری"]`. Drafts and edits report unknown names using a field path such as `details.skills[0]`.
+
+Omit `versions` for a single final delivery. The agreement uses the posting's expected output and final deadline, with a 100% share.
+
+When draft or edit validation fails, HTTP `400` includes a `messages` object with Persian messages keyed by JSON field path, such as `details.start_date` or `details.versions[0].delivery_date`. Version indices in error paths start at 0.
+
+Selecting a job seeker for a posting with `expected_output` opens the agreement at `awaiting_work_delivery_plan_review`. The agreement includes the price, dates, expected output, and saved version plan. The job seeker can approve the full revision or send `{"revision":1,"decision":"approve","version":1}` to approve one version. Individual approvals appear in `delivery_plan.approved_versions`. A request for changes uses the existing per-version comments.
+
+Edit a posted plan with `PUT /v1/employer/job-postings/{id}` while the selected job seeker is still reviewing it or has requested changes. A changed posting creates a new agreement revision and clears partial approvals. After the job seeker approves every version, the posting is locked and the agreement moves to final approval. Older postings follow the terms and delivery-plan endpoints below.
+
 ### Work agreement APIs
 
 `GET /v1/employer/work-agreements` and `GET /v1/job-seekers/work-agreements` list agreements that have yet to enter collaboration. Append `/{id}` for details.
 
 | Actor | Method and path | Request or result |
 | --- | --- | --- |
-| Employer | `PUT /v1/employer/work-agreements/{id}/terms` | Send `amount_toman`, `start_date`, `delivery_deadline`, and optional `requires_parent_approval`. Minors always require a linked parent's approval. |
+| Employer | `PUT /v1/employer/work-agreements/{id}/terms` | For older postings, send `amount_toman`, `start_date`, `delivery_deadline`, and optional `requires_parent_approval`. Minors always require a linked parent's approval. |
 | Employer | `PUT /v1/employer/work-agreements/{id}/terms/cancellation` | Withdraw before the job seeker approves the terms. |
 | Job seeker | `PUT /v1/job-seekers/work-agreements/{id}/terms/approval` | Approve the submitted terms. |
-| Employer | `PUT /v1/employer/work-agreements/{id}/delivery-plan` | Send `base_revision` and ordered `versions`, each with `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
+| Employer | `PUT /v1/employer/work-agreements/{id}/delivery-plan` | For older postings, send `base_revision` and ordered `versions`, each with `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
 | Job seeker | `PUT /v1/job-seekers/work-agreements/{id}/delivery-plan/review` | Send `revision` and `decision` of `approve` or `request_changes`. Changes require `comments` with one `{version, comment}` per version being returned. Version numbers start at 1. |
 | Both parties | `PUT /v1/{role}/work-agreements/{id}/final-approval` | Use `employer` or `job-seekers` as `{role}`. Each party sends the approved plan `revision` and `accepted: true`. The frontend supplies the standard agreement clauses. |
 | Linked parent | `PUT /v1/parents/work-agreements/{id}/parent-decision` | When required, send `revision` and `decision` of `approve` or `reject`. |
@@ -305,6 +331,20 @@ Set `after_id` to the last message actually displayed, or omit it to replay from
 
 Messages contain up to 2,000 characters. Use a unique `client_id` for each message and reuse it with the same text on retry. The server acknowledges the sender with `{"type":"sent","client_id":"…","id":43}` and delivers `{"type":"message","message":{…}}` to both participants. Render the `message` event and deduplicate by its ID. Message objects contain `id`, `sender`, `client_id`, `text`, and `created_at`. An event with `type: "error"` and `code: "chat_closed"` means the collaboration ended. The history endpoint remains available.
 
+## Support tickets
+
+Job seekers and employers can open tickets. Use the same bearer token used for the rest of the account. The ticket creator and support admins can read the thread and download its files. Each operation appears under **Ticket** in Swagger.
+
+1. Call `GET /v1/tickets/categories`. Only `collaboration` and `internship` return `requires_reference: true`.
+2. For those categories, call `GET /v1/tickets/options/{category}`. It returns agreements from every stage, including completed agreements. Employers also see their own postings, including drafts. Send the selected item's `kind` and `id` as `reference_kind` and `reference_id`. Omit both for the other categories.
+3. Call `POST /v1/tickets` with `category` and `message`. Use multipart form data to include files, repeating `attachments` for up to five PDF, PNG, or JPEG files of up to 10 MiB each. With text alone, the API also accepts JSON.
+4. Use `GET /v1/tickets` for your list and `GET /v1/tickets/{id}` for the ticket and its messages. To read older history, send `before_id` set to the last response's `next_before_id`. Send more messages with `POST /v1/tickets/{id}/messages`; the owner can post several before the admin replies.
+5. Admins use `GET /v1/admin/tickets` to see tickets across accounts. They read and reply through the same thread URLs and use `PUT /v1/admin/tickets/{id}/status` with `{"status":"closed"}` or `{"status":"open"}` to close or reopen a ticket.
+
+New tickets and messages from the creator set the status to `open`. Admin replies set it to `answered`. A `closed` ticket accepts new messages after an admin reopens it. List endpoints support `status`, `category`, `limit`, and `offset`.
+
+Use `GET /v1/tickets/{id}/messages/{messageId}/attachments/{attachmentId}` to obtain a five-minute download URL. Private ticket files use the S3 prefix `tickets/*`. Grant the backend PutObject, GetObject, and DeleteObject on that prefix.
+
 ## Internship agreements and stipend payments
 
 For an internship, create checkout with `POST /v1/employer/contracts/{id}/payments` and an `Idempotency-Key`. A terminally failed attempt can be retried with a new key. Late or mismatched verified payments are marked `requires_reconciliation`. A verified initial payment closes the posting atomically. Unpaid and end-paid internships close after the last required approval. Supported internship payment modes are `unpaid`, `monthly`, `funded_monthly`, `upfront` and `end`. The last four use the internship payment gateway and callback. Check `GET /v1/contracts/{id}/payment-schedule` for amounts, installment IDs, and funding and payout status.
@@ -327,17 +367,17 @@ The payment adapter requires `WORK_PAYMENT_GATEWAY_URL` (an HTTPS service base U
 
 Call `POST /v1/employer/wallet/top-up` with the approved individual or legal employer’s bearer token and an empty body. This temporary endpoint credits the difference between the current balance and the fee for one posting. It returns the updated publication quote, including `wallet_balance_toman` and `can_pay`. Repeating the request while the balance covers the fee leaves the balance unchanged. This endpoint does not process a payment.
 
-### Pay and publish an employer posting
+### Pay and publish an internship posting
 
-An approved, phone-verified employer submits the complete posting with their bearer token in one request. Use `POST /v1/employer/job-postings` for work or `POST /v1/employer/internship-postings` for internships. The server deducts the fixed fee of 150,000 toman, creates the published posting, and records the receipt in one transaction. HTTP `201` returns `id`, `status: published`, `published_at`, `fee_toman`, and `balance_after_toman`. Insufficient funds return `402` without creating a posting. An expired application deadline returns `409`.
+An approved, phone-verified employer submits the complete posting with their bearer token in one request. Use `POST /v1/employer/internship-postings` for internships. For work, follow [Create and review a work posting](#create-and-review-a-work-posting). The server deducts the fixed fee of 150,000 toman, creates the published posting, and records the receipt in one transaction. HTTP `201` returns `id`, `status: published`, `published_at`, `fee_toman`, and `balance_after_toman`. Insufficient funds return `402` without creating a posting. An expired application deadline returns `409`.
 
 The optional `GET /v1/employer/posting-publication` returns the fee and wallet balance for either posting type. The fee is separate from the work budget or internship stipend. Send a new `Idempotency-Key` of up to 128 printable ASCII characters without spaces for each intended posting. A retry with the same key and posting data returns the original receipt. Reusing the key with different data returns `409`.
 
 Dates use Gregorian `YYYY-MM-DD`. Monetary amounts use whole toman. The route sets `details.opportunity_type`. If supplied, it must match the route.
 
-- Work postings require `description`, `details.delivery_deadline`, and a positive `details.budget_toman`.
+- See [Create and review a work posting](#create-and-review-a-work-posting) for the required and optional work posting fields.
 - Internship postings require `details.internship` with learning outcomes, responsibilities, and scheduling fields. The description defaults to the responsibilities. Set `has_monthly_stipend=true` with a positive `monthly_stipend_toman` for paid internships. For unpaid internships, set the flag to false and omit the amount.
-- To publish a work posting with attachments, send its JSON in the `posting` text field of a `multipart/form-data` request. Repeat the `attachments` file field for up to five PDF, PNG, or JPEG files of up to 10 MiB each. The initial files are included in the published posting.
+- To save a work draft with attachments, send its JSON in the `posting` text field of a `multipart/form-data` request. Repeat the `attachments` file field for up to five PDF, PNG, or JPEG files of up to 10 MiB each. The initial files are included in the published posting.
 - Use `GET`, `PUT`, or `DELETE` on `/{id}` in either group to manage an owned posting. For work postings, `PUT /v1/employer/job-postings/{id}/attachments` replaces the attachment set. An empty multipart form clears the set. The review response includes five-minute download links. Grant the backend PutObject, GetObject, and DeleteObject on the private S3 `job-postings/*` prefix.
 
 PostgreSQL stores balances in `employer_wallets` and receipts in `job_posting_publications`. A wallet without funding has a zero balance. Wallet top-ups require a trusted funding workflow.

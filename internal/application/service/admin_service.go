@@ -244,6 +244,7 @@ func (s *AdminService) ReviewJobSeeker(ctx context.Context, id uint64, in usecas
 		if err == nil && result == nil {
 			removed = jobSeekerDocumentKeys(seeker)
 			seeker.SignupCancelled = true
+			seeker.CorrectionHistory = append(seeker.CorrectionHistory, review.CorrectionForAttempt(seeker.CorrectionAttempts))
 			result = seeker
 		}
 		return err

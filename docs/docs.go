@@ -817,7 +817,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Minors require a connected parent before review and remain pending until that parent also receives admin approval. Adults aged 18 and above need only their own admin approval; the optional parent stage is not required. Set status to approved or rejected. The message is optional. The decision and message are visible in job seeker login and /me responses. Rejection without a message uses a default message. Rejecting the fifth corrected submission deletes the account and returns status rejected.\nApproval example: {\"status\":\"approved\",\"correction_attempts\":0}. Correction request example: {\"status\":\"rejected\",\"correction_attempts\":0,\"field_issues\":[{\"field\":\"identity_document\",\"message\":\"Upload a clearer image\"}]}.\nMaximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {\"status\":\"rejected\"} after account deletion.",
+                "description": "Minors require a connected parent before review and remain pending until that parent also receives admin approval. Adults aged 18 and above need only their own admin approval; the optional parent stage is not required. Set status to approved or rejected. The message is optional. The decision and message are visible in job seeker login and /me responses. Rejection without a message uses a default message. Rejecting the fifth corrected submission deletes the account and returns status rejected.\nApproval example: {\"status\":\"approved\",\"correction_attempts\":0}. Correction request example: {\"status\":\"rejected\",\"correction_attempts\":0,\"field_issues\":[{\"field\":\"identity_document\",\"message\":\"Upload a clearer image\"}]}.\nMaximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns a rejected status with correction_history after account deletion.",
                 "consumes": [
                     "application/json"
                 ],
@@ -848,7 +848,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Review saved with message and data, or final rejection with status only",
+                        "description": "Review saved with message and data, or final rejection with correction history",
                         "schema": {
                             "$ref": "#/definitions/general.AdminJobSeekerReviewResponse"
                         }
@@ -1217,6 +1217,189 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/signup-correction-fields": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns English and Persian labels for the job seeker, parent, individual employer and legal employer forms. Use field as the field_issues key when reviewable is true. multipart_fields lists the separate inputs for a date of birth.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List editable signup fields for all account types",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/admin.SignupCorrectionFieldsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/tickets": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "List tickets for support staff",
+                "parameters": [
+                    {
+                        "enum": [
+                            "open",
+                            "answered",
+                            "closed"
+                        ],
+                        "type": "string",
+                        "description": "Status filter",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "collaboration",
+                            "internship",
+                            "account",
+                            "postings_and_applications",
+                            "wallet",
+                            "report",
+                            "technical",
+                            "other"
+                        ],
+                        "type": "string",
+                        "description": "Category filter",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.TicketPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/tickets/{id}/status": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "Close or reopen a ticket as admin",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Ticket ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Set closed or open",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/shared.ticketStatusRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.Ticket"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -3908,14 +4091,14 @@ const docTemplate = `{
                 }
             }
         },
-        "/employer/job-postings": {
+        "/employer/job-postings/drafts": {
             "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Debits the publication fee in whole toman and creates a published work posting in one transaction. Dates are Gregorian YYYY-MM-DD. With an HTTP client, multipart/form-data can include the same JSON in the posting text field and up to five files in repeated attachments fields (10 MiB each).",
+                "description": "Save the completed form before the frontend review step. With an HTTP client, multipart/form-data accepts JSON in the posting field and files in repeated attachments fields.\nInvalid fields return HTTP 400 with a messages map keyed by JSON field path, such as details.start_date or details.versions[0].delivery_date.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3925,83 +4108,57 @@ const docTemplate = `{
                 "tags": [
                     "Work postings"
                 ],
-                "summary": "Pay and publish a work posting",
-                "operationId": "createWorkPosting",
+                "summary": "Save a work posting draft with its delivery plan",
                 "parameters": [
                     {
-                        "description": "Work posting",
+                        "description": "Work posting draft",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/general.saveWorkPostingRequest"
                         }
-                    },
-                    {
-                        "maxLength": 128,
-                        "type": "string",
-                        "description": "Reuse the same key to retry the same request",
-                        "name": "Idempotency-Key",
-                        "in": "header"
                     }
                 ],
                 "responses": {
                     "201": {
-                        "description": "Posting published",
+                        "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/entities.JobPostingPublication"
+                            "$ref": "#/definitions/employer.workPostingDraftResponse"
                         }
                     },
                     "400": {
-                        "description": "Invalid posting data",
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "401": {
-                        "description": "Valid employer token and verified phone required",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        },
-                        "headers": {
-                            "WWW-Authenticate": {
-                                "type": "string",
-                                "description": "Bearer"
-                            }
-                        }
-                    },
-                    "402": {
-                        "description": "Insufficient wallet balance",
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "403": {
-                        "description": "Employer review is pending or rejected",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Expired application deadline or idempotency key reused with different data",
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "413": {
-                        "description": "Multipart request exceeds the upload limit",
+                        "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "500": {
-                        "description": "Internal server error",
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
                     "503": {
-                        "description": "Attachment storage unavailable",
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -4016,7 +4173,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns your work posting and private attachment download URLs valid for five minutes. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Read a saved draft for the frontend review step or view a published work posting. Attachment download URLs are valid for five minutes. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "produces": [
                     "application/json"
                 ],
@@ -4039,19 +4196,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/usecase.JobPostingReview"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "details": {
-                                            "$ref": "#/definitions/general.workPostingDetailsRequest"
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/employer.workPostingReviewResponse"
                         },
                         "headers": {
                             "Cache-Control": {
@@ -4110,7 +4255,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces the work posting's title, description, and details. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Replaces the work posting's title, description, and details. For the posting-based agreement, edits send the updated plan back for review until the job seeker approves all versions. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4171,6 +4316,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Posting not found for this employer and posting type",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "The posting or its versions are locked",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -4334,6 +4485,83 @@ const docTemplate = `{
                     },
                     "503": {
                         "description": "Attachment storage unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/job-postings/{id}/publish": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Atomically charges the publication fee and publishes the saved draft. Repeating the request for the same posting returns its receipt.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Work postings"
+                ],
+                "summary": "Pay the publication fee and publish the saved work draft",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Draft posting ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.JobPostingPublication"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -4744,7 +4972,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Send the last reviewed base_revision (zero for the first plan). Versions must use chronological dates and payment percentages totaling 100.",
+                "description": "This endpoint serves older agreements. Edit the work posting to revise a plan supplied by the posting. For an older agreement, send the last reviewed base_revision and versions with chronological dates and payment percentages totaling 100.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6487,7 +6715,7 @@ const docTemplate = `{
                         "SignupTrackingCode": []
                     }
                 ],
-                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.",
+                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities. Correction history includes the feedback from earlier rejected submissions.",
                 "produces": [
                     "application/json"
                 ],
@@ -9510,7 +9738,7 @@ const docTemplate = `{
                         "SignupTrackingCode": []
                     }
                 ],
-                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.",
+                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities. Correction history includes the feedback from earlier rejected submissions.",
                 "produces": [
                     "application/json"
                 ],
@@ -9900,7 +10128,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Send one comment per version requiring changes, keyed by its one-based position in the reviewed revision.",
+                "description": "Send one comment per version requiring changes, keyed by its one-based position in the reviewed revision.\nFor a plan supplied by the posting, send version with decision approve to approve one version. Omit version to approve the full revision. Posting edits create a new revision and clear partial approvals.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11578,7 +11806,7 @@ const docTemplate = `{
                         "SignupTrackingCode": []
                     }
                 ],
-                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.",
+                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities. Correction history includes the feedback from earlier rejected submissions.",
                 "produces": [
                     "application/json"
                 ],
@@ -12950,7 +13178,7 @@ const docTemplate = `{
                         "SignupTrackingCode": []
                     }
                 ],
-                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.",
+                "description": "In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.\nPending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities. Correction history includes the feedback from earlier rejected submissions.",
                 "produces": [
                     "application/json"
                 ],
@@ -13326,9 +13554,728 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/tickets": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "List my tickets",
+                "parameters": [
+                    {
+                        "enum": [
+                            "open",
+                            "answered",
+                            "closed"
+                        ],
+                        "type": "string",
+                        "description": "Status filter",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "collaboration",
+                            "internship",
+                            "account",
+                            "postings_and_applications",
+                            "wallet",
+                            "report",
+                            "technical",
+                            "other"
+                        ],
+                        "type": "string",
+                        "description": "Category filter",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.TicketPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Job seekers and employers can create tickets. Only collaboration and internship require reference_kind and reference_id from the options API. Use repeated attachments fields for up to five files. JSON with the same fields is accepted when sending text alone.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "Create a ticket with its first message",
+                "parameters": [
+                    {
+                        "enum": [
+                            "collaboration",
+                            "internship",
+                            "account",
+                            "postings_and_applications",
+                            "wallet",
+                            "report",
+                            "technical",
+                            "other"
+                        ],
+                        "type": "string",
+                        "description": "Ticket category",
+                        "name": "category",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "agreement",
+                            "posting"
+                        ],
+                        "type": "string",
+                        "description": "Kind from the selected option",
+                        "name": "reference_kind",
+                        "in": "formData"
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "ID from the selected option",
+                        "name": "reference_id",
+                        "in": "formData"
+                    },
+                    {
+                        "maxLength": 5000,
+                        "type": "string",
+                        "description": "First message",
+                        "name": "message",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Optional PDF, PNG, or JPEG, up to 10 MiB per file",
+                        "name": "attachments",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.TicketThread"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tickets/categories": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to job seekers and employers. Only collaboration and internship require a related item.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "List ticket categories",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.ticketCategoriesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tickets/options/{category}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Includes agreements in all stages for their participants and the signed-in employer's own postings in any status. Use the selected kind and ID when creating the ticket.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "List related collaborations or internships for a ticket",
+                "parameters": [
+                    {
+                        "enum": [
+                            "collaboration",
+                            "internship"
+                        ],
+                        "type": "string",
+                        "description": "Ticket category",
+                        "name": "category",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.TicketOptionsPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tickets/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to the creator and admin. Returns the latest messages in chronological order. Use next_before_id to load an older page.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "Read a ticket and its message history",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Ticket ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Read messages older than this ID",
+                        "name": "before_id",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 50,
+                        "description": "Message page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.TicketThread"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tickets/{id}/messages": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The creator can send multiple messages before receiving an admin reply. Users set the status to open and admin replies set it to answered. Closed tickets must be reopened by an admin. For multiple files repeat attachments. JSON is accepted when sending text alone.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "Post a message or support reply on a ticket",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Ticket ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maxLength": 5000,
+                        "type": "string",
+                        "description": "Message text",
+                        "name": "message",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Optional PDF, PNG, or JPEG, up to five files of 10 MiB each",
+                        "name": "attachments",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.TicketMessage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tickets/{id}/messages/{messageId}/attachments/{attachmentId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to the creator and admin. Attachment IDs are scoped to the message. Links expire after five minutes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ticket"
+                ],
+                "summary": "Get a private download link for a ticket attachment",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Ticket ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Message ID",
+                        "name": "messageId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Attachment ID within this message",
+                        "name": "attachmentId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.ticketDownloadResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "admin.SignupCorrectionField": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string",
+                    "example": "birth_date"
+                },
+                "is_file": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "label_en": {
+                    "type": "string",
+                    "example": "Date of birth"
+                },
+                "label_fa": {
+                    "type": "string",
+                    "example": "تاریخ تولد شمسی"
+                },
+                "multipart_fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reviewable": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "admin.SignupCorrectionFieldsResponse": {
+            "type": "object",
+            "properties": {
+                "individual_employer": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.SignupCorrectionField"
+                    }
+                },
+                "job_seeker": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.SignupCorrectionField"
+                    }
+                },
+                "legal_employer": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.SignupCorrectionField"
+                    }
+                },
+                "parent": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.SignupCorrectionField"
+                    }
+                }
+            }
+        },
+        "employer.workPostingDraftResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "draft"
+                    ]
+                }
+            }
+        },
+        "employer.workPostingReviewDetails": {
+            "type": "object",
+            "required": [
+                "apply_deadline",
+                "budget_toman",
+                "category",
+                "delivery_deadline",
+                "expected_output",
+                "start_date"
+            ],
+            "properties": {
+                "apply_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "budget_toman": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "category": {
+                    "type": "string",
+                    "maxLength": 200
+                },
+                "delivery_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "delivery_format": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "expected_output": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "maximum_age": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 14
+                },
+                "minimum_age": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 14
+                },
+                "skills": {
+                    "description": "Select distinct skill names exactly as returned by GET /v1/skills. Up to 30 selections.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "طراحی پست و استوری",
+                        "طراحی رابط کاربری"
+                    ]
+                },
+                "start_date": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "versions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.WorkVersionInput"
+                    }
+                }
+            }
+        },
+        "employer.workPostingReviewResponse": {
+            "type": "object",
+            "properties": {
+                "attachments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/usecase.JobPostingAttachmentDownload"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "details": {
+                    "$ref": "#/definitions/employer.workPostingReviewDetails"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "employer.workPostingVersionRequest": {
+            "type": "object",
+            "required": [
+                "acceptance_criteria",
+                "delivery_date",
+                "description",
+                "payment_percent",
+                "title"
+            ],
+            "properties": {
+                "acceptance_criteria": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "delivery_date": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "payment_percent": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
         "entities.AgreementApproval": {
             "type": "object",
             "properties": {
@@ -14349,6 +15296,9 @@ const docTemplate = `{
                 "delivery_deadline": {
                     "type": "string"
                 },
+                "delivery_format": {
+                    "type": "string"
+                },
                 "delivery_formats": {
                     "type": "array",
                     "items": {
@@ -14357,6 +15307,9 @@ const docTemplate = `{
                 },
                 "duration_days": {
                     "type": "integer"
+                },
+                "expected_output": {
+                    "type": "string"
                 },
                 "internship": {
                     "$ref": "#/definitions/entities.InternshipTerms"
@@ -14395,6 +15348,12 @@ const docTemplate = `{
                 "start_date": {
                     "type": "string",
                     "format": "date"
+                },
+                "versions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.WorkVersionInput"
+                    }
                 },
                 "work_mode": {
                     "type": "string",
@@ -15011,6 +15970,188 @@ const docTemplate = `{
                 "PostingSkillAdvanced"
             ]
         },
+        "entities.Ticket": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "$ref": "#/definitions/entities.TicketCategory"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "owner_id": {
+                    "type": "integer"
+                },
+                "owner_role": {
+                    "$ref": "#/definitions/enums.AccountRole"
+                },
+                "reference": {
+                    "$ref": "#/definitions/entities.TicketReferenceOption"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.TicketStatus"
+                },
+                "subject": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.TicketCategory": {
+            "type": "string",
+            "enum": [
+                "collaboration",
+                "internship",
+                "account",
+                "postings_and_applications",
+                "wallet",
+                "report",
+                "technical",
+                "other"
+            ],
+            "x-enum-varnames": [
+                "TicketCollaboration",
+                "TicketInternship",
+                "TicketAccount",
+                "TicketPostings",
+                "TicketWallet",
+                "TicketReport",
+                "TicketTechnical",
+                "TicketOther"
+            ]
+        },
+        "entities.TicketCategoryOption": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "$ref": "#/definitions/entities.TicketCategory"
+                },
+                "requires_reference": {
+                    "type": "boolean"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.TicketMessage": {
+            "type": "object",
+            "properties": {
+                "attachments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.AgreementAttachment"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "sender": {
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "admin"
+                    ]
+                }
+            }
+        },
+        "entities.TicketOptionsPage": {
+            "type": "object",
+            "properties": {
+                "next_offset": {
+                    "type": "integer"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.TicketReferenceOption"
+                    }
+                }
+            }
+        },
+        "entities.TicketPage": {
+            "type": "object",
+            "properties": {
+                "next_offset": {
+                    "type": "integer"
+                },
+                "tickets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.Ticket"
+                    }
+                }
+            }
+        },
+        "entities.TicketReferenceKind": {
+            "type": "string",
+            "enum": [
+                "agreement",
+                "posting"
+            ],
+            "x-enum-varnames": [
+                "TicketAgreement",
+                "TicketPosting"
+            ]
+        },
+        "entities.TicketReferenceOption": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "$ref": "#/definitions/entities.TicketReferenceKind"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.TicketStatus": {
+            "type": "string",
+            "enum": [
+                "open",
+                "answered",
+                "closed"
+            ],
+            "x-enum-varnames": [
+                "TicketOpen",
+                "TicketAnswered",
+                "TicketClosed"
+            ]
+        },
+        "entities.TicketThread": {
+            "type": "object",
+            "properties": {
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.TicketMessage"
+                    }
+                },
+                "next_before_id": {
+                    "type": "integer"
+                },
+                "ticket": {
+                    "$ref": "#/definitions/entities.Ticket"
+                }
+            }
+        },
         "entities.WorkAction": {
             "type": "string",
             "enum": [
@@ -15018,6 +16159,7 @@ const docTemplate = `{
                 "approve_terms",
                 "cancel_terms",
                 "submit_delivery_plan",
+                "edit_posting",
                 "review_delivery_plan",
                 "approve_final",
                 "decide_parent_approval",
@@ -15031,6 +16173,7 @@ const docTemplate = `{
                 "ApproveWorkTerms",
                 "CancelWorkTerms",
                 "SubmitWorkPlan",
+                "EditWorkPosting",
                 "ReviewWorkPlan",
                 "ApproveWorkFinal",
                 "DecideWorkParent",
@@ -15284,6 +16427,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/entities.WorkVersionDelivery"
                     }
                 },
+                "delivery_format": {
+                    "type": "string"
+                },
                 "delivery_plans": {
                     "type": "array",
                     "items": {
@@ -15291,6 +16437,9 @@ const docTemplate = `{
                     }
                 },
                 "employer_approved_at": {
+                    "type": "string"
+                },
+                "expected_output": {
                     "type": "string"
                 },
                 "funding_shortfall_toman": {
@@ -15304,6 +16453,9 @@ const docTemplate = `{
                 },
                 "parent_approved_at": {
                     "type": "string"
+                },
+                "posting_plan": {
+                    "type": "boolean"
                 },
                 "ratings": {
                     "type": "array",
@@ -15340,6 +16492,12 @@ const docTemplate = `{
         "entities.WorkDeliveryPlan": {
             "type": "object",
             "properties": {
+                "approved_versions": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "comments": {
                     "type": "array",
                     "items": {
@@ -15517,6 +16675,10 @@ const docTemplate = `{
                 "revision": {
                     "type": "integer",
                     "minimum": 1
+                },
+                "version": {
+                    "type": "integer",
+                    "minimum": 1
                 }
             }
         },
@@ -15682,6 +16844,10 @@ const docTemplate = `{
                 "title"
             ],
             "properties": {
+                "acceptance_criteria": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
                 "delivery_date": {
                     "type": "string",
                     "format": "date"
@@ -15940,6 +17106,12 @@ const docTemplate = `{
                 "correction_attempts": {
                     "type": "integer"
                 },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -16027,6 +17199,12 @@ const docTemplate = `{
                 "correction_attempts": {
                     "type": "integer"
                 },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -16101,6 +17279,12 @@ const docTemplate = `{
         "general.AdminJobSeekerReviewResponse": {
             "type": "object",
             "properties": {
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
+                },
                 "data": {
                     "$ref": "#/definitions/general.AdminJobSeekerResponse"
                 },
@@ -16186,6 +17370,12 @@ const docTemplate = `{
                 },
                 "correction_attempts": {
                     "type": "integer"
+                },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
                 },
                 "created_at": {
                     "type": "string"
@@ -16391,6 +17581,12 @@ const docTemplate = `{
                 "correction_attempts": {
                     "type": "integer"
                 },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -16473,6 +17669,12 @@ const docTemplate = `{
                 },
                 "correction_attempts": {
                     "type": "integer"
+                },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
                 },
                 "created_at": {
                     "type": "string"
@@ -16567,6 +17769,12 @@ const docTemplate = `{
                 },
                 "correction_attempts": {
                     "type": "integer"
+                },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
                 },
                 "created_at": {
                     "type": "string"
@@ -16730,6 +17938,12 @@ const docTemplate = `{
                 "correction_attempts": {
                     "type": "integer"
                 },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -16848,6 +18062,12 @@ const docTemplate = `{
                 },
                 "correction_attempts": {
                     "type": "integer"
+                },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
                 },
                 "field_issues": {
                     "type": "array",
@@ -17240,132 +18460,65 @@ const docTemplate = `{
                 "budget_toman",
                 "category",
                 "delivery_deadline",
-                "maximum_age",
-                "minimum_age",
-                "start_date",
-                "work_mode"
+                "expected_output",
+                "start_date"
             ],
             "properties": {
-                "accept_under_18": {
-                    "description": "Set both under-18 flags to true when minimum_age is below 18 and false otherwise.",
-                    "type": "boolean",
-                    "example": true
-                },
-                "agreed_hours": {
-                    "type": "integer",
-                    "maximum": 100000,
-                    "minimum": 1
-                },
                 "apply_deadline": {
-                    "description": "Gregorian application deadline in YYYY-MM-DD format.",
                     "type": "string",
-                    "format": "date",
-                    "example": "2027-01-01"
+                    "format": "date"
                 },
                 "budget_toman": {
-                    "description": "Collaboration budget in whole toman.",
                     "type": "integer",
-                    "minimum": 1,
-                    "example": 2400000
+                    "minimum": 1
                 },
                 "category": {
                     "type": "string",
-                    "maxLength": 200,
-                    "minLength": 1,
-                    "example": "طراحی و گرافیک"
-                },
-                "deliverables": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "۱۰ پست",
-                        "۱۰ استوری"
-                    ]
+                    "maxLength": 200
                 },
                 "delivery_deadline": {
-                    "description": "Gregorian delivery deadline. Must be on or after start_date.",
                     "type": "string",
-                    "format": "date",
-                    "example": "2027-02-01"
+                    "format": "date"
                 },
-                "delivery_formats": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "PNG",
-                        "PSD"
-                    ]
+                "delivery_format": {
+                    "type": "string",
+                    "maxLength": 1000
                 },
-                "duration_days": {
-                    "description": "Estimated time to complete the project, in days. Omit to use delivery_deadline minus apply_deadline, or one day when the dates match.",
-                    "type": "integer",
-                    "minimum": 1,
-                    "example": 7
+                "expected_output": {
+                    "type": "string",
+                    "maxLength": 5000
                 },
                 "maximum_age": {
-                    "description": "Must be at least minimum_age.",
                     "type": "integer",
                     "maximum": 100,
-                    "minimum": 14,
-                    "example": 18
+                    "minimum": 14
                 },
                 "minimum_age": {
                     "type": "integer",
                     "maximum": 100,
-                    "minimum": 14,
-                    "example": 14
-                },
-                "opportunity_type": {
-                    "type": "string",
-                    "enum": [
-                        "work"
-                    ],
-                    "example": "work"
-                },
-                "requires_parent_approval": {
-                    "type": "boolean",
-                    "example": true
-                },
-                "skill_level": {
-                    "type": "string",
-                    "enum": [
-                        "beginner",
-                        "intermediate",
-                        "advanced"
-                    ],
-                    "example": "beginner"
+                    "minimum": 14
                 },
                 "skills": {
-                    "description": "Optional distinct skill names. At most 30 names, each at most 100 characters.",
+                    "description": "Select distinct skill names exactly as returned by GET /v1/skills. Up to 30 selections.",
                     "type": "array",
-                    "maxItems": 30,
-                    "uniqueItems": true,
                     "items": {
                         "type": "string"
                     },
                     "example": [
-                        "طراحی گرافیک",
-                        "تایپوگرافی"
+                        "طراحی پست و استوری",
+                        "طراحی رابط کاربری"
                     ]
                 },
                 "start_date": {
-                    "description": "Gregorian start date. Must be on or after apply_deadline and on or before delivery_deadline.",
                     "type": "string",
-                    "format": "date",
-                    "example": "2027-01-15"
+                    "format": "date"
                 },
-                "work_mode": {
-                    "type": "string",
-                    "enum": [
-                        "online",
-                        "onsite",
-                        "hybrid"
-                    ],
-                    "example": "online"
+                "versions": {
+                    "description": "Omit for one final delivery. Explicit versions must have shares totaling 100.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/employer.workPostingVersionRequest"
+                    }
                 }
             }
         },
@@ -17474,8 +18627,14 @@ const docTemplate = `{
                 "collaboration_path": {
                     "type": "string"
                 },
+                "delivery_format": {
+                    "type": "string"
+                },
                 "delivery_plan": {
                     "$ref": "#/definitions/shared.WorkPlanResponse"
+                },
+                "expected_output": {
+                    "type": "string"
                 },
                 "final_approvals": {
                     "$ref": "#/definitions/shared.WorkApprovalsResponse"
@@ -17551,8 +18710,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/shared.WorkDeliveryResponse"
                     }
                 },
+                "delivery_format": {
+                    "type": "string"
+                },
                 "delivery_plan": {
                     "$ref": "#/definitions/shared.WorkPlanResponse"
+                },
+                "expected_output": {
+                    "type": "string"
                 },
                 "funding": {
                     "$ref": "#/definitions/shared.WorkFundingResponse"
@@ -17622,6 +18787,12 @@ const docTemplate = `{
         "shared.WorkPlanResponse": {
             "type": "object",
             "properties": {
+                "approved_versions": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "comments": {
                     "type": "array",
                     "items": {
@@ -17754,6 +18925,41 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 2000,
                     "example": "برای همکاری در این پروژه علاقه‌مندم."
+                }
+            }
+        },
+        "shared.ticketCategoriesResponse": {
+            "type": "object",
+            "properties": {
+                "categories": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.TicketCategoryOption"
+                    }
+                }
+            }
+        },
+        "shared.ticketDownloadResponse": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "shared.ticketStatusRequest": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "enum": [
+                        "open",
+                        "closed"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.TicketStatus"
+                        }
+                    ]
                 }
             }
         },
@@ -17990,6 +19196,12 @@ const docTemplate = `{
                     "minimum": 0,
                     "example": 1
                 },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
+                },
                 "corrections_remaining": {
                     "type": "integer",
                     "maximum": 5,
@@ -18044,6 +19256,27 @@ const docTemplate = `{
                 }
             }
         },
+        "valueobjects.SignupCorrectionReview": {
+            "type": "object",
+            "properties": {
+                "correction_attempts": {
+                    "type": "integer"
+                },
+                "field_issues": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupFieldIssue"
+                    }
+                },
+                "review_message": {
+                    "type": "string"
+                },
+                "reviewed_at": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            }
+        },
         "valueobjects.SignupFieldIssue": {
             "type": "object",
             "required": [
@@ -18070,6 +19303,12 @@ const docTemplate = `{
                     "maximum": 5,
                     "minimum": 0,
                     "example": 1
+                },
+                "correction_history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/valueobjects.SignupCorrectionReview"
+                    }
                 },
                 "corrections_remaining": {
                     "type": "integer",

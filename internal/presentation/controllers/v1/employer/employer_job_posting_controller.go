@@ -24,40 +24,15 @@ func NewEmployerJobPostingController(service usecase.EmployerJobPostingService) 
 	return &EmployerJobPostingController{service: service}
 }
 
-// CreateWork godoc
-// @Summary Pay and publish a work posting
-// @ID createWorkPosting
-// @Description Debits the publication fee in whole toman and creates a published work posting in one transaction. Dates are Gregorian YYYY-MM-DD. With an HTTP client, multipart/form-data can include the same JSON in the posting text field and up to five files in repeated attachments fields (10 MiB each).
-// @Tags Work postings
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param request body saveWorkPostingRequest true "Work posting"
-// @Param Idempotency-Key header string false "Reuse the same key to retry the same request" maxlength(128)
-// @Success 201 {object} entities.JobPostingPublication "Posting published"
-// @Failure 402 {object} controllers.ErrorResponse "Insufficient wallet balance"
-// @Failure 409 {object} controllers.ErrorResponse "Expired application deadline or idempotency key reused with different data"
-// @Failure 400 {object} controllers.ErrorResponse "Invalid posting data"
-// @Failure 401 {object} controllers.ErrorResponse "Valid employer token and verified phone required"
-// @Failure 403 {object} controllers.ErrorResponse "Employer review is pending or rejected"
-// @Failure 500 {object} controllers.ErrorResponse "Internal server error"
-// @Header 401 {string} WWW-Authenticate "Bearer"
-// @Failure 413 {object} controllers.ErrorResponse "Multipart request exceeds the upload limit"
-// @Failure 503 {object} controllers.ErrorResponse "Attachment storage unavailable"
-// @Router /employer/job-postings [post]
-func (c *EmployerJobPostingController) CreateWork(ctx *gin.Context) {
-	c.create(ctx, entities.WorkPosting)
-}
-
 // GetWork godoc
 // @Summary Review your work posting
 // @ID getWorkPosting
-// @Description Returns your work posting and private attachment download URLs valid for five minutes. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
+// @Description Read a saved draft for the frontend review step or view a published work posting. Attachment download URLs are valid for five minutes. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
 // @Tags Work postings
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "Posting ID" minimum(1)
-// @Success 200 {object} usecase.JobPostingReview{details=workPostingDetailsRequest}
+// @Success 200 {object} workPostingReviewResponse
 // @Failure 400 {object} controllers.ErrorResponse "Invalid posting ID"
 // @Failure 401 {object} controllers.ErrorResponse "Valid employer token and verified phone required"
 // @Failure 403 {object} controllers.ErrorResponse "Employer review is pending or rejected"
@@ -74,7 +49,7 @@ func (c *EmployerJobPostingController) GetWork(ctx *gin.Context) {
 // UpdateWork godoc
 // @Summary Edit your work posting
 // @ID updateWorkPosting
-// @Description Replaces the work posting's title, description, and details. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
+// @Description Replaces the work posting's title, description, and details. For the posting-based agreement, edits send the updated plan back for review until the job seeker approves all versions. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
 // @Tags Work postings
 // @Accept json
 // @Produce json
@@ -86,6 +61,7 @@ func (c *EmployerJobPostingController) GetWork(ctx *gin.Context) {
 // @Failure 401 {object} controllers.ErrorResponse "Valid employer token and verified phone required"
 // @Failure 403 {object} controllers.ErrorResponse "Employer review is pending or rejected"
 // @Failure 404 {object} controllers.ErrorResponse "Posting not found for this employer and posting type"
+// @Failure 409 {object} controllers.ErrorResponse "The posting or its versions are locked"
 // @Failure 500 {object} controllers.ErrorResponse "Internal server error"
 // @Header 401 {string} WWW-Authenticate "Bearer"
 // @Router /employer/job-postings/{id} [put]
@@ -133,7 +109,22 @@ func (c *EmployerJobPostingController) DeleteWork(ctx *gin.Context) {
 // @Header 401 {string} WWW-Authenticate "Bearer"
 // @Router /employer/internship-postings [post]
 func (c *EmployerJobPostingController) CreateInternship(ctx *gin.Context) {
-	c.create(ctx, entities.InternshipPosting)
+	token, ok := jobPostingToken(ctx)
+	if !ok {
+		return
+	}
+	input, err := bindJobPosting(ctx, entities.InternshipPosting)
+	if err != nil {
+		controllers.RespondError(ctx, err)
+		return
+	}
+	receipt, err := c.service.Create(ctx.Request.Context(), token, ctx.GetHeader("Idempotency-Key"), input, nil)
+	if err != nil {
+		controllers.RespondError(ctx, err)
+		return
+	}
+	ctx.Header("Cache-Control", "no-store")
+	controllers.RespondJSON(ctx, http.StatusCreated, receipt)
 }
 
 // GetInternship godoc
@@ -199,24 +190,7 @@ func (c *EmployerJobPostingController) DeleteInternship(ctx *gin.Context) {
 	c.delete(ctx, entities.InternshipPosting)
 }
 
-func (c *EmployerJobPostingController) create(ctx *gin.Context, kind entities.JobPostingType) {
-	token, ok := jobPostingToken(ctx)
-	if !ok {
-		return
-	}
-	if kind == entities.WorkPosting && ctx.ContentType() == "multipart/form-data" {
-		c.createWorkWithAttachments(ctx, token)
-		return
-	}
-	input, err := bindJobPosting(ctx, kind)
-	if err != nil {
-		controllers.RespondError(ctx, err)
-		return
-	}
-	c.publish(ctx, token, input, nil)
-}
-
-func (c *EmployerJobPostingController) createWorkWithAttachments(ctx *gin.Context, token string) {
+func (c *EmployerJobPostingController) receiveWorkPostingWithAttachments(ctx *gin.Context, token string) {
 	if !shared.ReceiveMultipart(ctx, usecase.MaxJobPostingAttachments*usecase.MaxJobPostingAttachmentBytes+2*maxPostingJSONBytes) {
 		return
 	}
@@ -237,18 +211,8 @@ func (c *EmployerJobPostingController) createWorkWithAttachments(ctx *gin.Contex
 	files, closeFiles, ok := openPostingAttachments(ctx)
 	defer closeFiles()
 	if ok {
-		c.publish(ctx, token, input, files)
+		c.saveWorkDraft(ctx, token, input, files)
 	}
-}
-
-func (c *EmployerJobPostingController) publish(ctx *gin.Context, token string, input usecase.SaveJobPosting, files []ports.UploadFile) {
-	receipt, err := c.service.Create(ctx.Request.Context(), token, ctx.GetHeader("Idempotency-Key"), input, files)
-	if err != nil {
-		controllers.RespondError(ctx, err)
-		return
-	}
-	ctx.Header("Cache-Control", "no-store")
-	controllers.RespondJSON(ctx, http.StatusCreated, receipt)
 }
 
 func (c *EmployerJobPostingController) get(ctx *gin.Context, kind entities.JobPostingType) {
@@ -262,6 +226,17 @@ func (c *EmployerJobPostingController) get(ctx *gin.Context, kind entities.JobPo
 		return
 	}
 	ctx.Header("Cache-Control", "no-store")
+	if kind == entities.WorkPosting {
+		var details entities.JobPostingDetails
+		if err := json.Unmarshal(posting.Details, &details); err != nil {
+			controllers.RespondError(ctx, err)
+			return
+		}
+		if details.HasPostingPlan() {
+			controllers.RespondJSON(ctx, http.StatusOK, newWorkPostingReviewResponse(posting, details))
+			return
+		}
+	}
 	controllers.RespondJSON(ctx, http.StatusOK, posting)
 }
 
