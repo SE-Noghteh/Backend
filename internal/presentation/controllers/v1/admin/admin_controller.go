@@ -89,7 +89,8 @@ type AdminJobSeekerReviewResponse struct {
 	Message string                  `json:"message,omitempty"`
 	Data    *AdminJobSeekerResponse `json:"data,omitempty"`
 	// Present on final rejection, after account deletion.
-	Status string `json:"status,omitempty" enums:"rejected"`
+	Status            string                                `json:"status,omitempty" enums:"rejected"`
+	CorrectionHistory []valueobjects.SignupCorrectionReview `json:"correction_history,omitempty"`
 } // @name general.AdminJobSeekerReviewResponse
 type AdminParentReviewResponse struct {
 	// Present for a saved decision on an existing account.
@@ -261,14 +262,14 @@ func (c *AdminController) JobSeekerIdentityDocument(ctx *gin.Context) {
 // @Summary Approve or reject a job seeker
 // @Description Minors require a connected parent before review and remain pending until that parent also receives admin approval. Adults aged 18 and above need only their own admin approval; the optional parent stage is not required. Set status to approved or rejected. The message is optional. The decision and message are visible in job seeker login and /me responses. Rejection without a message uses a default message. Rejecting the fifth corrected submission deletes the account and returns status rejected.
 // @Description Approval example: {"status":"approved","correction_attempts":0}. Correction request example: {"status":"rejected","correction_attempts":0,"field_issues":[{"field":"identity_document","message":"Upload a clearer image"}]}.
-// @Description Maximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns {"status":"rejected"} after account deletion.
+// @Description Maximum JSON body size is 16 KiB. Use the current correction_attempts from the account detail. A stale count, or review of an already-decided correction, returns HTTP 409. Final rejection returns a rejected status with correction_history after account deletion.
 // @Tags Admin
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path int true "Job seeker ID"
 // @Param request body AdminReviewRequest true "Approval decision, field issues for rejection and the current correction count"
-// @Success 200 {object} AdminJobSeekerReviewResponse "Review saved with message and data, or final rejection with status only"
+// @Success 200 {object} AdminJobSeekerReviewResponse "Review saved with message and data, or final rejection with correction history"
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
 // @Router /admin/job-seekers/{id}/review [post]
 func (c *AdminController) ReviewJobSeeker(ctx *gin.Context) {
@@ -286,7 +287,7 @@ func (c *AdminController) ReviewJobSeeker(ctx *gin.Context) {
 		return
 	}
 	if row.SignupCancelled {
-		controllers.RespondJSON(ctx, http.StatusOK, AdminJobSeekerReviewResponse{Status: valueobjects.SignupReviewRejected})
+		controllers.RespondJSON(ctx, http.StatusOK, AdminJobSeekerReviewResponse{Status: valueobjects.SignupReviewRejected, CorrectionHistory: row.CorrectionHistory})
 		return
 	}
 	message := controllers.Translate(ctx, "successMessage.jobSeekerApproved")

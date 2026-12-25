@@ -19,6 +19,8 @@ func SetUpGeneralRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 
 	agreements := app.Controllers.GeneralControllers.WorkAgreementController
 	v1.GET("/contracts/:id", agreements.Read)
+
+	// These workflow routes serve internships.
 	v1.POST("/contracts/:id/change-requests", agreements.ProposeChange)
 	v1.GET("/contracts/:id/change-requests", agreements.ChangeRequests)
 	v1.PUT("/contracts/:id/change-requests/:requestId/decision", agreements.DecideChange)

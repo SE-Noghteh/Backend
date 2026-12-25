@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/wire"
 )
 
@@ -49,7 +50,8 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	v1.POST("/employer/wallet/top-up", postingController.TopUpWalletForPublication)
 	v1.GET("/employer/postings", postingController.ListOwnedPostings)
 	workPostings := v1.Group("/employer/job-postings")
-	workPostings.POST("", postingController.CreateWork)
+	workPostings.POST("/drafts", postingController.CreateWorkDraft)
+	workPostings.POST("/:id/publish", postingController.PublishWorkDraft)
 	workPostings.GET("/:id", postingController.GetWork)
 	workPostings.PUT("/:id", postingController.UpdateWork)
 	workPostings.PUT("/:id/attachments", postingController.ReplaceAttachments)
@@ -62,6 +64,25 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	internshipPostings.DELETE("/:id", postingController.DeleteInternship)
 
 	agreements := controllers.WorkAgreementController
+	work := v1.Group("/employer/work-agreements", shared.WorkAgreementRole(enums.RoleIndividualEmployer))
+	work.GET("", agreements.EmployerWorkList)
+	work.GET("/:id", agreements.EmployerWorkDetail)
+	work.GET("/:id/chat/messages", agreements.EmployerWorkChatHistory)
+	work.GET("/:id/chat/ws", agreements.EmployerWorkChatSocket)
+	work.PUT("/:id/terms", agreements.SubmitWorkTerms)
+	work.PUT("/:id/terms/cancellation", agreements.CancelWorkTerms)
+	work.PUT("/:id/delivery-plan", agreements.SubmitWorkPlan)
+	work.PUT("/:id/final-approval", agreements.EmployerWorkFinal)
+
+	collaborations := v1.Group("/employer/work-collaborations", shared.WorkAgreementRole(enums.RoleIndividualEmployer))
+	collaborations.GET("", agreements.EmployerWorkCollaborationList)
+	collaborations.GET("/:id", agreements.EmployerWorkCollaborationDetail)
+	collaborations.POST("/:id/wallet/top-up", agreements.TopUpWorkWallet)
+	collaborations.GET("/:id/versions/:version/submissions/:attempt/attachments/:attachmentId", agreements.EmployerWorkAttachment)
+	collaborations.PUT("/:id/versions/:version/submissions/:attempt/review", agreements.ReviewWorkVersion)
+	collaborations.POST("/:id/ratings", agreements.EmployerWorkRate)
+	collaborations.GET("/:id/ratings", agreements.EmployerWorkRatings)
+
 	contracts := v1.Group("/employer/contracts")
 	contracts.GET("", agreements.EmployerList)
 	contracts.PUT("/:id/cancellation", agreements.Cancel)

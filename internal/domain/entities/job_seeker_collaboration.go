@@ -11,6 +11,7 @@ const (
 
 type JobSeekerCollaboration struct {
 	ContractID       uint64                `json:"contract_id"`
+	VersionedWork    bool                  `json:"versioned_work,omitempty"`
 	JobPostingID     uint64                `json:"job_posting_id"`
 	Title            string                `json:"title"`
 	EmployerName     string                `json:"employer_name"`
@@ -21,12 +22,28 @@ type JobSeekerCollaboration struct {
 }
 
 type CollaborationProgress struct {
-	CompletedSteps int `json:"completed_steps" minimum:"0" maximum:"5"`
-	TotalSteps     int `json:"total_steps" example:"5"`
+	CompletedSteps int `json:"completed_steps" minimum:"0" maximum:"6"`
+	TotalSteps     int `json:"total_steps" example:"6"`
 }
 
 // Progress represents workflow stages, not work completed by the job seeker.
 func (a JobSeekerCollaboration) WithProgress() JobSeekerCollaboration {
+	if a.VersionedWork {
+		a.Progress.TotalSteps = 6
+		switch a.Status {
+		case AgreementCompleted:
+			a.Progress.CompletedSteps = 6
+		case AgreementScheduled, AgreementInProgress:
+			a.Progress.CompletedSteps = 4
+		case AwaitingWorkFunding:
+			a.Progress.CompletedSteps = 3
+		case AwaitingParentApproval, AwaitingWorkFinalApproval, AgreementParentRejected:
+			a.Progress.CompletedSteps = 2
+		case AwaitingWorkPlan, AwaitingWorkPlanReview:
+			a.Progress.CompletedSteps = 1
+		}
+		return a
+	}
 	a.Progress.TotalSteps = 5
 	switch a.Status {
 	case AgreementCompleted:

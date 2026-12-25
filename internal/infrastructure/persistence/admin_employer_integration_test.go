@@ -28,6 +28,7 @@ import (
 	"zedlancer/backend/internal/infrastructure/media"
 	"zedlancer/backend/internal/infrastructure/persistence"
 	"zedlancer/backend/internal/infrastructure/persistence/models"
+	"zedlancer/backend/internal/infrastructure/persistence/repositories/postgres"
 	"zedlancer/backend/internal/infrastructure/security"
 	adminapi "zedlancer/backend/internal/presentation/controllers/v1/admin"
 	employerapi "zedlancer/backend/internal/presentation/controllers/v1/employer"
@@ -108,10 +109,19 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 		seekerAuth := service.NewJobSeekerAuthService(uow, hasher, tokens)
 		gateway := &testWorkGateway{}
 		agreements := service.NewWorkAgreementService(uow, individualService, legalService, seekerAuth, service.NewParentAccountService(uow, hasher, tokens), admin, gateway, storage, media.NewValidator())
+		chatFixture := &workChatFixtureService{WorkAgreementService: agreements}
+		router.Use(func(ctx *gin.Context) {
+			if !strings.EqualFold(ctx.GetHeader("Upgrade"), "websocket") && !strings.HasSuffix(ctx.Request.URL.Path, "/chat/messages") {
+				chatFixture.mu.Lock()
+				defer chatFixture.mu.Unlock()
+			}
+			ctx.Next()
+		})
 		routes.SetUpRoutes(router, &wire.Application{AdminService: admin, JobSeekerAuthService: seekerAuth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
 			AdminController:                adminapi.NewAdminController(admin),
 			JobApplicationController:       shared.NewJobApplicationController(postingService),
-			WorkAgreementController:        shared.NewWorkAgreementController(agreements),
+			WorkAgreementController:        shared.NewWorkAgreementController(chatFixture),
+			TicketController:               shared.NewTicketController(service.NewTicketService(postgres.NewTicketRepository(tx), agreements, storage, media.NewValidator())),
 			IndividualEmployerController:   employerapi.NewIndividualEmployerController(individualService),
 			LegalEmployerController:        employerapi.NewLegalEmployerController(legalService),
 			EmployerJobPostingController:   employerapi.NewEmployerJobPostingController(postingService),
@@ -122,7 +132,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 		checkWorkAgreementFlow(t, tx, router, tokens, gateway, individual.Employer.ID, adminBearer)
 		// The publication fixtures check their own storage counts after the agreement flow.
 		for key := range storage.objects {
-			if strings.HasPrefix(key, "contracts/") {
+			if strings.HasPrefix(key, "contracts/") || strings.HasPrefix(key, "tickets/") {
 				delete(storage.objects, key)
 			}
 		}
@@ -190,7 +200,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 			t.Fatal("missing employer returned an unexpected status")
 		}
 
-		const postingBody = `{"title":"Review test","description":"Design work","details":{"opportunity_type":"work","category":"Design","work_mode":"online","minimum_age":18,"maximum_age":22,"apply_deadline":"2028-02-01","start_date":"2028-02-08","delivery_deadline":"2028-02-15","budget_toman":100000}}`
+		const postingBody = `{"title":"Review test","description":"Design work","details":{"opportunity_type":"work","category":"Design","expected_output":"Design files","work_mode":"online","minimum_age":18,"maximum_age":22,"apply_deadline":"2028-02-01","start_date":"2028-02-08","delivery_deadline":"2028-02-15","budget_toman":100000}}`
 		for _, fixture := range []struct {
 			id    uint64
 			route string
@@ -205,7 +215,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 				return err
 			}
 			employerBearer := "Bearer " + token.Value
-			const postingPath = "/v1/employer/job-postings"
+			const postingPath = "/v1/employer/job-postings/drafts"
 			if r := callAPI(router, "POST", reviewPath, `{"status":"approved"}`, employerBearer); r.Code != 401 {
 				t.Fatal("employer credentials were accepted for admin review")
 			}
@@ -301,8 +311,8 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	before := countPostings()
 	initialObjects := len(storage.objects)
 	quote(0)
-	if r := callAPI(router, "POST", workRoute, workBody, authorization); r.Code != http.StatusPaymentRequired || countPostings() != before {
-		t.Fatalf("unfunded publication: %d %s", r.Code, r.Body.String())
+	if r := callAPI(router, "POST", workRoute, workBody, authorization); r.Code != http.StatusNotFound || countPostings() != before {
+		t.Fatalf("direct work publication route is still available: %d %s", r.Code, r.Body.String())
 	}
 	topUp(fee)
 	topUp(fee)
@@ -318,8 +328,24 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	setBalance(fee - 1)
 	topUp(fee)
 	expired := strings.Replace(workBody, "2028-02-01", "2000-01-01", 1)
-	if r := callAPI(router, "POST", workRoute, expired, authorization); r.Code != http.StatusConflict || countPostings() != before {
+	draftID := func(r *httptest.ResponseRecorder) uint64 {
+		t.Helper()
+		var draft struct {
+			ID     uint64 `json:"id"`
+			Status string `json:"status"`
+		}
+		if r.Code != http.StatusCreated || json.Unmarshal(r.Body.Bytes(), &draft) != nil || draft.ID == 0 || draft.Status != "draft" {
+			t.Fatalf("work draft: %d %s", r.Code, r.Body.String())
+		}
+		return draft.ID
+	}
+	expiredID := draftID(callAPI(router, "POST", workRoute+"/drafts", expired, authorization))
+	expiredPath := fmt.Sprintf("%s/%d", workRoute, expiredID)
+	if r := callAPI(router, "POST", expiredPath+"/publish", "", authorization); r.Code != http.StatusConflict {
 		t.Fatalf("expired publication: %d %s", r.Code, r.Body.String())
+	}
+	if r := callAPI(router, "DELETE", expiredPath, "", authorization); r.Code != http.StatusNoContent || countPostings() != before {
+		t.Fatalf("delete expired draft: %d %s", r.Code, r.Body.String())
 	}
 
 	workRequest := func(contents string) *httptest.ResponseRecorder {
@@ -339,21 +365,27 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 		if err := writer.Close(); err != nil {
 			t.Fatal(err)
 		}
-		req := httptest.NewRequest(http.MethodPost, workRoute, &body)
+		req := httptest.NewRequest(http.MethodPost, workRoute+"/drafts", &body)
 		req.Header.Set("Content-Type", writer.FormDataContentType())
 		req.Header.Set("Authorization", authorization)
-		req.Header.Set("Idempotency-Key", "work-publish")
 		r := httptest.NewRecorder()
 		router.ServeHTTP(r, req)
 		return r
 	}
-	// Force the receipt write to fail after the wallet debit and posting insert.
+	const pdf = "%PDF-1.5\n"
+	workDraftID := draftID(workRequest(pdf))
+	publishPath := fmt.Sprintf("%s/%d/publish", workRoute, workDraftID)
+	setBalance(0)
+	if r := callAPI(router, "POST", publishPath, "", authorization); r.Code != http.StatusPaymentRequired || countPostings() != before+1 {
+		t.Fatalf("unfunded draft publication: %d %s", r.Code, r.Body.String())
+	}
+	topUp(fee)
+	// Force the receipt write to fail after the wallet debit and draft update.
 	const receiptConstraint = "publication_test_reject_employer"
 	if err := tx.Exec(fmt.Sprintf("ALTER TABLE job_posting_publications ADD CONSTRAINT %s CHECK (employer_id <> %d) NOT VALID", receiptConstraint, employerID)).Error; err != nil {
 		t.Fatal(err)
 	}
-	const pdf = "%PDF-1.5\n"
-	if r := workRequest(pdf); r.Code != http.StatusInternalServerError || countPostings() != before || len(storage.objects) != initialObjects {
+	if r := callAPI(router, "POST", publishPath, "", authorization); r.Code != http.StatusInternalServerError || countPostings() != before+1 || len(storage.objects) != initialObjects+1 {
 		t.Fatalf("failed receipt left publication state behind: %d %s", r.Code, r.Body.String())
 	}
 	if err := tx.Exec("ALTER TABLE job_posting_publications DROP CONSTRAINT " + receiptConstraint).Error; err != nil {
@@ -361,10 +393,10 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	}
 	quote(fee)
 
-	checkReceipt := func(r *httptest.ResponseRecorder, remaining int64) uint64 {
+	checkReceipt := func(r *httptest.ResponseRecorder, status int, remaining int64) uint64 {
 		t.Helper()
 		var receipt entities.JobPostingPublication
-		if r.Code != http.StatusCreated || json.Unmarshal(r.Body.Bytes(), &receipt) != nil ||
+		if r.Code != status || json.Unmarshal(r.Body.Bytes(), &receipt) != nil ||
 			receipt.ID == 0 || receipt.Status != "published" || receipt.PublishedAt.IsZero() ||
 			receipt.FeeToman != fee || receipt.BalanceAfterToman != remaining {
 			t.Fatalf("publication receipt: %d %s", r.Code, r.Body.String())
@@ -377,21 +409,18 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 		return receipt.ID
 	}
 
-	work := workRequest(pdf)
-	workID := checkReceipt(work, 0)
+	work := callAPI(router, "POST", publishPath, "", authorization)
+	workID := checkReceipt(work, http.StatusOK, 0)
 	workPublic := callAPI(router, "GET", fmt.Sprintf("/v1/opportunities/%d", workID), "", "")
 	if !strings.Contains(workPublic.Body.String(), `"name":"initial.pdf"`) || len(storage.objects) != initialObjects+1 {
 		t.Fatalf("initial attachment missing: %s", workPublic.Body.String())
 	}
 	quote(0)
 	topUp(fee)
-	internshipID := checkReceipt(callAPI(router, "POST", internshipRoute, internshipPostingBody, authorization), 0)
-	if retry := workRequest(pdf); retry.Code != http.StatusCreated || retry.Body.String() != work.Body.String() ||
+	internshipID := checkReceipt(callAPI(router, "POST", internshipRoute, internshipPostingBody, authorization), http.StatusCreated, 0)
+	if retry := callAPI(router, "POST", publishPath, "", authorization); retry.Code != http.StatusOK || retry.Body.String() != work.Body.String() ||
 		countPostings() != before+2 || len(storage.objects) != initialObjects+1 {
 		t.Fatalf("publication retry created a new posting or changed the receipt: %d %s", retry.Code, retry.Body.String())
-	}
-	if r := workRequest(pdf + "changed"); r.Code != http.StatusConflict {
-		t.Fatalf("changed attachment accepted with the same idempotency key: %d %s", r.Code, r.Body.String())
 	}
 	quote(0)
 	var count int64
@@ -734,7 +763,7 @@ func checkJobPostingReview(t *testing.T, router http.Handler, storage *employerT
 		t.Fatalf("work review: %d %s", r.Code, r.Body.String())
 	}
 	const internship = internshipPostingBody
-	if r := callAPI(router, "POST", workRoute, internship, authorization); r.Code != 400 {
+	if r := callAPI(router, "POST", workRoute+"/drafts", internship, authorization); r.Code != 400 {
 		t.Fatalf("work route accepted internship fields: %d %s", r.Code, r.Body.String())
 	}
 	if r := callAPI(router, "POST", internshipRoute, workBody, authorization); r.Code != 400 {

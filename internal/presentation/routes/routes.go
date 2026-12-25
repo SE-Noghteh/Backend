@@ -31,4 +31,5 @@ func SetUpRoutes(ginEngine *gin.Engine, app *wire.Application) {
 	httpv1.SetUpParentRoutes(v1, app)
 	httpv1.SetUpEmployerRoutes(v1, app)
 	httpv1.SetUpAdminRoutes(v1, app)
+	httpv1.SetUpTicketRoutes(v1, app)
 }

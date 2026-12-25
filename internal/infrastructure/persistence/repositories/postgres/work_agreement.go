@@ -34,12 +34,16 @@ const agreementActivationCutoffSQL = `CASE
 
 const agreementStatusSQL = `CASE
 	WHEN work_agreements.starts_at <= clock_timestamp() AND work_agreements.status = 'scheduled' THEN 'in_progress'
-	WHEN (` + agreementActivationCutoffSQL + `) <= clock_timestamp() AND work_agreements.status IN
+	WHEN NOT work_agreements.versioned_work AND (` + agreementActivationCutoffSQL + `) <= clock_timestamp() AND work_agreements.status IN
 		('awaiting_job_seeker_approval', 'awaiting_parent_approval', 'awaiting_employer_payment') THEN 'expired'
 	ELSE work_agreements.status END`
 
-const agreementReadColumns = `work_agreements.*, (SELECT status FROM work_payments
-	WHERE work_agreement_id = work_agreements.id ORDER BY created_at DESC, id DESC LIMIT 1) AS payment_status`
+const agreementReadColumns = `work_agreements.*, CASE
+	WHEN work_agreements.versioned_work AND work_agreements.status = 'completed' THEN 'released'
+	WHEN work_agreements.versioned_work AND work_agreements.funded_at IS NOT NULL THEN 'held'
+	WHEN work_agreements.versioned_work THEN CASE WHEN work_agreements.status = 'awaiting_work_funding' THEN 'pending' END
+	ELSE (SELECT status FROM work_payments WHERE work_agreement_id = work_agreements.id
+		ORDER BY created_at DESC, id DESC LIMIT 1) END AS payment_status`
 
 func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, application entities.JobApplication) (*entities.WorkAgreement, error) {
 	var agreement models.WorkAgreementRow
@@ -73,6 +77,21 @@ func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, applic
 		JobSeekerID: application.JobSeekerID, Title: posting.Title, Description: posting.Description,
 		AmountToman: details.BudgetToman, Terms: posting.Details, OpportunityType: details.OpportunityType,
 		Status: entities.AwaitingSeekerApproval, Active: true, ActiveVersionID: 1,
+	}
+	if details.OpportunityType == entities.WorkPosting {
+		agreement.VersionedWork = true
+		agreement.Status, agreement.AmountToman = entities.AwaitingWorkTerms, 0
+		flow := newWorkCollaboration(0)
+		if details.HasPostingPlan() {
+			if err := setPostingWorkPlan(tx, &agreement, &flow.State, details); err != nil {
+				return nil, err
+			}
+		}
+		if err := tx.Create(&agreement).Error; err != nil {
+			return nil, err
+		}
+		flow.ContractID = agreement.ID
+		return agreement.Entity(), tx.Create(flow).Error
 	}
 	startDate := details.StartDate
 	if details.OpportunityType == entities.InternshipPosting {
@@ -152,6 +171,9 @@ func (r *WorkAgreementRepository) Agreement(ctx context.Context, actor entities.
 			return err
 		}
 		view = agreement.Entity().At(tx.NowFunc())
+		if agreement.VersionedWork {
+			return loadWorkDetails(tx, actor, &agreement, &view)
+		}
 		return r.loadAgreementDetails(tx, actor, &agreement, &view)
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -160,9 +182,17 @@ func (r *WorkAgreementRepository) Agreement(ctx context.Context, actor entities.
 	return &view, nil
 }
 
-func (r *WorkAgreementRepository) Agreements(ctx context.Context, actor entities.AgreementActor, status entities.WorkAgreementStatus, limit, offset int) ([]entities.WorkAgreement, error) {
+func (r *WorkAgreementRepository) Agreements(ctx context.Context, actor entities.AgreementActor, status entities.WorkAgreementStatus, limit, offset int, scope entities.AgreementListScope) ([]entities.WorkAgreement, error) {
 	var rows []models.WorkAgreementRow
 	query := scopedAgreements(r.db.WithContext(ctx), actor)
+	if scope != entities.AllAgreements {
+		query = scopedVersionedWork(r.db.WithContext(ctx), actor)
+		if scope == entities.WorkCollaborations {
+			query = query.Where("status IN ?", entities.WorkCollaborationStatuses())
+		} else {
+			query = query.Where("status NOT IN ?", entities.WorkCollaborationStatuses())
+		}
+	}
 	if status != "" {
 		query = query.Where("("+agreementStatusSQL+") = ?", status)
 	}
@@ -197,6 +227,9 @@ func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor
 		agreement, err := lockAgreement(tx, id)
 		if err != nil {
 			return err
+		}
+		if agreement.OpportunityType != entities.InternshipPosting {
+			return domainerrors.ErrAgreementNotFound
 		}
 		if actor.Role == enums.RoleParent {
 			// A parent's decision and a change to the child's parent link must not race.
@@ -288,7 +321,7 @@ func agreementDecision(agreement entities.WorkAgreement, role enums.AccountRole,
 
 func agreementDeletionError(err error) error {
 	var constraint *pgconn.PgError
-	if errors.As(err, &constraint) && constraint.Code == "23503" && constraint.ConstraintName == "fk_work_agreements_application" {
+	if errors.As(err, &constraint) && constraint.Code == "23503" && (constraint.ConstraintName == "fk_work_agreements_application" || constraint.ConstraintName == "fk_job_seeker_wallets_job_seeker") {
 		return domainerrors.ErrAgreementConflict
 	}
 	return err

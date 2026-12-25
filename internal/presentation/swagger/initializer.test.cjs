@@ -44,6 +44,24 @@ test("API groups follow the requested order", () => {
   assert.deepEqual(groups.sort(config.tagsSorter), ["Job seekers", "Parents", "Individual employers", "Legal employers", "Admin"]);
 });
 
+test("job applications come before employer work agreements", () => {
+  const { config } = setup();
+  const groups = ["Employer work collaborations", "Employer work agreements", "Job applications"];
+  assert.deepEqual(groups.sort(config.tagsSorter), [
+    "Job applications", "Employer work agreements", "Employer work collaborations",
+  ]);
+
+  const steps = [
+    ["get", "/employer/applications"],
+    ["get", "/employer/applications/{id}"],
+    ["get", "/employer/applications/{id}/resume"],
+    ["get", "/employer/applications/{id}/portfolio"],
+    ["put", "/employer/applications/{id}/decision"],
+  ];
+  const operations = steps.map(([method, path]) => ({ get: key => key === "method" ? method : path }));
+  assert.deepEqual([...operations].reverse().sort(config.operationsSorter), operations);
+});
+
 test("admin login authorizes protected review requests", () => {
   const { config, authorizations } = setup();
   config.responseInterceptor({ url: "/v1/admin/login", status: 200, obj: { access_token: "admin.jwt.token" } });

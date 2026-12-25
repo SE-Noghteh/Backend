@@ -3,12 +3,14 @@ package employer
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/gin-gonic/gin"
 
 	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/entities"
+	domainerrors "zedlancer/backend/internal/domain/errors"
 	"zedlancer/backend/internal/domain/exceptions"
 	"zedlancer/backend/internal/presentation/controllers"
 )
@@ -38,19 +40,42 @@ func (r postingTermsRequest) details(kind entities.JobPostingType) *entities.Job
 	}
 }
 
+type workPostingDetails struct {
+	Category string `json:"category" binding:"required" maxLength:"200"`
+	// Select distinct skill names exactly as returned by GET /v1/skills. Up to 30 selections.
+	Skills           []string `json:"skills,omitempty" example:"طراحی پست و استوری,طراحی رابط کاربری"`
+	ExpectedOutput   string   `json:"expected_output" binding:"required" maxLength:"5000"`
+	DeliveryFormat   string   `json:"delivery_format,omitempty" maxLength:"1000"`
+	ApplyDeadline    string   `json:"apply_deadline" binding:"required" format:"date"`
+	StartDate        string   `json:"start_date" binding:"required" format:"date"`
+	DeliveryDeadline string   `json:"delivery_deadline" binding:"required" format:"date"`
+	BudgetToman      int64    `json:"budget_toman" binding:"required" minimum:"1"`
+	MinimumAge       int      `json:"minimum_age,omitempty" minimum:"14" maximum:"100"`
+	MaximumAge       int      `json:"maximum_age,omitempty" minimum:"14" maximum:"100"`
+}
+
+type workPostingVersionRequest struct {
+	Title              string `json:"title" binding:"required" maxLength:"200"`
+	Description        string `json:"description" binding:"required" maxLength:"5000"`
+	AcceptanceCriteria string `json:"acceptance_criteria" binding:"required" maxLength:"5000"`
+	DeliveryDate       string `json:"delivery_date" binding:"required" format:"date"`
+	PaymentPercent     *int   `json:"payment_percent" binding:"required" minimum:"0" maximum:"100"`
+}
+
 type workPostingDetailsRequest struct {
-	postingTermsRequest
-	OpportunityType *entities.JobPostingType `json:"opportunity_type,omitempty" swaggertype:"string" enums:"work" example:"work"`
-	// Gregorian start date. Must be on or after apply_deadline and on or before delivery_deadline.
-	StartDate string `json:"start_date" binding:"required" format:"date" example:"2027-01-15"`
-	// Gregorian delivery deadline. Must be on or after start_date.
-	DeliveryDeadline string `json:"delivery_deadline" binding:"required" format:"date" example:"2027-02-01"`
-	// Estimated time to complete the project, in days. Omit to use delivery_deadline minus apply_deadline, or one day when the dates match.
-	DurationDays    int      `json:"duration_days,omitempty" minimum:"1" example:"7"`
-	Deliverables    []string `json:"deliverables,omitempty" example:"۱۰ پست,۱۰ استوری"`
-	DeliveryFormats []string `json:"delivery_formats,omitempty" example:"PNG,PSD"`
-	// Collaboration budget in whole toman.
-	BudgetToman int64 `json:"budget_toman" binding:"required" minimum:"1" example:"2400000"`
+	workPostingDetails
+	// Omit for one final delivery. Explicit versions must have shares totaling 100.
+	Versions []workPostingVersionRequest `json:"versions,omitempty"`
+	// Compatibility with the original work posting form.
+	OpportunityType        *entities.JobPostingType   `json:"opportunity_type,omitempty" swaggerignore:"true"`
+	WorkMode               string                     `json:"work_mode,omitempty" swaggerignore:"true"`
+	SkillLevel             entities.PostingSkillLevel `json:"skill_level,omitempty" swaggerignore:"true"`
+	AgreedHours            *int                       `json:"agreed_hours,omitempty" swaggerignore:"true"`
+	AcceptUnder18          bool                       `json:"accept_under_18,omitempty" swaggerignore:"true"`
+	RequiresParentApproval bool                       `json:"requires_parent_approval,omitempty" swaggerignore:"true"`
+	DurationDays           int                        `json:"duration_days,omitempty" swaggerignore:"true"`
+	Deliverables           []string                   `json:"deliverables,omitempty" swaggerignore:"true"`
+	DeliveryFormats        []string                   `json:"delivery_formats,omitempty" swaggerignore:"true"`
 } // @name general.workPostingDetailsRequest
 
 type internshipPostingDetailsRequest struct {
@@ -91,13 +116,29 @@ func decodePostingInput(decoder *json.Decoder, kind entities.JobPostingType) (us
 		if request.Details.OpportunityType != nil && *request.Details.OpportunityType != kind {
 			return usecase.SaveJobPosting{}, exceptions.NewFieldError("opportunity_type", "expectedWorkPosting")
 		}
-		details := request.Details.details(kind)
-		details.StartDate = request.Details.StartDate
-		details.BudgetToman = request.Details.BudgetToman
-		details.DeliveryDeadline = request.Details.DeliveryDeadline
-		details.DurationDays = request.Details.DurationDays
-		details.Deliverables = request.Details.Deliverables
-		details.DeliveryFormats = request.Details.DeliveryFormats
+		d := request.Details
+		details := &entities.JobPostingDetails{
+			OpportunityType: kind, Category: d.Category, Skills: d.Skills, WorkMode: d.WorkMode,
+			SkillLevel: d.SkillLevel, AgreedHours: d.AgreedHours, MinimumAge: d.MinimumAge,
+			MaximumAge: d.MaximumAge, AcceptUnder18: d.AcceptUnder18, RequiresParentApproval: d.RequiresParentApproval,
+			ApplyDeadline: d.ApplyDeadline, StartDate: d.StartDate, DeliveryDeadline: d.DeliveryDeadline,
+			BudgetToman: d.BudgetToman, DurationDays: d.DurationDays, Deliverables: d.Deliverables, DeliveryFormats: d.DeliveryFormats,
+			ExpectedOutput: d.ExpectedOutput, DeliveryFormat: d.DeliveryFormat,
+		}
+		issues := &domainerrors.JobPostingValidationError{}
+		for i, version := range d.Versions {
+			if version.PaymentPercent == nil {
+				issues.AddError(fmt.Sprintf("details.versions[%d].payment_percent", i), "postingVersionShare")
+				continue
+			}
+			details.Versions = append(details.Versions, entities.WorkVersionInput{
+				Title: version.Title, Description: version.Description, AcceptanceCriteria: version.AcceptanceCriteria,
+				DeliveryDate: version.DeliveryDate, PaymentPercent: *version.PaymentPercent,
+			})
+		}
+		if len(issues.FieldErrors) > 0 {
+			return usecase.SaveJobPosting{}, issues
+		}
 		return usecase.SaveJobPosting{Title: request.Title, Description: request.Description, Details: details}, nil
 	}
 
@@ -118,6 +159,13 @@ func decodePostingInput(decoder *json.Decoder, kind entities.JobPostingType) (us
 
 func decodeJobPosting(decoder *json.Decoder, request any) error {
 	if err := decoder.Decode(request); err != nil {
+		if _, isWork := request.(*saveWorkPostingRequest); isWork {
+			var field *json.UnmarshalTypeError
+			if errors.As(err, &field) && field.Field != "" {
+				return exceptions.NewFieldError(field.Field, "postingFieldType")
+			}
+			return exceptions.NewFieldError("body", "invalidJSON")
+		}
 		return exceptions.NewBindingError(err)
 	}
 	if err := decoder.Decode(new(json.RawMessage)); !errors.Is(err, io.EOF) {

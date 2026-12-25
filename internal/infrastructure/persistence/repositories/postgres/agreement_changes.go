@@ -144,7 +144,7 @@ func decideAgreementChange(tx *gorm.DB, actor entities.AgreementActor, row *mode
 			return nil, domainerrors.ErrAgreementConflict
 		}
 	} else {
-		if !agreementParty(actor) || actor.Role == change.ProposedBy {
+		if !agreementParty(actor) || sameAgreementSide(actor.Role, change.ProposedBy) {
 			return nil, domainerrors.ErrAgreementNotFound
 		}
 		if change.Status != "pending" {

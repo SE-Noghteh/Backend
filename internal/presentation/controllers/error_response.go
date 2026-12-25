@@ -52,6 +52,10 @@ var domainErrorResponses = []struct {
 	{domainerrors.ErrInvalidPublicationKey, http.StatusBadRequest, "errors.invalidPublicationKey"},
 	{domainerrors.ErrPublicationKeyConflict, http.StatusConflict, "errors.publicationKeyConflict"},
 	{domainerrors.ErrJobPostingNotPublishable, http.StatusConflict, "errors.jobPostingNotPublishable"},
+	{domainerrors.ErrInvalidTicket, http.StatusBadRequest, "errors.invalidTicket"},
+	{domainerrors.ErrTicketReference, http.StatusBadRequest, "errors.ticketReference"},
+	{domainerrors.ErrTicketNotFound, http.StatusNotFound, "errors.ticketNotFound"},
+	{domainerrors.ErrTicketClosed, http.StatusConflict, "errors.ticketClosed"},
 	{domainerrors.ErrInvalidJobApplication, http.StatusBadRequest, "errors.invalidJobApplication"},
 	{domainerrors.ErrJobApplicationAgeIneligible, http.StatusForbidden, "errors.jobApplicationAgeIneligible"},
 	{domainerrors.ErrJobApplicationsClosed, http.StatusConflict, "errors.jobApplicationsClosed"},
@@ -76,6 +80,7 @@ func RespondError(ctx *gin.Context, err error) {
 	}
 
 	tags := bootstrap.Run().Constants.ErrorTags
+	var posting *domainerrors.JobPostingValidationError
 	var binding *exceptions.BindingError
 	var validation *exceptions.ValidationErrors
 	var field *exceptions.FieldError
@@ -86,6 +91,8 @@ func RespondError(ctx *gin.Context, err error) {
 	var rateLimit *exceptions.RateLimitError
 
 	switch {
+	case errors.As(err, &posting) && posting != nil:
+		respondFieldErrors(ctx, http.StatusBadRequest, posting.FieldErrors)
 	case errors.As(err, &binding) && binding != nil:
 		RespondErrorMessage(ctx, http.StatusBadRequest, tags.Binding)
 	case errors.As(err, &validation) && validation != nil:

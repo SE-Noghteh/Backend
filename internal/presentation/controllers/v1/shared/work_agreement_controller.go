@@ -47,9 +47,9 @@ func agreementAccess(ctx *gin.Context) (string, uint64, bool) {
 }
 
 // Read godoc
-// @Summary Read a work agreement
-// @Description Available to the employer, selected job seeker, associated parent or admin. A funded agreement is scheduled until its Tehran start date.
-// @Tags Work agreements
+// @Summary Read an internship contract or a work contract from the shared contract list
+// @Description Available to the employer, selected job seeker, associated parent or admin. Use the role-specific work agreement and collaboration details for the current work flow.
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -61,13 +61,14 @@ func (c *WorkAgreementController) Read(ctx *gin.Context) {
 	if !ok {
 		return
 	}
+	ctx.Header("Cache-Control", "no-store")
 	agreement, err := c.service.Read(ctx.Request.Context(), token, id)
 	respondJobApplication(ctx, http.StatusOK, agreement, err)
 }
 
 // SeekerDecision godoc
-// @Summary Approve or decline a work agreement as the selected job seeker
-// @Tags Work agreements
+// @Summary Approve or decline an internship agreement as the selected job seeker
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -81,8 +82,8 @@ func (c *WorkAgreementController) SeekerDecision(ctx *gin.Context) {
 }
 
 // ParentDecision godoc
-// @Summary Approve or decline the selected child's work agreement
-// @Tags Work agreements
+// @Summary Approve or decline the selected child's internship agreement
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -109,8 +110,8 @@ func (c *WorkAgreementController) decide(ctx *gin.Context, role enums.AccountRol
 }
 
 // Cancel godoc
-// @Summary Cancel an agreement before the job seeker decides
-// @Tags Work agreements
+// @Summary Cancel an internship agreement before the job seeker decides
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -127,9 +128,9 @@ func (c *WorkAgreementController) Cancel(ctx *gin.Context) {
 }
 
 // Pay godoc
-// @Summary Create the employer checkout for the agreed wage
-// @Description The amount comes from the work agreement. Retry the same request with the same idempotency key. In local simulation mode, the same endpoint returns simulated and schedules the agreement without charging or holding money.
-// @Tags Work agreements
+// @Summary Create employer checkout for the first internship installment
+// @Description Retry the same request with the same idempotency key. Internship payment simulation returns simulated and schedules the agreement.
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -147,9 +148,9 @@ func (c *WorkAgreementController) Pay(ctx *gin.Context) {
 }
 
 // Callback godoc
-// @Summary Reconcile a work payment with the configured gateway
-// @Description The gateway is queried server-side using the attempt ID. Verified timely payment schedules the work and closes the posting atomically.
-// @Tags Work agreements
+// @Summary Reconcile an internship payment or historical work checkout
+// @Description The gateway verifies each attempt. A timely verified internship payment is applied to the installment. Newly verified work checkouts are marked for reconciliation.
+// @Tags Internship agreements
 // @Accept json
 // @Produce json
 // @Param request body paymentCallbackRequest true "Payment attempt identifier"
@@ -170,8 +171,9 @@ func (c *WorkAgreementController) Callback(ctx *gin.Context) {
 }
 
 // SeekerList godoc
-// @Summary List work agreements for the authenticated role
-// @Tags Work agreements
+// @Summary List the signed-in job seeker’s shared contracts
+// @Description Includes internship and work contracts. Use the dedicated work lists for the current work flow.
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param status query string false "Filter by agreement status"
@@ -181,12 +183,13 @@ func (c *WorkAgreementController) Callback(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /job-seekers/contracts [get]
 func (c *WorkAgreementController) SeekerList(ctx *gin.Context) {
-	c.list(ctx, enums.RoleJobSeeker)
+	c.list(ctx, enums.RoleJobSeeker, entities.AllAgreements)
 }
 
 // ParentList godoc
-// @Summary List work agreements for the authenticated role
-// @Tags Work agreements
+// @Summary List contract approvals for linked children
+// @Description Use status=pending to find agreements waiting for parental approval.
+// @Tags Parents
 // @Security BearerAuth
 // @Produce json
 // @Param status query string false "Filter by agreement status (pending is shorthand for awaiting_parent_approval)"
@@ -196,12 +199,13 @@ func (c *WorkAgreementController) SeekerList(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /parents/contract-approvals [get]
 func (c *WorkAgreementController) ParentList(ctx *gin.Context) {
-	c.list(ctx, enums.RoleParent)
+	c.list(ctx, enums.RoleParent, entities.AllAgreements)
 }
 
 // EmployerList godoc
-// @Summary List work agreements for the authenticated role
-// @Tags Work agreements
+// @Summary List the signed-in employer’s shared contracts
+// @Description Includes internship and work contracts. Use the dedicated work lists for the current work flow.
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param status query string false "Filter by agreement status"
@@ -211,12 +215,13 @@ func (c *WorkAgreementController) ParentList(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /employer/contracts [get]
 func (c *WorkAgreementController) EmployerList(ctx *gin.Context) {
-	c.list(ctx, enums.RoleIndividualEmployer)
+	c.list(ctx, enums.RoleIndividualEmployer, entities.AllAgreements)
 }
 
 // AdminList godoc
-// @Summary List work agreements for the authenticated role
-// @Tags Work agreements
+// @Summary List work and internship contracts across accounts
+// @Description Use the status filter to find active or historical contracts.
+// @Tags Admin
 // @Security BearerAuth
 // @Produce json
 // @Param status query string false "Filter by agreement status"
@@ -226,10 +231,10 @@ func (c *WorkAgreementController) EmployerList(ctx *gin.Context) {
 // @Failure 400,401,500 {object} controllers.ErrorResponse
 // @Router /admin/contracts [get]
 func (c *WorkAgreementController) AdminList(ctx *gin.Context) {
-	c.list(ctx, enums.RoleAdmin)
+	c.list(ctx, enums.RoleAdmin, entities.AllAgreements)
 }
 
-func (c *WorkAgreementController) list(ctx *gin.Context, role enums.AccountRole) {
+func (c *WorkAgreementController) list(ctx *gin.Context, role enums.AccountRole, scope entities.AgreementListScope) {
 	token, ok := middleware.BearerToken(ctx)
 	if !ok {
 		controllers.RespondError(ctx, domainerrors.ErrUnauthenticated)
@@ -247,8 +252,16 @@ func (c *WorkAgreementController) list(ctx *gin.Context, role enums.AccountRole)
 	if role == enums.RoleParent && query.Status == "pending" {
 		query.Status = entities.AwaitingParentApproval
 	}
-	agreements, err := c.service.List(ctx.Request.Context(), token, role, query.Status, query.Limit, query.Offset)
-	respondJobApplication(ctx, http.StatusOK, agreements, err)
+	agreements, err := c.service.List(ctx.Request.Context(), token, role, query.Status, query.Limit, query.Offset, scope)
+	if err != nil || scope == entities.AllAgreements {
+		respondJobApplication(ctx, http.StatusOK, agreements, err)
+		return
+	}
+	summaries := make([]WorkAgreementSummaryResponse, 0, len(agreements))
+	for i := range agreements {
+		summaries = append(summaries, workSummary(&agreements[i]))
+	}
+	respondJobApplication(ctx, http.StatusOK, summaries, nil)
 }
 
 // JobSeekerCollaborations godoc

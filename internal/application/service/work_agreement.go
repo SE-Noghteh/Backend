@@ -55,9 +55,24 @@ func (s *WorkAgreementService) actor(ctx context.Context, token string, role enu
 		actor.Username = username
 		return actor, err
 	case enums.RoleIndividualEmployer:
-		id, _, err := authenticateEmployer(ctx, token, s.individual, s.legal)
-		actor.ID = id
-		return actor, err
+		employer, err := s.individual.Authenticate(ctx, token)
+		if err == nil && employer != nil {
+			actor.ID = employer.Employer.ID
+			return actor, nil
+		}
+		if err != nil && !errors.Is(err, domainerrors.ErrUnauthenticated) {
+			return actor, err
+		}
+		return s.actor(ctx, token, enums.RoleLegalEmployer)
+	case enums.RoleLegalEmployer:
+		employer, err := s.legal.Authenticate(ctx, token)
+		if err != nil {
+			return actor, err
+		}
+		if employer == nil {
+			return actor, domainerrors.ErrUnauthenticated
+		}
+		actor.ID = employer.Employer.ID
 	default:
 		return actor, domainerrors.ErrUnauthenticated
 	}
@@ -84,7 +99,11 @@ func (s *WorkAgreementService) JobSeekerCollaborations(ctx context.Context, toke
 }
 
 func (s *WorkAgreementService) contractActor(ctx context.Context, token string) (entities.AgreementActor, error) {
-	for _, role := range []enums.AccountRole{enums.RoleJobSeeker, enums.RoleParent, enums.RoleIndividualEmployer, enums.RoleAdmin} {
+	return s.actorForRoles(ctx, token, enums.RoleJobSeeker, enums.RoleParent, enums.RoleIndividualEmployer, enums.RoleAdmin)
+}
+
+func (s *WorkAgreementService) actorForRoles(ctx context.Context, token string, roles ...enums.AccountRole) (entities.AgreementActor, error) {
+	for _, role := range roles {
 		actor, err := s.actor(ctx, token, role)
 		if errors.Is(err, domainerrors.ErrUnauthenticated) {
 			continue
@@ -129,18 +148,19 @@ func (s *WorkAgreementService) ApplyWorkflow(ctx context.Context, token string, 
 	return s.repository().ApplyWorkflow(ctx, actor, id, op, command)
 }
 
-func (s *WorkAgreementService) List(ctx context.Context, token string, role enums.AccountRole, status entities.WorkAgreementStatus, limit, offset int) ([]entities.WorkAgreement, error) {
+func (s *WorkAgreementService) List(ctx context.Context, token string, role enums.AccountRole, status entities.WorkAgreementStatus, limit, offset int, scope entities.AgreementListScope) ([]entities.WorkAgreement, error) {
 	actor, err := s.actor(ctx, token, role)
 	if err != nil {
 		return nil, err
 	}
 	switch status {
-	case "", entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingEmployerPayment, entities.AgreementScheduled,
+	case "", entities.AwaitingWorkTerms, entities.AwaitingWorkTermsApproval, entities.AwaitingWorkPlan,
+		entities.AwaitingWorkPlanReview, entities.AwaitingWorkFinalApproval, entities.AwaitingWorkFunding, entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingEmployerPayment, entities.AgreementScheduled,
 		entities.AgreementInProgress, entities.AgreementSeekerRejected, entities.AgreementParentRejected, entities.AgreementCancelled, entities.AgreementExpired, entities.AgreementCompleted, entities.AgreementEndedCancelled, entities.AgreementSeekerCancelled:
 	default:
 		return nil, domainerrors.ErrInvalidJobApplication
 	}
-	return s.repository().Agreements(ctx, actor, status, limit, offset)
+	return s.repository().Agreements(ctx, actor, status, limit, offset, scope)
 }
 
 func (s *WorkAgreementService) Decide(ctx context.Context, token string, role enums.AccountRole, id uint64, decision entities.JobApplicationDecision, reason string, versionID uint64) (*entities.WorkAgreement, error) {
