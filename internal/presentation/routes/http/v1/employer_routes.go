@@ -57,11 +57,18 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 
 	internshipPostings := v1.Group("/employer/internship-postings")
 	internshipPostings.POST("", postingController.CreateInternship)
+	internshipPostings.POST("/preview", postingController.PreviewInternship)
 	internshipPostings.GET("/:id", postingController.GetInternship)
 	internshipPostings.PUT("/:id", postingController.UpdateInternship)
 	internshipPostings.DELETE("/:id", postingController.DeleteInternship)
 
 	agreements := controllers.WorkAgreementController
+	internshipPostings.GET("/:id/enrollments", agreements.EmployerInternshipEnrollments)
+	internshipPostings.GET("/:id/learning", agreements.EmployerInternshipLearning)
+	internshipPostings.PUT("/:id/learning", agreements.SaveInternshipLearning)
+	internshipPostings.POST("/:id/learning/lessons/:lessonId/resources", agreements.UploadInternshipResource)
+	internshipPostings.GET("/:id/learning/resources/:resourceId", agreements.EmployerInternshipResource)
+	internshipPostings.DELETE("/:id/learning/resources/:resourceId", agreements.DeleteInternshipResource)
 	contracts := v1.Group("/employer/contracts")
 	contracts.GET("", agreements.EmployerList)
 	contracts.PUT("/:id/cancellation", agreements.Cancel)

@@ -10,7 +10,7 @@ import (
 type WorkAgreementRow struct {
 	ID                     uint64  `gorm:"primaryKey"`
 	JobApplicationID       uint64  `gorm:"not null;uniqueIndex"`
-	JobPostingID           uint64  `gorm:"not null;index;uniqueIndex:one_active_work_agreement,where:active"`
+	JobPostingID           uint64  `gorm:"not null;index;uniqueIndex:one_active_agreement_per_work_posting,where:active AND opportunity_type <> 'internship'"`
 	EmployerID             uint64  `gorm:"not null;index"`
 	JobSeekerID            uint64  `gorm:"not null;index"`
 	ParentID               *uint64 `gorm:"index"`

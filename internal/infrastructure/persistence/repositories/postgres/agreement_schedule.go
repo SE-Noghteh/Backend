@@ -60,6 +60,9 @@ func internshipPlan(tx *gorm.DB, agreement *models.WorkAgreementRow) error {
 	if details.Internship == nil || details.Internship.DurationMonths < 1 || agreement.EndsAt == nil {
 		return domainerrors.ErrAgreementConflict
 	}
+	if details.Internship.UsesDeliveryPlan() {
+		return createInternshipFundingPlan(tx, agreement, details.Internship)
+	}
 	months := details.Internship.DurationMonths
 	count := months
 	if agreement.PaymentMode == entities.InternshipEnd || agreement.PaymentMode == entities.InternshipUpfront {
@@ -94,8 +97,17 @@ func setupApprovedAgreement(tx *gorm.DB, agreement *models.WorkAgreementRow, now
 	if err := internshipPlan(tx, agreement); err != nil {
 		return err
 	}
-	if agreement.PaymentMode == entities.InternshipUnpaid || agreement.PaymentMode == entities.InternshipEnd {
+	if agreement.PaymentMode == entities.InternshipUnpaid {
 		return schedulePaidAgreement(tx, agreement, now)
+	}
+	if agreement.PaymentMode == entities.InternshipEnd {
+		workflow, err := loadWorkflow(tx, agreement)
+		if err != nil {
+			return err
+		}
+		if internshipAgreementVersion(&workflow.State) == nil {
+			return schedulePaidAgreement(tx, agreement, now)
+		}
 	}
 	agreement.Status = entities.AwaitingEmployerPayment
 	agreement.PaymentDeadline = agreementDeadline(now, agreement.Entity().ActivationCutoff())
@@ -116,7 +128,7 @@ func readPaymentSchedule(tx *gorm.DB, agreement *models.WorkAgreementRow) (*enti
 			schedule.FundedToman += installment.AmountToman
 		}
 		if installment.PayoutStatus == "completed" {
-			schedule.PaidOutToman += installment.AmountToman
+			schedule.PaidOutToman += internshipPayableAmount(&installment)
 		}
 		schedule.Installments = append(schedule.Installments, installment)
 	}

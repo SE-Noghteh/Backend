@@ -49,6 +49,15 @@ func (r *JobApplicationRepository) Submit(ctx context.Context, seekerID, posting
 		if err := json.Unmarshal(posting.Details, &details); err != nil {
 			return err
 		}
+		if details.OpportunityType == entities.InternshipPosting && details.Internship != nil {
+			occupied, err := countInternshipSeats(tx, postingID)
+			if err != nil {
+				return err
+			}
+			if occupied >= details.Internship.SeatLimit() {
+				return domainerrors.ErrJobApplicationsClosed
+			}
+		}
 		seeker, err := NewJobSeekerRepository(tx).FindByID(ctx, seekerID)
 		if err != nil {
 			return err

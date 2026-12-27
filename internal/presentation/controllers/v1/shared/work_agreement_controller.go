@@ -20,9 +20,10 @@ func NewWorkAgreementController(service usecase.WorkAgreementService) *WorkAgree
 }
 
 type agreementDecisionRequest struct {
-	Decision  entities.JobApplicationDecision `json:"decision" binding:"required,oneof=approve reject" swaggertype:"string" enums:"approve,reject"`
-	VersionID uint64                          `json:"version_id,omitempty"`
-	Reason    string                          `json:"reason,omitempty" maxLength:"1000"`
+	Decision entities.JobApplicationDecision `json:"decision" binding:"required,oneof=approve reject" swaggertype:"string" enums:"approve,reject"`
+	// Required for the current revision of a staged or final-only internship contract.
+	VersionID uint64 `json:"version_id,omitempty"`
+	Reason    string `json:"reason,omitempty" maxLength:"1000"`
 }
 
 type paymentCallbackRequest struct {
@@ -47,7 +48,7 @@ func agreementAccess(ctx *gin.Context) (string, uint64, bool) {
 }
 
 // Read godoc
-// @Summary Read a work agreement
+// @Summary Read a work or internship contract
 // @Description Available to the employer, selected job seeker, associated parent or admin. A funded agreement is scheduled until its Tehran start date.
 // @Tags Work agreements
 // @Security BearerAuth
@@ -66,7 +67,7 @@ func (c *WorkAgreementController) Read(ctx *gin.Context) {
 }
 
 // SeekerDecision godoc
-// @Summary Approve or decline a work agreement as the selected job seeker
+// @Summary Review a work or internship contract as the selected applicant
 // @Tags Work agreements
 // @Security BearerAuth
 // @Accept json
@@ -81,7 +82,7 @@ func (c *WorkAgreementController) SeekerDecision(ctx *gin.Context) {
 }
 
 // ParentDecision godoc
-// @Summary Approve or decline the selected child's work agreement
+// @Summary Review the selected child's work or internship contract
 // @Tags Work agreements
 // @Security BearerAuth
 // @Accept json
@@ -127,7 +128,7 @@ func (c *WorkAgreementController) Cancel(ctx *gin.Context) {
 }
 
 // Pay godoc
-// @Summary Create the employer checkout for the agreed wage
+// @Summary Fund the agreed wage or full internship stipend
 // @Description The amount comes from the work agreement. Retry the same request with the same idempotency key. In local simulation mode, the same endpoint returns simulated and schedules the agreement without charging or holding money.
 // @Tags Work agreements
 // @Security BearerAuth

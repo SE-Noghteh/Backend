@@ -34,25 +34,26 @@ func NewEmployerJobPostingService(uow ports.UnitOfWork, individual usecase.Indiv
 }
 
 func (s *EmployerJobPostingService) authenticatedEmployer(ctx context.Context, token string) (uint64, enums.EmployerReviewStatus, error) {
-	return authenticateEmployer(ctx, token, s.individual, s.legal)
+	id, status, _, err := authenticateEmployer(ctx, token, s.individual, s.legal)
+	return id, status, err
 }
 
-func authenticateEmployer(ctx context.Context, token string, individual usecase.IndividualEmployerService, legal usecase.LegalEmployerService) (uint64, enums.EmployerReviewStatus, error) {
+func authenticateEmployer(ctx context.Context, token string, individual usecase.IndividualEmployerService, legal usecase.LegalEmployerService) (uint64, enums.EmployerReviewStatus, enums.AccountRole, error) {
 	employer, err := individual.Authenticate(ctx, token)
 	if err == nil && employer != nil {
-		return employer.Employer.ID, employer.ReviewStatus, nil
+		return employer.Employer.ID, employer.ReviewStatus, enums.RoleIndividualEmployer, nil
 	}
 	if err != nil && !errors.Is(err, domainerrors.ErrUnauthenticated) {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	legalEmployer, err := legal.Authenticate(ctx, token)
 	if err == nil && legalEmployer != nil {
-		return legalEmployer.Employer.ID, legalEmployer.ReviewStatus, nil
+		return legalEmployer.Employer.ID, legalEmployer.ReviewStatus, enums.RoleLegalEmployer, nil
 	}
 	if err != nil && !errors.Is(err, domainerrors.ErrUnauthenticated) {
-		return 0, "", err
+		return 0, "", "", err
 	}
-	return 0, "", domainerrors.ErrUnauthenticated
+	return 0, "", "", domainerrors.ErrUnauthenticated
 }
 
 func (s *EmployerJobPostingService) verifiedEmployerID(ctx context.Context, token string) (uint64, error) {
@@ -117,6 +118,20 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 	if d.WorkMode != "online" && d.WorkMode != "onsite" && d.WorkMode != "hybrid" {
 		return invalid("work_mode must be online, onsite or hybrid")
 	}
+	if d.Internship != nil && d.Internship.AgeRange != "" {
+		switch d.Internship.AgeRange {
+		case "15_to_18":
+			d.MinimumAge, d.MaximumAge = 15, 18
+		case "18_plus":
+			d.MinimumAge, d.MaximumAge = 18, 100
+		case "all_eligible":
+			d.MinimumAge, d.MaximumAge = 14, 100
+		default:
+			return invalid("age_range must be 15_to_18, 18_plus or all_eligible")
+		}
+		d.AcceptUnder18 = d.MinimumAge < 18
+		d.RequiresParentApproval = d.AcceptUnder18
+	}
 	if d.MinimumAge < 14 || d.MaximumAge > 100 || d.MaximumAge < d.MinimumAge {
 		return invalid("age range must be between 14 and 100")
 	}
@@ -172,8 +187,8 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 		if d.BudgetToman != 0 || d.DeliveryDeadline != "" || d.DurationDays != 0 || len(d.Deliverables) > 0 || len(d.DeliveryFormats) > 0 {
 			return invalid("internships use stipend and start date instead of work budget and delivery deadline")
 		}
-		if strings.TrimSpace(i.LearningOutcomes) == "" || strings.TrimSpace(i.Responsibilities) == "" {
-			return invalid("learning_outcomes and responsibilities are required")
+		if strings.TrimSpace(i.LearningOutcomes) == "" || jobPostingDescription(in) == "" {
+			return invalid("learning_outcomes and description are required")
 		}
 		if len(i.Responsibilities) > 50000 {
 			return invalid("responsibilities cannot exceed 50000 bytes")
@@ -184,6 +199,9 @@ func validateJobPosting(in usecase.SaveJobPosting) error {
 		}
 		if i.DurationMonths < 1 || i.DurationMonths > 24 || i.HoursPerWeek < 1 || i.HoursPerWeek > 168 {
 			return invalid("duration must be 1-24 months and hours_per_week 1-168")
+		}
+		if i.UsesDeliveryPlan() || i.Capacity != 0 || i.TotalStipendToman != 0 || len(i.Stages) != 0 || i.Onsite != nil || i.PaymentMode == entities.InternshipPerStage {
+			return validateInternshipPlan(d, start)
 		}
 		if (i.HasMonthlyStipend && i.MonthlyStipendToman <= 0) || (!i.HasMonthlyStipend && i.MonthlyStipendToman != 0) {
 			return invalid("monthly stipend must match has_monthly_stipend")
@@ -276,8 +294,8 @@ func (s *EmployerJobPostingService) Delete(ctx context.Context, token string, id
 		return err
 	}
 	return s.modifyOwned(ctx, id, employerID, kind, func(repo ports.JobPostingRepository, posting *entities.JobPosting) ([]entities.JobPostingAttachment, error) {
-		_, err := repo.DeleteOwned(ctx, id, employerID)
-		return posting.Attachments, err
+		internshipFiles, err := repo.DeleteOwned(ctx, id, employerID)
+		return append(posting.Attachments, internshipFiles...), err
 	})
 }
 

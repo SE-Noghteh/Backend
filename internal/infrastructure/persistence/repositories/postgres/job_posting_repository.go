@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -62,13 +63,28 @@ func (r *JobPostingRepository) FindOwned(ctx context.Context, id, employerID uin
 }
 
 func (r *JobPostingRepository) UpdateOwned(ctx context.Context, posting *entities.JobPosting) error {
-	var active int64
-	if err := r.db.WithContext(ctx).Model(&models.WorkAgreementRow{}).
-		Where("job_posting_id = ? AND active", posting.ID).Count(&active).Error; err != nil {
+	var details entities.JobPostingDetails
+	if err := json.Unmarshal(posting.Details, &details); err != nil {
 		return err
 	}
-	if active != 0 {
-		return domainerrors.ErrAgreementConflict
+	db := r.db.WithContext(ctx)
+	if details.OpportunityType == entities.InternshipPosting && details.Internship != nil {
+		occupied, err := countInternshipSeats(db, posting.ID)
+		if err != nil {
+			return err
+		}
+		if occupied > details.Internship.SeatLimit() {
+			return domainerrors.ErrInternshipCapacity
+		}
+	} else {
+		var active int64
+		if err := db.Model(&models.WorkAgreementRow{}).
+			Where("job_posting_id = ? AND active", posting.ID).Count(&active).Error; err != nil {
+			return err
+		}
+		if active != 0 {
+			return domainerrors.ErrAgreementConflict
+		}
 	}
 	fields := models.JobPostingModel{
 		Title: posting.Title, Description: posting.Description, Details: posting.Details, Attachments: posting.Attachments,
@@ -86,10 +102,29 @@ func (r *JobPostingRepository) UpdateOwned(ctx context.Context, posting *entitie
 	return nil
 }
 
-func (r *JobPostingRepository) DeleteOwned(ctx context.Context, id, employerID uint64) (bool, error) {
-	result := r.db.WithContext(ctx).Where("id = ? AND employer_id = ?", id, employerID).
-		Delete(&models.JobPostingModel{})
-	return result.RowsAffected > 0, agreementDeletionError(result.Error)
+func (r *JobPostingRepository) DeleteOwned(ctx context.Context, id, employerID uint64) ([]entities.JobPostingAttachment, error) {
+	db := r.db.WithContext(ctx)
+	files, err := internshipFilesForPostings(db, db.Model(&models.JobPostingModel{}).Select("id").
+		Where("id = ? AND employer_id = ?", id, employerID))
+	if err != nil {
+		return nil, err
+	}
+	result := db.Where("id = ? AND employer_id = ?", id, employerID).Delete(&models.JobPostingModel{})
+	return files, agreementDeletionError(result.Error)
+}
+
+func internshipFilesForPostings(db *gorm.DB, postings *gorm.DB) ([]entities.JobPostingAttachment, error) {
+	var courses []models.InternshipLearningRow
+	if err := db.Select("storage_keys").Where("posting_id IN (?)", postings).Find(&courses).Error; err != nil {
+		return nil, err
+	}
+	var files []entities.JobPostingAttachment
+	for _, course := range courses {
+		for _, key := range course.StorageKeys {
+			files = append(files, entities.JobPostingAttachment{Key: key})
+		}
+	}
+	return files, nil
 }
 
 const postingStatusSQL = "CASE WHEN status = 'published' AND NOT COALESCE(" + openOpportunityDeadline + ", false) THEN 'expired' ELSE status END"

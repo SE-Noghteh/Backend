@@ -64,6 +64,10 @@ func SetUpJobSeekerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	setUpPasswordResetRoutes(jobSeekers, controllers.PasswordResetController, enums.RoleJobSeeker)
 
 	agreements := controllers.WorkAgreementController
+	jobSeekers.GET("/internships", agreements.SeekerInternshipEnrollments)
+	jobSeekers.GET("/internships/:id/learning", agreements.SeekerInternshipLearning)
+	jobSeekers.GET("/internships/:id/learning/resources/:resourceId", agreements.SeekerInternshipResource)
+	jobSeekers.PUT("/internships/:id/learning/lessons/:lessonId/read", agreements.ReadInternshipLesson)
 	jobSeekers.GET("/contracts", agreements.SeekerList)
 	jobSeekers.GET("/collaborations", agreements.JobSeekerCollaborations)
 	jobSeekers.PUT("/contracts/:id/decision", agreements.SeekerDecision)

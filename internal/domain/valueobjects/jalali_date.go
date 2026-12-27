@@ -86,3 +86,25 @@ func (d JalaliDate) Gregorian() (time.Time, error) {
 	}
 	return start.AddDate(0, 0, offset+d.Day-1), nil
 }
+
+// AddMonths advances by Jalali months and clamps the day at the end of the destination month.
+func (d JalaliDate) AddMonths(months int) (JalaliDate, error) {
+	if _, err := d.Gregorian(); err != nil {
+		return JalaliDate{}, err
+	}
+	index := (d.Year-1)*12 + d.Month - 1 + months
+	if index < 0 {
+		return JalaliDate{}, fmt.Errorf("unsupported Jalali year")
+	}
+	result := JalaliDate{Year: index/12 + 1, Month: index%12 + 1, Day: d.Day}
+	for result.Day >= 29 {
+		if _, err := result.Gregorian(); err == nil {
+			return result, nil
+		}
+		result.Day--
+	}
+	if _, err := result.Gregorian(); err != nil {
+		return JalaliDate{}, err
+	}
+	return result, nil
+}

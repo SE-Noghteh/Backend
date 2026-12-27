@@ -11,7 +11,7 @@ import (
 	"zedlancer/backend/wire"
 )
 
-//go:generate go run -mod=mod github.com/swaggo/swag/cmd/swag init -g main.go -d .,../../internal/presentation/controllers,../../internal/application/usecase,../../internal/domain/entities,../../internal/domain/enums,../../internal/domain/valueobjects --parseInternal -o ../../docs
+//go:generate go run -mod=mod github.com/swaggo/swag/cmd/swag init -g main.go -d .,../../internal/presentation/controllers,../../internal/application/usecase,../../internal/domain/entities,../../internal/domain/exceptions,../../internal/domain/enums,../../internal/domain/valueobjects --parseInternal -o ../../docs
 
 // @title Zedlancer Backend API
 // @version 1.0

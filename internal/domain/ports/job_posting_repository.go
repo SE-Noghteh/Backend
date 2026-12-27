@@ -23,5 +23,5 @@ type JobPostingRepository interface {
 	ListOwned(context.Context, uint64, entities.EmployerPostingFilters) (*entities.EmployerPostingPage, error)
 	FindOwned(context.Context, uint64, uint64, entities.JobPostingType, bool) (*entities.JobPosting, error)
 	UpdateOwned(context.Context, *entities.JobPosting) error
-	DeleteOwned(context.Context, uint64, uint64) (bool, error)
+	DeleteOwned(context.Context, uint64, uint64) ([]entities.JobPostingAttachment, error)
 }

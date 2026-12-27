@@ -5,6 +5,7 @@ import "time"
 const JobPostingPublicationFeeToman int64 = 150_000
 
 type JobPostingPublicationQuote struct {
+	ShortfallToman     int64  `json:"shortfall_toman" example:"0"`
 	FeeToman           int64  `json:"fee_toman" example:"150000"`
 	WalletBalanceToman int64  `json:"wallet_balance_toman" example:"4200000"`
 	BalanceAfterToman  *int64 `json:"balance_after_toman" example:"4050000"`

@@ -20,6 +20,7 @@ var apiMessages = map[string]string{
 	"errors.singleFile":                "برای «{0}» دقیقاً یک فایل لازم است.",
 	"errors.postingDetailsRequired":    "جزئیات آگهی الزامی است.",
 	"errors.expectedWorkPosting":       "نوع آگهی در این مسیر باید پروژه باشد.",
+	"errors.internshipCapacity":        "ظرفیت کارآموزی تکمیل شده یا کمتر از تعداد جایگاه‌های رزرو شده است.",
 	"errors.expectedInternshipPosting": "نوع آگهی در این مسیر باید کارآموزی باشد.",
 	"errors.singlePostingJSON":         "بدنه باید شامل یک آگهی JSON باشد.",
 	"errors.authenticationRequired":    "ابتدا وارد حساب کاربری خود شوید.",

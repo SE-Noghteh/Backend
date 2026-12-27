@@ -65,6 +65,18 @@ func decideAgreementDispute(tx *gorm.DB, actor entities.AgreementActor, row *mod
 			flow.Settlement = nil
 		}
 	case "approve", "cancel", "resolve":
+		if version := internshipAgreementVersion(flow); version != nil && input.Decision == "approve" {
+			if dispute.DeliveryID == 0 || dispute.DeliveryID != uint64(len(flow.Deliveries)) ||
+				input.SeekerAmountToman != 0 || input.EmployerAmountToman != 0 || pendingInternshipDeadline(flow) != nil {
+				return nil, domainerrors.ErrAgreementConflict
+			}
+			delivery := &flow.Deliveries[dispute.DeliveryID-1]
+			delivery.Decision, delivery.Comment, delivery.DecidedAt = "approve", strings.TrimSpace(input.Comment), &now
+			if err := approveInternshipStage(tx, row, flow, version.Internship.Internship, delivery.StageID, now); err != nil {
+				return nil, err
+			}
+			break
+		}
 		if input.SeekerAmountToman != row.HeldAmountToman-input.EmployerAmountToman {
 			return nil, domainerrors.ErrInvalidJobApplication
 		}
@@ -95,7 +107,8 @@ func decideAgreementDispute(tx *gorm.DB, actor entities.AgreementActor, row *mod
 }
 
 func finishPaidInternship(tx *gorm.DB, row *models.WorkAgreementRow, flow *entities.AgreementWorkflow, now time.Time) error {
-	if row.OpportunityType != entities.InternshipPosting || row.PaymentMode == entities.InternshipUnpaid || flow.Settlement == nil {
+	if row.OpportunityType != entities.InternshipPosting || row.PaymentMode == entities.InternshipUnpaid ||
+		flow.Settlement == nil || flow.InternshipPartialCompletion != nil {
 		return nil
 	}
 	var outstanding int64
@@ -107,6 +120,9 @@ func finishPaidInternship(tx *gorm.DB, row *models.WorkAgreementRow, flow *entit
 		return nil
 	}
 	flow.Settlement.Status, flow.Settlement.RecordedAt, flow.Settlement.SeekerAmountToman = "completed", &now, row.AmountToman
+	if err := issueInternshipCertificate(tx, row, flow, now); err != nil {
+		return err
+	}
 	return finishAgreement(tx, row, entities.AgreementCompleted)
 }
 
@@ -137,11 +153,15 @@ func recordAgreementSettlement(tx *gorm.DB, actor entities.AgreementActor, row *
 			(flow.Dispute.Decision == "cancel" || flow.Dispute.Decision == "resolve") {
 			return nil, domainerrors.ErrAgreementConflict
 		}
-		if !row.Active || installment.FundingStatus != "held" || now.Before(installment.PayoutDueAt) ||
+		if version := internshipAgreementVersion(flow); version != nil && installment.StageID != "" && !internshipStageApproved(flow, installment.StageID) {
+			return nil, domainerrors.ErrAgreementConflict
+		}
+		if !row.Active || installment.PayoutStatus == "unearned" || installment.FundingStatus != "held" || now.Before(installment.PayoutDueAt) ||
 			(row.PaymentMode == entities.InternshipEnd && flow.Settlement == nil) {
 			return nil, domainerrors.ErrAgreementConflict
 		}
-		if input.SeekerAmountToman != installment.AmountToman || input.EmployerAmountToman != 0 {
+		payable := internshipPayableAmount(&installment.AgreementInstallment)
+		if input.SeekerAmountToman != payable || input.EmployerAmountToman != 0 || payable > row.HeldAmountToman {
 			return nil, domainerrors.ErrInvalidJobApplication
 		}
 		installment.PayoutStatus = input.Status
@@ -150,7 +170,7 @@ func recordAgreementSettlement(tx *gorm.DB, actor entities.AgreementActor, row *
 				return nil, err
 			}
 			installment.PaidOutAt, installment.PayoutReference = &now, reference
-			row.HeldAmountToman -= installment.AmountToman
+			row.HeldAmountToman -= payable
 			if err := tx.Save(row).Error; err != nil {
 				return nil, err
 			}
@@ -158,10 +178,19 @@ func recordAgreementSettlement(tx *gorm.DB, actor entities.AgreementActor, row *
 		if err := tx.Save(&installment).Error; err != nil {
 			return nil, err
 		}
+		if flow.InternshipPartialCompletion != nil && row.HeldAmountToman == 0 {
+			flow.Settlement.Status, flow.Settlement.RecordedAt = "completed", &now
+			if err := closeAgreement(tx, row, entities.AgreementEndedCancelled, now); err != nil {
+				return nil, err
+			}
+		}
 		if err := finishPaidInternship(tx, row, flow, now); err != nil {
 			return nil, err
 		}
 		return &installment.AgreementInstallment, nil
+	}
+	if flow.InternshipPartialCompletion != nil {
+		return recordInternshipRemainder(tx, actor, row, flow, input, reference)
 	}
 	settlement := flow.Settlement
 	if settlement == nil {
@@ -238,4 +267,33 @@ func recordAgreementChangeRefund(tx *gorm.DB, actor entities.AgreementActor, row
 	row.HeldAmountToman -= input.EmployerAmountToman
 	change.FinancialReference = reference
 	return change, activateAgreementChange(tx, row, flow, change)
+}
+
+func recordInternshipRemainder(tx *gorm.DB, actor entities.AgreementActor, row *models.WorkAgreementRow, flow *entities.AgreementWorkflow, input entities.AgreementSettlementInput, reference string) (*entities.AgreementSettlement, error) {
+	settlement := flow.Settlement
+	if settlement.Status == "completed" {
+		if input.Status == "completed" && reference != "" && settlement.Reference == reference {
+			return settlement, nil
+		}
+		return nil, domainerrors.ErrAgreementConflict
+	}
+	remainder := flow.InternshipPartialCompletion.RemainingHeldToman
+	if row.HeldAmountToman != remainder || remainder <= 0 {
+		return nil, domainerrors.ErrAgreementConflict
+	}
+	if input.EmployerAmountToman != remainder || input.SeekerAmountToman != 0 {
+		return nil, domainerrors.ErrInvalidJobApplication
+	}
+	now := tx.NowFunc()
+	settlement.Status, settlement.RecordedAt, settlement.Reference, settlement.RecordedBy = input.Status, &now, reference, actor.Username
+	if input.Status == "completed" {
+		if err := saveAgreementTransfer(tx, row.ID, reference, actor.Username, input); err != nil {
+			return nil, err
+		}
+		row.HeldAmountToman = 0
+		if err := closeAgreement(tx, row, entities.AgreementEndedCancelled, now); err != nil {
+			return nil, err
+		}
+	}
+	return settlement, nil
 }

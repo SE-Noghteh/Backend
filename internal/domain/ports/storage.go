@@ -17,3 +17,8 @@ type Storage interface {
 type JobPostingAttachmentValidator interface {
 	JobPostingAttachment(UploadFile, int64) (*ValidatedFile, error)
 }
+
+type AgreementMediaValidator interface {
+	JobPostingAttachmentValidator
+	InternshipResource(context.Context, UploadFile) (*ValidatedFile, string, error)
+}

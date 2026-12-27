@@ -61,6 +61,7 @@ var domainErrorResponses = []struct {
 	{domainerrors.ErrPortfolioNotFound, http.StatusNotFound, "errors.portfolioNotFound"},
 	{domainerrors.ErrPortfolioProjectExists, http.StatusConflict, "errors.portfolioProjectExists"},
 	{domainerrors.ErrAgreementNotFound, http.StatusNotFound, "errors.agreementNotFound"},
+	{domainerrors.ErrInternshipCapacity, http.StatusConflict, "errors.internshipCapacity"},
 	{domainerrors.ErrAgreementConflict, http.StatusConflict, "errors.agreementConflict"},
 	{domainerrors.ErrAgreementStartDate, http.StatusConflict, "errors.agreementStartDate"},
 	{domainerrors.ErrWorkPaymentUnavailable, http.StatusServiceUnavailable, "errors.workPaymentUnavailable"},
@@ -78,6 +79,7 @@ func RespondError(ctx *gin.Context, err error) {
 	tags := bootstrap.Run().Constants.ErrorTags
 	var binding *exceptions.BindingError
 	var validation *exceptions.ValidationErrors
+	var internship *exceptions.InternshipFieldError
 	var field *exceptions.FieldError
 	var conflict *exceptions.ConflictErrors
 	var auth *exceptions.AuthError
@@ -90,6 +92,8 @@ func RespondError(ctx *gin.Context, err error) {
 		RespondErrorMessage(ctx, http.StatusBadRequest, tags.Binding)
 	case errors.As(err, &validation) && validation != nil:
 		respondFieldErrors(ctx, http.StatusUnprocessableEntity, validation.FieldErrors)
+	case errors.As(err, &internship) && internship != nil:
+		Respond(ctx, http.StatusUnprocessableEntity, Message{Text: "errors.invalidJobPosting"}, internship)
 	case errors.As(err, &field) && field != nil:
 		respondFieldErrors(ctx, http.StatusBadRequest, []exceptions.FieldError{*field})
 	case errors.As(err, &conflict) && conflict != nil:

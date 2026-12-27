@@ -59,7 +59,7 @@ func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, insta
 		return agreementPaymentTarget{}, err
 	}
 	if installment.FundingStatus == "held" || installment.FundingStatus == "simulated" ||
-		(agreement.PaymentMode == entities.InternshipFundedMonthly && installment.Number != 1) {
+		((agreement.PaymentMode == entities.InternshipFundedMonthly || agreement.PaymentMode == entities.InternshipPerStage) && installment.Number != 1) {
 		return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
 	}
 	target := agreementPaymentTarget{
@@ -70,7 +70,7 @@ func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, insta
 		if installment.Number != 1 || !now.Before(cutoff) {
 			return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
 		}
-		if agreement.PaymentMode == entities.InternshipFundedMonthly {
+		if agreement.PaymentMode == entities.InternshipFundedMonthly || agreement.PaymentMode == entities.InternshipPerStage {
 			target.amount = agreement.AmountToman
 		}
 		target.expiresAt = cutoff
@@ -102,9 +102,6 @@ func reserveAgreementPayment(tx *gorm.DB, employerID, agreementID, installmentID
 		var first models.AgreementInstallmentRow
 		if err := tx.Where("contract_id = ? AND number = 1", agreement.ID).Take(&first).Error; err != nil {
 			return nil, err
-		}
-		if agreement.PaymentMode == entities.InternshipEnd {
-			return nil, domainerrors.ErrAgreementConflict
 		}
 		installmentID = first.ID
 	}
@@ -289,7 +286,7 @@ func applyConfirmedPayment(tx *gorm.DB, row *models.WorkAgreementRow, target agr
 	} else {
 		target.installment.FundedAt = &now
 	}
-	if row.Status == entities.AwaitingEmployerPayment && row.PaymentMode == entities.InternshipFundedMonthly {
+	if row.Status == entities.AwaitingEmployerPayment && (row.PaymentMode == entities.InternshipFundedMonthly || row.PaymentMode == entities.InternshipPerStage) {
 		if err := tx.Model(&models.AgreementInstallmentRow{}).Where("contract_id = ?", row.ID).
 			Updates(map[string]any{"funding_status": target.installment.FundingStatus, "funded_at": target.installment.FundedAt}).Error; err != nil {
 			return err
@@ -309,11 +306,14 @@ func schedulePaidAgreement(tx *gorm.DB, agreement *models.WorkAgreementRow, now 
 	if err := tx.Save(agreement).Error; err != nil {
 		return err
 	}
-	if err := tx.Model(&models.JobPostingModel{}).Where("id = ?", agreement.JobPostingID).Update("status", "closed").Error; err != nil {
-		return err
-	}
 	if err := tx.Table("job_applications").Where("id = ?", agreement.JobApplicationID).
 		Updates(map[string]any{"status": entities.JobApplicationSelected, "updated_at": now}).Error; err != nil {
+		return err
+	}
+	if agreement.OpportunityType == entities.InternshipPosting {
+		return nil
+	}
+	if err := tx.Model(&models.JobPostingModel{}).Where("id = ?", agreement.JobPostingID).Update("status", "closed").Error; err != nil {
 		return err
 	}
 	if err := tx.Table("job_applications").Where("job_posting_id = ? AND status = ?", agreement.JobPostingID, entities.JobApplicationPending).

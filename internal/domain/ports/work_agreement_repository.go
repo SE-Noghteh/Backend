@@ -7,6 +7,15 @@ import (
 )
 
 type WorkAgreementRepository interface {
+	InternshipCertificate(context.Context, entities.AgreementActor, uint64) (*entities.InternshipCertificate, error)
+	VerifyInternshipCertificate(context.Context, string) (*entities.InternshipCertificateVerification, error)
+	ReadInternshipLearning(context.Context, entities.AgreementActor, uint64) (*entities.InternshipLearning, error)
+	SaveInternshipLearning(context.Context, entities.AgreementActor, uint64, entities.InternshipLearningInput) (*entities.InternshipLearning, []string, error)
+	SaveInternshipResource(context.Context, entities.AgreementActor, uint64, string, entities.InternshipResource, string) (*entities.InternshipResource, error)
+	FindInternshipResource(context.Context, entities.AgreementActor, uint64, uint64) (string, error)
+	DeleteInternshipResource(context.Context, entities.AgreementActor, uint64, uint64) (string, error)
+	ReadInternshipLesson(context.Context, entities.AgreementActor, uint64, string) (*entities.InternshipLesson, error)
+	InternshipEnrollments(context.Context, entities.AgreementActor, uint64, int, int) (*entities.InternshipEnrollmentPage, error)
 	AgreementAttachment(context.Context, entities.AgreementActor, uint64, uint64, uint64) (*entities.JobPostingAttachment, error)
 	Workflow(context.Context, entities.AgreementActor, uint64) (*entities.AgreementWorkflow, error)
 	PaymentSchedule(context.Context, entities.AgreementActor, uint64) (*entities.AgreementPaymentSchedule, error)

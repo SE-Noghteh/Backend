@@ -153,8 +153,8 @@ func (c *JobApplicationController) ListOwned(ctx *gin.Context) {
 
 // Decide godoc
 // @Summary Approve or reject a job application
+// @Description Approve to create the contract snapshot. Internship approval reserves one seat, preserves the other applications, and returns the same contract when retried. A full internship returns 409. Work ads still allow one selection.
 // @ID decideJobApplication
-// @Description Only the posting owner can decide a pending application. Approving an applicant reserves the posting and returns the pending agreement ID. A posting can have only one active agreement. Reject moves it to rejected. Repeating the same decision returns the saved state.
 // @Tags Job applications
 // @Security BearerAuth
 // @Accept json

@@ -36,7 +36,11 @@ func (c *WorkAgreementController) workflowMutation(ctx *gin.Context, op entities
 		}
 	}
 	if body != nil {
-		if err := controllers.ReceiveJSON(ctx, body, MaxJSONBodyBytes); err != nil {
+		limit := int64(MaxJSONBodyBytes)
+		if op == entities.ReviseInternshipAgreement {
+			limit = 128 * 1024
+		}
+		if err := controllers.ReceiveJSON(ctx, body, limit); err != nil {
 			controllers.RespondError(ctx, exceptions.NewBindingError(err))
 			return
 		}
@@ -89,13 +93,13 @@ func (c *WorkAgreementController) DecideChange(ctx *gin.Context) {
 	c.workflowMutation(ctx, entities.DecideAgreementChange, entities.AgreementCommand{Decision: &input}, &input, "requestId", http.StatusOK)
 }
 
-// @Summary Submit a delivery version as the job seeker
+// @Summary Submit the current deliverable as the job seeker
 // @Tags Work agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
 // @Accept json
-// @Description Also accepts multipart/form-data with a delivery JSON text field and up to five attachments fields (PDF, PNG or JPEG).
+// @Description Internship submissions include the current stage_id and an activity report. For stages that require a platform file, use multipart/form-data with a delivery JSON text field and up to five attachments fields (PDF, PNG or JPEG).
 // @Param request body entities.AgreementDeliveryInput true "JSON delivery"
 // @Success 201 {object} entities.AgreementDelivery
 // @Failure 400,401,404,409,500,503 {object} controllers.ErrorResponse
@@ -450,4 +454,20 @@ func (c *WorkAgreementController) AttachmentURL(ctx *gin.Context) {
 	}
 	url, err := c.service.AgreementAttachmentURL(ctx.Request.Context(), token, id, deliveryID, attachmentID)
 	respondJobApplication(ctx, http.StatusOK, DocumentURLResponse{URL: url, ExpiresIn: 300}, err)
+}
+
+// @Summary Sign the approved internship contract
+// @Description The employer and intern each sign the approved revision. Parent approval is required first for minors. The second signature finalizes the contract and opens funding for paid internships.
+// @Tags Internship contracts
+// @Security BearerAuth
+// @Produce json
+// @Accept json
+// @Param id path int true "Contract ID" minimum(1)
+// @Param request body entities.InternshipSignatureInput true "Approved revision"
+// @Success 200 {object} entities.WorkAgreement
+// @Failure 400,401,404,409,500,503 {object} controllers.ErrorResponse
+// @Router /contracts/{id}/internship-signature [put]
+func (c *WorkAgreementController) SignInternship(ctx *gin.Context) {
+	var input entities.InternshipSignatureInput
+	c.workflowMutation(ctx, entities.SignInternshipAgreement, entities.AgreementCommand{Signature: &input}, &input, "", http.StatusOK)
 }

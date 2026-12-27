@@ -54,8 +54,19 @@ func loadWorkflow(tx *gorm.DB, agreement *models.WorkAgreementRow) (*models.Agre
 	if err != nil {
 		return nil, err
 	}
+	version := entities.AgreementVersion{ID: 1, Terms: terms, CreatedAt: agreement.CreatedAt}
+	if agreement.OpportunityType == entities.InternshipPosting {
+		var details entities.JobPostingDetails
+		if err := json.Unmarshal(agreement.Terms, &details); err != nil {
+			return nil, err
+		}
+		if details.Internship != nil && details.Internship.UsesDeliveryPlan() {
+			version.Internship = &details
+			version.Title = agreement.Title
+		}
+	}
 	return &models.AgreementWorkflowRow{ContractID: agreement.ID, State: entities.AgreementWorkflow{
-		Versions: []entities.AgreementVersion{{ID: 1, Terms: terms, CreatedAt: agreement.CreatedAt}},
+		Versions: []entities.AgreementVersion{version},
 		Changes:  []entities.AgreementChangeRequest{}, Deliveries: []entities.AgreementDelivery{},
 		Reports: []entities.AgreementReport{}, Ratings: []entities.AgreementRating{},
 	}}, nil
@@ -70,7 +81,15 @@ func (r *WorkAgreementRepository) Workflow(ctx context.Context, actor entities.A
 }
 
 func employerActor(actor entities.AgreementActor) bool {
-	return actor.Role == enums.RoleIndividualEmployer || actor.Role == enums.RoleLegalEmployer
+	return employerRole(actor.Role)
+}
+
+func employerRole(role enums.AccountRole) bool {
+	return role == enums.RoleIndividualEmployer || role == enums.RoleLegalEmployer
+}
+
+func sameAgreementParty(a, b enums.AccountRole) bool {
+	return a == b || (employerRole(a) && employerRole(b))
 }
 
 func agreementParty(actor entities.AgreementActor) bool {
@@ -116,9 +135,18 @@ func (r *WorkAgreementRepository) loadAgreementDetails(db *gorm.DB, actor entiti
 	}
 	terms := workflow.State.Versions[len(workflow.State.Versions)-1].Terms
 	view.DeliveryDeadline = terms.DeliveryDeadline
+	if version := internshipAgreementVersion(&workflow.State); version != nil {
+		plan := version.Internship.Internship
+		workflow.State.InternshipProgress = internshipExecution(row, &workflow.State, plan, now)
+		if stage := currentInternshipStage(&workflow.State, plan); stage != nil {
+			view.DeliveryDeadline = effectiveInternshipDeadline(&workflow.State, *stage)
+		}
+	}
 	if len(workflow.State.Deliveries) > 0 {
 		latest := workflow.State.Deliveries[len(workflow.State.Deliveries)-1]
-		view.RevisionDeadline = latest.RevisionDeadline
+		if progress := workflow.State.InternshipProgress; progress == nil || progress.CurrentStageID == "" || progress.CurrentStageID == latest.StageID {
+			view.RevisionDeadline = latest.RevisionDeadline
+		}
 		switch latest.Decision {
 		case "":
 			view.DeliveryStatus = "awaiting_review"
@@ -134,7 +162,7 @@ func (r *WorkAgreementRepository) loadAgreementDetails(db *gorm.DB, actor entiti
 	if workflow.State.Dispute != nil {
 		view.DisputeStatus = workflow.State.Dispute.Status
 	}
-	if deadline, dateErr := agreementDate(terms.DeliveryDeadline); dateErr == nil {
+	if deadline, dateErr := agreementDate(view.DeliveryDeadline); dateErr == nil {
 		view.DeliveryOverdue = agreementInWork(row, now) && workflow.State.Settlement == nil &&
 			!awaitingDeliveryDecision(&workflow.State) && !now.Before(deadline.AddDate(0, 0, 1))
 	}
@@ -143,6 +171,11 @@ func (r *WorkAgreementRepository) loadAgreementDetails(db *gorm.DB, actor entiti
 	}
 	view.AllowedActions = allowedAgreementActions(actor, row, &workflow.State, now)
 	if actor.Role == enums.RoleParent {
+		view.Workflow.InternshipProgress = nil
+		view.Workflow.InternshipDeadlineRequests = nil
+		view.Workflow.InternshipPartialCompletion = nil
+		view.Workflow.InternshipLessonsRead = nil
+		view.Workflow.InternshipActivities = nil
 		view.Workflow.Reports = nil
 		view.Workflow.Deliveries = nil
 		view.Workflow.Dispute = nil
@@ -169,26 +202,44 @@ func allowedAgreementActions(actor entities.AgreementActor, row *models.WorkAgre
 		}
 	}
 	if employerActor(actor) {
-		if row.Status == entities.AwaitingSeekerApproval {
+		if row.Status == entities.AwaitingSeekerApproval && internshipAgreementVersion(flow) == nil {
 			actions = append(actions, "cancel_agreement")
 		}
 		if view.Status == entities.AwaitingEmployerPayment && row.PaymentStatus != entities.PaymentReconciliation && now.Before(paymentCutoff(row)) {
 			actions = append(actions, "pay")
 		}
 	}
+	if internshipAgreementVersion(flow) != nil {
+		if actor.Role == enums.RoleJobSeeker && (view.Status == entities.AwaitingInternshipRevisions ||
+			(view.Status == entities.AwaitingSeekerApproval && now.Before(seekerCutoff(row)))) {
+			actions = append(actions, string(entities.CommentInternshipAgreement))
+		}
+		if view.Status == entities.AwaitingInternshipRevisions && employerActor(actor) {
+			actions = append(actions, string(entities.ReviseInternshipAgreement))
+		}
+		if canWithdrawInternship(view.Status) && agreementParty(actor) {
+			actions = append(actions, string(entities.WithdrawInternshipAgreement))
+		}
+		if view.Status == entities.AwaitingInternshipSignatures && agreementParty(actor) && !internshipPartySigned(flow, actor.Role) {
+			actions = append(actions, string(entities.SignInternshipAgreement))
+		}
+		if !internshipEnrolled(row, flow) {
+			return actions
+		}
+	}
 	if len(flow.Changes) > 0 {
 		change := flow.Changes[len(flow.Changes)-1]
 		if row.Active && !openAgreementDispute(flow) && flow.Settlement == nil && !awaitingDeliveryDecision(flow) && ((actor.Role == enums.RoleParent && change.Status == "awaiting_parent") ||
-			(agreementParty(actor) && actor.Role != change.ProposedBy && change.Status == "pending")) {
+			(agreementParty(actor) && !sameAgreementParty(actor.Role, change.ProposedBy) && change.Status == "pending")) {
 			actions = append(actions, string(entities.DecideAgreementChange))
 		}
 	}
 	if !agreementParty(actor) {
 		return actions
 	}
-	if view.Status == entities.AgreementCompleted {
+	if view.Status == entities.AgreementCompleted || flow.InternshipPartialCompletion != nil {
 		for _, rating := range flow.Ratings {
-			if rating.Role == actor.Role {
+			if sameAgreementParty(rating.Role, actor.Role) {
 				return actions
 			}
 		}
@@ -201,16 +252,32 @@ func allowedAgreementActions(actor entities.AgreementActor, row *models.WorkAgre
 	if openAgreementDispute(flow) {
 		return actions
 	}
+	if row.OpportunityType == entities.InternshipPosting && agreementInWork(row, now) {
+		actions = append(actions, string(entities.RecordInternshipActivity))
+	}
 	if agreementInWork(row, now) || view.Status == entities.AgreementScheduled {
 		actions = append(actions, string(entities.OpenAgreementDispute))
 	}
 	if flow.Settlement != nil {
 		return actions
 	}
-	if !awaitingDeliveryDecision(flow) {
+	if internshipAgreementVersion(flow) == nil && !awaitingDeliveryDecision(flow) {
 		actions = append(actions, string(entities.ProposeAgreementChange))
 	}
+	if internshipAgreementVersion(flow) != nil && canChangeInternshipDeadline(row, flow, now) {
+		if pending := pendingInternshipDeadline(flow); pending == nil {
+			actions = append(actions, string(entities.RequestInternshipDeadline))
+			if employerActor(actor) && canCloseInternshipPartially(row, flow, now) {
+				actions = append(actions, string(entities.CloseInternshipPartially))
+			}
+		} else if actor.Role != pending.RequestedBy {
+			actions = append(actions, string(entities.DecideInternshipDeadline))
+		}
+	}
 	if agreementInWork(row, now) {
+		if version := internshipAgreementVersion(flow); version != nil && currentInternshipStage(flow, version.Internship.Internship) == nil {
+			return actions
+		}
 		switch {
 		case awaitingDeliveryDecision(flow) && employerActor(actor):
 			actions = append(actions, string(entities.DecideAgreementDelivery))
@@ -274,7 +341,26 @@ func (r *WorkAgreementRepository) ApplyWorkflow(ctx context.Context, actor entit
 func applyAgreementOperation(tx *gorm.DB, actor entities.AgreementActor, row *models.WorkAgreementRow, flow *entities.AgreementWorkflow, op entities.AgreementOperation, cmd entities.AgreementCommand) (any, error) {
 	now := tx.NowFunc()
 	switch op {
+	case entities.RequestInternshipDeadline:
+		return requestInternshipDeadline(tx, actor, row, flow, *cmd.InternshipDeadline)
+	case entities.DecideInternshipDeadline:
+		return decideInternshipDeadline(tx, actor, row, flow, cmd.TargetID, *cmd.InternshipDeadlineDecision)
+	case entities.CloseInternshipPartially:
+		return closeInternshipPartially(tx, actor, row, flow, *cmd.Reason)
+	case entities.CommentInternshipAgreement:
+		return commentInternshipAgreement(tx, actor, row, flow, *cmd.InternshipComment)
+	case entities.ReviseInternshipAgreement:
+		return reviseInternshipAgreement(tx, actor, row, flow, *cmd.InternshipRevision)
+	case entities.WithdrawInternshipAgreement:
+		return withdrawInternshipAgreement(tx, actor, row, flow, *cmd.Reason)
+	case entities.RecordInternshipActivity:
+		return recordInternshipActivity(actor, row, flow, *cmd.InternshipActivity, now)
+	case entities.SignInternshipAgreement:
+		return signInternshipAgreement(tx, actor, row, flow, *cmd.Signature)
 	case entities.ProposeAgreementChange:
+		if internshipAgreementVersion(flow) != nil {
+			return nil, domainerrors.ErrAgreementConflict
+		}
 		return proposeAgreementChange(tx, actor, row, flow, *cmd.Change)
 	case entities.DecideAgreementChange:
 		return decideAgreementChange(tx, actor, row, flow, cmd.TargetID, *cmd.Decision)
@@ -302,6 +388,9 @@ func applyAgreementOperation(tx *gorm.DB, actor entities.AgreementActor, row *mo
 		}
 		return row.Entity(), nil
 	case entities.ReportAgreementProblem:
+		if internshipAgreementVersion(flow) != nil && !internshipEnrolled(row, flow) {
+			return nil, domainerrors.ErrAgreementConflict
+		}
 		return reportAgreement(actor, row, flow, *cmd.Report, now)
 	case entities.OpenAgreementDispute:
 		if !agreementParty(actor) {

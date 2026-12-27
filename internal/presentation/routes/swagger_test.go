@@ -83,6 +83,10 @@ func TestSwaggerV1Contract(t *testing.T) {
 				expected = "Password reset"
 			case strings.HasPrefix(path, "/admin/"):
 				expected = "Admin"
+			case strings.HasPrefix(path, "/job-seekers/internships") && strings.Contains(path, "/learning"):
+				expected = "Internship learning"
+			case path == "/job-seekers/internships":
+				expected = "Internship courses"
 			case strings.HasPrefix(path, "/job-seekers/"):
 				expected = "Job seekers"
 			case strings.HasPrefix(path, "/parents/"):
@@ -111,6 +115,29 @@ func TestSwaggerV1Contract(t *testing.T) {
 				if len(operation.Tags) != 1 || operation.Tags[0] != expectedTag {
 					t.Fatalf("incorrect Swagger group for %s: %v", path, operation.Tags)
 				}
+			}
+		}
+	})
+
+	t.Run("internship workflow", func(t *testing.T) {
+		for _, operation := range []struct{ path, method, tag string }{
+			{"/employer/internship-postings/preview", "post", "Internship postings"},
+			{"/employer/internship-postings", "post", "Internship postings"},
+			{"/employer/internship-postings/{id}/enrollments", "get", "Internship courses"},
+			{"/contracts/{id}/internship-signature", "put", "Internship contracts"},
+			{"/contracts/{id}/internship-partial-completion", "put", "Internship execution"},
+			{"/job-seekers/internships/{id}/learning", "get", "Internship learning"},
+			{"/contracts/{id}/internship-certificate", "get", "Internship courses"},
+		} {
+			var entry struct {
+				Tags     []string              `json:"tags"`
+				Security []map[string][]string `json:"security"`
+			}
+			if err := json.Unmarshal(spec.Paths[operation.path][operation.method], &entry); err != nil {
+				t.Fatalf("missing internship endpoint %s %s: %v", operation.method, operation.path, err)
+			}
+			if !slices.Contains(entry.Tags, operation.tag) || len(entry.Security) != 1 || entry.Security[0]["BearerAuth"] == nil {
+				t.Fatalf("incomplete internship contract for %s %s: %+v", operation.method, operation.path, entry)
 			}
 		}
 	})

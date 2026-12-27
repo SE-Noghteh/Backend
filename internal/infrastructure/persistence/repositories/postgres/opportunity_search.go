@@ -37,7 +37,9 @@ const opportunitySummaryColumns = `
 			COALESCE(details->>'start_date', details#>>'{internship,start_date}') AS start_date,
 			CASE details->>'opportunity_type'
 				WHEN 'work' THEN COALESCE((details->>'budget_toman')::bigint, 0)
-				WHEN 'internship' THEN COALESCE((details#>>'{internship,monthly_stipend_toman}')::bigint, 0)
+				WHEN 'internship' THEN CASE WHEN details#>>'{internship,delivery_mode}' IS NOT NULL
+                    THEN COALESCE((details#>>'{internship,total_stipend_toman}')::bigint, 0)
+                    ELSE COALESCE((details#>>'{internship,monthly_stipend_toman}')::bigint, 0) END
 			END AS amount_toman,
 			CASE details->>'opportunity_type'
 				WHEN 'work' THEN COALESCE(NULLIF((details->>'duration_days')::bigint, 0),
@@ -67,7 +69,7 @@ func (r *JobPostingRepository) ListPublishedForJobSeeker(ctx context.Context, fi
 
 func (r *JobPostingRepository) listPublished(ctx context.Context, filters entities.OpportunityFilters, scope *entities.OpportunityDashboard) (*entities.OpportunityPage, error) {
 	db := r.db.WithContext(ctx)
-	published := publishedOpportunities(db).Where(openOpportunityDeadline)
+	published := publishedOpportunities(db).Where(openOpportunityDeadline).Where(internshipHasSeatsSQL)
 	if scope == nil {
 		published = published.Select(opportunitySummaryColumns)
 	} else {
@@ -150,6 +152,9 @@ func (r *JobPostingRepository) FindPublishedOpportunity(ctx context.Context, id 
 		Status                string
 		EmployerVerified      bool
 		AcceptingApplications bool
+		Capacity              *int
+		ReservedCount         *int
+		RemainingCapacity     *int
 		PublishedAt           *time.Time
 		Attachments           []entities.JobPostingAttachment `gorm:"serializer:json"`
 	}
@@ -159,7 +164,10 @@ func (r *JobPostingRepository) FindPublishedOpportunity(ctx context.Context, id 
 			COALESCE(legal.review_status, individual.review_status, '') = 'approved' AS employer_verified,
 			CASE WHEN job_postings.status = 'published' AND NOT COALESCE(`+openOpportunityDeadline+`, false)
 				THEN 'expired' ELSE job_postings.status END AS status,
-			COALESCE(job_postings.status = 'published' AND `+openOpportunityDeadline+`, false) AS accepting_applications`).
+			COALESCE(job_postings.status = 'published' AND `+openOpportunityDeadline+` AND `+internshipHasSeatsSQL+`, false) AS accepting_applications,
+			CASE WHEN details->>'opportunity_type' = 'internship' THEN `+internshipCapacitySQL+` END AS capacity,
+			CASE WHEN details->>'opportunity_type' = 'internship' THEN `+internshipReservedSeatsSQL+` END AS reserved_count,
+			CASE WHEN details->>'opportunity_type' = 'internship' THEN GREATEST(`+internshipCapacitySQL+` - `+internshipReservedSeatsSQL+`, 0) END AS remaining_capacity`).
 		Where("job_postings.id = ?", id).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, domainerrors.ErrJobPostingNotFound
@@ -171,6 +179,7 @@ func (r *JobPostingRepository) FindPublishedOpportunity(ctx context.Context, id 
 		Opportunity: row.Opportunity, Status: row.Status, Description: row.Description, Details: row.Details,
 		EmployerVerified: row.EmployerVerified, AcceptingApplications: row.AcceptingApplications,
 		PublishedAt: row.PublishedAt, Attachments: row.Attachments,
+		Capacity: row.Capacity, ReservedCount: row.ReservedCount, RemainingCapacity: row.RemainingCapacity,
 	}, nil
 }
 

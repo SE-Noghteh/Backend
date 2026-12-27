@@ -19,6 +19,17 @@ func SetUpGeneralRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 
 	agreements := app.Controllers.GeneralControllers.WorkAgreementController
 	v1.GET("/contracts/:id", agreements.Read)
+	v1.GET("/contracts/:id/internship-certificate", agreements.InternshipCertificate)
+	v1.GET("/contracts/:id/internship-agreement", agreements.DownloadInternshipAgreement)
+	v1.GET("/internship-certificates/:code", agreements.VerifyInternshipCertificate)
+	v1.PUT("/contracts/:id/internship-signature", agreements.SignInternship)
+	v1.POST("/contracts/:id/internship-activities", agreements.RecordInternshipActivity)
+	v1.POST("/contracts/:id/internship-deadlines", agreements.RequestInternshipDeadline)
+	v1.PUT("/contracts/:id/internship-deadlines/:requestId/decision", agreements.DecideInternshipDeadline)
+	v1.PUT("/contracts/:id/internship-partial-completion", agreements.CloseInternshipPartially)
+	v1.POST("/contracts/:id/internship-comments", agreements.CommentInternship)
+	v1.PUT("/contracts/:id/internship-revision", agreements.ReviseInternship)
+	v1.PUT("/contracts/:id/internship-withdrawal", agreements.WithdrawInternship)
 	v1.POST("/contracts/:id/change-requests", agreements.ProposeChange)
 	v1.GET("/contracts/:id/change-requests", agreements.ChangeRequests)
 	v1.PUT("/contracts/:id/change-requests/:requestId/decision", agreements.DecideChange)

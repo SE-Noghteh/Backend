@@ -42,7 +42,8 @@ func (s *EmployerJobPostingService) QuotePublication(ctx context.Context, token 
 func publicationQuote(balance int64) *entities.JobPostingPublicationQuote {
 	quote := &entities.JobPostingPublicationQuote{
 		FeeToman: entities.JobPostingPublicationFeeToman, WalletBalanceToman: balance,
-		CanPay: balance >= entities.JobPostingPublicationFeeToman,
+		CanPay:         balance >= entities.JobPostingPublicationFeeToman,
+		ShortfallToman: max(entities.JobPostingPublicationFeeToman-balance, 0),
 	}
 	if quote.CanPay {
 		remaining := balance - quote.FeeToman
@@ -54,6 +55,9 @@ func publicationQuote(balance int64) *entities.JobPostingPublicationQuote {
 func (s *EmployerJobPostingService) Create(ctx context.Context, token, key string, in usecase.SaveJobPosting, files []ports.UploadFile) (*entities.JobPostingPublication, error) {
 	if err := validateJobPosting(in); err != nil {
 		return nil, err
+	}
+	if key == "" && in.Details.Internship != nil && in.Details.Internship.UsesDeliveryPlan() {
+		return nil, domainerrors.ErrInvalidPublicationKey
 	}
 	if len(key) > 128 || strings.IndexFunc(key, func(r rune) bool { return r < '!' || r > '~' }) >= 0 {
 		return nil, domainerrors.ErrInvalidPublicationKey

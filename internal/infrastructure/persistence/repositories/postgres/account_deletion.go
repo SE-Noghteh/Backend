@@ -99,8 +99,20 @@ func (r *AccountDeletionRepository) DeleteAccount(ctx context.Context, role enum
 			return nil, err
 		}
 		// Deleting postings also cascades to saved postings. Publication receipts stay available for accounting.
+		db := r.db.WithContext(ctx)
+		var postings []models.JobPostingModel
+		if err := db.Select("id").Where("employer_id = ?", id).Order("id").Clauses(clause.Locking{Strength: "UPDATE"}).Find(&postings).Error; err != nil {
+			return nil, err
+		}
+		files, err := internshipFilesForPostings(db, db.Model(&models.JobPostingModel{}).Select("id").Where("employer_id = ?", id))
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range files {
+			keys = append(keys, file.Key)
+		}
 		var removed []models.JobPostingModel
-		if err := r.db.WithContext(ctx).Where("employer_id = ?", id).
+		if err := db.Where("employer_id = ?", id).
 			Clauses(clause.Returning{Columns: []clause.Column{{Name: "attachments"}}}).Delete(&removed).Error; err != nil {
 			return nil, agreementDeletionError(err)
 		}
