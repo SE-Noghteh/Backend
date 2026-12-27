@@ -16,24 +16,34 @@ type SignupFieldIssue struct {
 	Message string `json:"message" binding:"required" maxLength:"1000" example:"Upload a clearer image"`
 }
 
+// SignupCorrectionReview records the feedback on one rejected submission.
+type SignupCorrectionReview struct {
+	CorrectionAttempts int                `json:"correction_attempts"`
+	ReviewedAt         *time.Time         `json:"reviewed_at,omitempty" format:"date-time"`
+	ReviewMessage      string             `json:"review_message,omitempty"`
+	FieldIssues        []SignupFieldIssue `json:"field_issues,omitempty"`
+}
+
 type SignupReviewStatus struct {
-	Status               string             `json:"status" enums:"pending,needs_correction,approved,rejected"`
-	TrackingCode         string             `json:"tracking_code"`
-	CreatedAt            time.Time          `json:"created_at" format:"date-time"`
-	SubmittedAt          time.Time          `json:"submitted_at" format:"date-time"`
-	ReviewedAt           *time.Time         `json:"reviewed_at,omitempty" format:"date-time"`
-	ReviewMessage        string             `json:"review_message,omitempty"`
-	FieldIssues          []SignupFieldIssue `json:"field_issues"`
-	CorrectionAttempts   int                `json:"correction_attempts" minimum:"0" maximum:"5" example:"1"`
-	CorrectionsRemaining int                `json:"corrections_remaining" minimum:"0" maximum:"5" example:"4"`
-	MaxCorrections       int                `json:"max_corrections" example:"5"`
+	Status               string                   `json:"status" enums:"pending,needs_correction,approved,rejected"`
+	TrackingCode         string                   `json:"tracking_code"`
+	CreatedAt            time.Time                `json:"created_at" format:"date-time"`
+	SubmittedAt          time.Time                `json:"submitted_at" format:"date-time"`
+	ReviewedAt           *time.Time               `json:"reviewed_at,omitempty" format:"date-time"`
+	ReviewMessage        string                   `json:"review_message,omitempty"`
+	FieldIssues          []SignupFieldIssue       `json:"field_issues"`
+	CorrectionAttempts   int                      `json:"correction_attempts" minimum:"0" maximum:"5" example:"1"`
+	CorrectionsRemaining int                      `json:"corrections_remaining" minimum:"0" maximum:"5" example:"4"`
+	MaxCorrections       int                      `json:"max_corrections" example:"5"`
+	CorrectionHistory    []SignupCorrectionReview `json:"correction_history,omitempty"`
 }
 
 type SignupReviewMetadata struct {
-	TrackingCode       string             `json:"-"`
-	CorrectionAttempts int                `json:"correction_attempts"`
-	FieldIssues        []SignupFieldIssue `json:"field_issues,omitempty"`
-	SignupCancelled    bool               `json:"-"`
+	TrackingCode       string                   `json:"-"`
+	CorrectionAttempts int                      `json:"correction_attempts"`
+	FieldIssues        []SignupFieldIssue       `json:"field_issues,omitempty"`
+	SignupCancelled    bool                     `json:"-"`
+	CorrectionHistory  []SignupCorrectionReview `json:"correction_history,omitempty"`
 }
 
 // SignupFields lists the data and uploaded documents accepted by the correction form.

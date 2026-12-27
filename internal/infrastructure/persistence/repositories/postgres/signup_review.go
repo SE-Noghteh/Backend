@@ -49,7 +49,7 @@ func newSignupTrackingCode(role enums.AccountRole) *string {
 }
 
 func signupMetadata(model models.SignupReviewModel) valueobjects.SignupReviewMetadata {
-	meta := valueobjects.SignupReviewMetadata{CorrectionAttempts: model.CorrectionAttempts, FieldIssues: model.FieldIssues}
+	meta := valueobjects.SignupReviewMetadata{CorrectionAttempts: model.CorrectionAttempts, FieldIssues: model.FieldIssues, CorrectionHistory: model.CorrectionHistory}
 	if model.TrackingCode != nil {
 		meta.TrackingCode = *model.TrackingCode
 	}
@@ -74,6 +74,7 @@ func (row signupReviewRow) status() valueobjects.SignupReviewStatus {
 		CorrectionAttempts:   row.CorrectionAttempts,
 		CorrectionsRemaining: valueobjects.MaxSignupCorrections - row.CorrectionAttempts,
 		MaxCorrections:       valueobjects.MaxSignupCorrections,
+		CorrectionHistory:    row.CorrectionHistory,
 	}
 	if row.TrackingCode != nil {
 		status.TrackingCode = *row.TrackingCode
@@ -103,7 +104,7 @@ func (r *AdminReviewRepository) loadSignup(ctx context.Context, role enums.Accou
 	}
 	query := r.db.WithContext(ctx).Model(table.model).
 		Select(table.idColumn+" AS account_id, "+table.statusColumn+" AS review_status, "+
-			"created_at, session_version, tracking_code, correction_attempts, signup_submitted_at, field_issues, "+
+			"created_at, session_version, tracking_code, correction_attempts, signup_submitted_at, field_issues, correction_history, "+
 			"admin_reviewed_at AS reviewed_at, admin_review_message AS review_message, jsonb_build_object("+
 			strings.Join(pairs, ", ")+") AS profile").
 		Where(condition, arg).Where("phone_verified_at > ?", time.Time{})
@@ -212,8 +213,15 @@ func (r *AdminReviewRepository) SignupStatusByCode(ctx context.Context, role enu
 		return nil, domainerrors.ErrReviewNotFound
 	}
 	// Archived signups are final rejections, including records written as "cancelled".
-	cancelled.Status.Status = valueobjects.SignupReviewRejected
-	return &cancelled.Status, nil
+	status := &cancelled.Status
+	status.Status = valueobjects.SignupReviewRejected
+	if len(status.CorrectionHistory) == 0 && (status.ReviewedAt != nil || status.ReviewMessage != "" || len(status.FieldIssues) > 0) {
+		status.CorrectionHistory = []valueobjects.SignupCorrectionReview{{
+			CorrectionAttempts: status.CorrectionAttempts, ReviewedAt: status.ReviewedAt,
+			ReviewMessage: status.ReviewMessage, FieldIssues: status.FieldIssues,
+		}}
+	}
+	return status, nil
 }
 
 func (r *AdminReviewRepository) ResubmitSignup(ctx context.Context, role enums.AccountRole, id uint64, changes map[string]any) error {
@@ -260,7 +268,11 @@ func (r *AdminReviewRepository) reviewSignup(ctx context.Context, role enums.Acc
 	if len(review.FieldIssues) != 0 && row.ReviewStatus == "approved" {
 		return nil, domainerrors.ErrSignupReviewConflict
 	}
-	if review.AdminApprovalStatus == enums.AdminReviewRejected && row.CorrectionAttempts == valueobjects.MaxSignupCorrections {
+	rejected := review.AdminApprovalStatus == enums.AdminReviewRejected
+	if rejected {
+		row.CorrectionHistory = append(row.CorrectionHistory, review.CorrectionForAttempt(row.CorrectionAttempts))
+	}
+	if rejected && row.CorrectionAttempts == valueobjects.MaxSignupCorrections {
 		if err := r.ensureSignupTracking(ctx, role, row); err != nil {
 			return nil, err
 		}
@@ -283,6 +295,13 @@ func (r *AdminReviewRepository) reviewSignup(ctx context.Context, role enums.Acc
 		return nil, err
 	}
 	updates["field_issues"] = string(encoded)
+	if rejected {
+		history, err := json.Marshal(row.CorrectionHistory)
+		if err != nil {
+			return nil, err
+		}
+		updates["correction_history"] = string(history)
+	}
 	return nil, r.db.WithContext(ctx).Model(table.model).Where(table.idColumn+" = ?", id).Updates(updates).Error
 }
 

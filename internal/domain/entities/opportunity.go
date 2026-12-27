@@ -74,7 +74,7 @@ type Opportunity struct {
 	EmployerName           string            `json:"employer_name,omitempty"`
 	Category               string            `json:"category"`
 	City                   string            `json:"city,omitempty"`
-	WorkMode               string            `json:"work_mode" enums:"online,onsite,hybrid"`
+	WorkMode               string            `json:"work_mode,omitempty" enums:"online,onsite,hybrid"`
 	OpportunityType        JobPostingType    `json:"opportunity_type" swaggertype:"string" enums:"work,internship"`
 	SkillLevel             PostingSkillLevel `json:"skill_level,omitempty" swaggertype:"string" enums:"beginner,intermediate,advanced"`
 	MinimumAge             int               `json:"minimum_age"`

@@ -30,6 +30,8 @@ func SetUpGeneralRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	v1.POST("/contracts/:id/internship-comments", agreements.CommentInternship)
 	v1.PUT("/contracts/:id/internship-revision", agreements.ReviseInternship)
 	v1.PUT("/contracts/:id/internship-withdrawal", agreements.WithdrawInternship)
+
+	// These workflow routes serve internships.
 	v1.POST("/contracts/:id/change-requests", agreements.ProposeChange)
 	v1.GET("/contracts/:id/change-requests", agreements.ChangeRequests)
 	v1.PUT("/contracts/:id/change-requests/:requestId/decision", agreements.DecideChange)

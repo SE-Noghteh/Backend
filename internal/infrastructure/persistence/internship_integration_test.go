@@ -183,6 +183,13 @@ func checkInternshipCapacityAndDelivery(t *testing.T, mode entities.InternshipPa
 			t.Fatal(err)
 		}
 	}
+	cards, err := contracts.JobSeekerCollaborations(ctx, intern.ID, entities.JobSeekerCollaborationFilters{
+		Tab: entities.CollaborationTabActive, Limit: 20,
+	})
+	if err != nil || cards.Total != 1 || cards.Data[0].Status != entities.AwaitingInternshipRevisions ||
+		cards.Data[0].VersionedWork || cards.Data[0].Progress.CompletedSteps != 1 {
+		t.Fatalf("internship revision missing from active collaboration cards: %+v, %v", cards, err)
+	}
 	details.Internship.Stages[1].AcceptanceCriteria = "Include an outcome summary"
 	revision := entities.InternshipRevisionInput{VersionID: 1, Title: "Internship", Description: "Negotiated terms", Details: &details,
 		Resolutions: []entities.InternshipCommentResolution{{ID: 1, Decision: "rejected", Reason: "Fixed course stipend"}}}

@@ -20,6 +20,9 @@ type JobPostingRepository interface {
 	UnsaveForJobSeeker(context.Context, uint64, uint64) error
 	FindPublishedOpportunity(context.Context, uint64) (*entities.PublishedOpportunity, error)
 	CreatePublished(context.Context, *entities.JobPosting, time.Time) error
+	CreateDraft(context.Context, *entities.JobPosting) error
+	PublishDraft(context.Context, uint64, uint64, time.Time) error
+	FindPublicationForPosting(context.Context, uint64, uint64) (*entities.JobPostingPublication, error)
 	ListOwned(context.Context, uint64, entities.EmployerPostingFilters) (*entities.EmployerPostingPage, error)
 	FindOwned(context.Context, uint64, uint64, entities.JobPostingType, bool) (*entities.JobPosting, error)
 	UpdateOwned(context.Context, *entities.JobPosting) error

@@ -65,10 +65,26 @@ func (r *JobPostingRepository) FindPublication(ctx context.Context, employerID u
 	if receipt.RequestHash != requestHash {
 		return nil, domainerrors.ErrPublicationKeyConflict
 	}
+	return publicationReceipt(receipt), nil
+}
+
+func (r *JobPostingRepository) FindPublicationForPosting(ctx context.Context, employerID, postingID uint64) (*entities.JobPostingPublication, error) {
+	var receipt models.JobPostingPublicationModel
+	err := r.db.WithContext(ctx).Where("employer_id = ? AND job_posting_id = ?", employerID, postingID).Take(&receipt).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domainerrors.ErrJobPostingNotPublishable
+	}
+	if err != nil {
+		return nil, err
+	}
+	return publicationReceipt(receipt), nil
+}
+
+func publicationReceipt(receipt models.JobPostingPublicationModel) *entities.JobPostingPublication {
 	return &entities.JobPostingPublication{
 		ID: receipt.JobPostingID, Status: "published", FeeToman: receipt.FeeToman,
 		BalanceAfterToman: receipt.BalanceAfterToman, PublishedAt: receipt.PublishedAt,
-	}, nil
+	}
 }
 
 func (r *JobPostingRepository) RecordPublication(ctx context.Context, employerID uint64, key, requestHash string, publication *entities.JobPostingPublication) error {

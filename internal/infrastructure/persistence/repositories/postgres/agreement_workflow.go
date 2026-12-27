@@ -77,6 +77,9 @@ func (r *WorkAgreementRepository) Workflow(ctx context.Context, actor entities.A
 	if err != nil {
 		return nil, err
 	}
+	if view.OpportunityType != entities.InternshipPosting {
+		return nil, domainerrors.ErrAgreementNotFound
+	}
 	return view.Workflow, nil
 }
 
@@ -88,8 +91,8 @@ func employerRole(role enums.AccountRole) bool {
 	return role == enums.RoleIndividualEmployer || role == enums.RoleLegalEmployer
 }
 
-func sameAgreementParty(a, b enums.AccountRole) bool {
-	return a == b || (employerRole(a) && employerRole(b))
+func sameAgreementSide(left, right enums.AccountRole) bool {
+	return left == right || (employerRole(left) && employerRole(right))
 }
 
 func agreementParty(actor entities.AgreementActor) bool {
@@ -169,7 +172,9 @@ func (r *WorkAgreementRepository) loadAgreementDetails(db *gorm.DB, actor entiti
 	if view.RevisionDeadline != nil && agreementInWork(row, now) && workflow.State.Settlement == nil {
 		view.DeliveryOverdue = !now.Before(*view.RevisionDeadline)
 	}
-	view.AllowedActions = allowedAgreementActions(actor, row, &workflow.State, now)
+	if row.OpportunityType == entities.InternshipPosting {
+		view.AllowedActions = allowedAgreementActions(actor, row, &workflow.State, now)
+	}
 	if actor.Role == enums.RoleParent {
 		view.Workflow.InternshipProgress = nil
 		view.Workflow.InternshipDeadlineRequests = nil
@@ -230,7 +235,7 @@ func allowedAgreementActions(actor entities.AgreementActor, row *models.WorkAgre
 	if len(flow.Changes) > 0 {
 		change := flow.Changes[len(flow.Changes)-1]
 		if row.Active && !openAgreementDispute(flow) && flow.Settlement == nil && !awaitingDeliveryDecision(flow) && ((actor.Role == enums.RoleParent && change.Status == "awaiting_parent") ||
-			(agreementParty(actor) && !sameAgreementParty(actor.Role, change.ProposedBy) && change.Status == "pending")) {
+			(agreementParty(actor) && !sameAgreementSide(actor.Role, change.ProposedBy) && change.Status == "pending")) {
 			actions = append(actions, string(entities.DecideAgreementChange))
 		}
 	}
@@ -239,7 +244,7 @@ func allowedAgreementActions(actor entities.AgreementActor, row *models.WorkAgre
 	}
 	if view.Status == entities.AgreementCompleted || flow.InternshipPartialCompletion != nil {
 		for _, rating := range flow.Ratings {
-			if sameAgreementParty(rating.Role, actor.Role) {
+			if sameAgreementSide(rating.Role, actor.Role) {
 				return actions
 			}
 		}
@@ -309,6 +314,9 @@ func (r *WorkAgreementRepository) ApplyWorkflow(ctx context.Context, actor entit
 		agreement, err := lockAgreement(tx, id)
 		if err != nil {
 			return err
+		}
+		if agreement.OpportunityType != entities.InternshipPosting {
+			return domainerrors.ErrAgreementNotFound
 		}
 		if actor.Role == enums.RoleParent {
 			var seeker models.JobSeekerModel
@@ -436,6 +444,9 @@ func (r *WorkAgreementRepository) AgreementAttachment(ctx context.Context, actor
 	var agreement models.WorkAgreementRow
 	if err := scopedAgreements(db, actor).Take(&agreement, id).Error; err != nil {
 		return nil, mapAgreementError(err)
+	}
+	if agreement.VersionedWork {
+		return nil, domainerrors.ErrAgreementNotFound
 	}
 	row, err := loadWorkflow(db, &agreement)
 	if err != nil {

@@ -14,6 +14,13 @@ type AdminReview struct {
 	AdminReviewedBy           string                  `json:"-"`
 }
 
+func (r AdminReview) CorrectionForAttempt(attempt int) SignupCorrectionReview {
+	return SignupCorrectionReview{
+		CorrectionAttempts: attempt, ReviewedAt: r.AdminReviewedAt,
+		ReviewMessage: r.AdminReviewMessage, FieldIssues: r.FieldIssues,
+	}
+}
+
 // EmployerReviewMetadata accompanies the employer profile's existing review_status.
 type EmployerReviewMetadata struct {
 	SignupReviewMetadata

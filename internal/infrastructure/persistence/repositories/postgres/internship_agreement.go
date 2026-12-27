@@ -32,7 +32,7 @@ func internshipEnrolled(row *models.WorkAgreementRow, flow *entities.AgreementWo
 func internshipPartySigned(flow *entities.AgreementWorkflow, role enums.AccountRole) bool {
 	version := internshipAgreementVersion(flow)
 	for _, approval := range version.Approvals {
-		if sameAgreementParty(approval.Role, role) && approval.Decision == "sign" {
+		if sameAgreementSide(approval.Role, role) && approval.Decision == "sign" {
 			return true
 		}
 	}
