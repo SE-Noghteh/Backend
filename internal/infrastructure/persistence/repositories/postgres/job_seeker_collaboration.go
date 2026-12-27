@@ -11,6 +11,8 @@ import (
 )
 
 var activeCollaborationStatuses = []entities.WorkAgreementStatus{
+	entities.AwaitingWorkTerms, entities.AwaitingWorkTermsApproval, entities.AwaitingWorkPlan,
+	entities.AwaitingWorkPlanReview, entities.AwaitingWorkFinalApproval, entities.AwaitingWorkFunding,
 	entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingEmployerPayment,
 	entities.AgreementScheduled, entities.AgreementInProgress,
 }
@@ -22,6 +24,7 @@ var cancelledCollaborationStatuses = []entities.WorkAgreementStatus{
 
 type jobSeekerCollaborationRow struct {
 	ContractID       uint64
+	VersionedWork    bool
 	JobPostingID     uint64
 	Title            string
 	EmployerName     string
@@ -60,8 +63,9 @@ func (r *WorkAgreementRepository) JobSeekerCollaborations(ctx context.Context, s
 			Select(`cards.id AS contract_id, cards.job_posting_id, cards.title, effective_status AS status,
 				COALESCE(NULLIF(legal.company_name, ''), NULLIF(individual.business_name, ''),
 					CONCAT_WS(' ', individual.first_name, individual.last_name)) AS employer_name,
-				cards.terms->>'opportunity_type' AS opportunity_type,
-				COALESCE(cards.terms->>'delivery_deadline', to_char(cards.ends_at AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD')) AS delivery_deadline`).
+				cards.opportunity_type, cards.versioned_work,
+				CASE WHEN cards.versioned_work THEN to_char(cards.ends_at AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD')
+					ELSE COALESCE(cards.terms->>'delivery_deadline', to_char(cards.ends_at AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD')) END AS delivery_deadline`).
 			Order("cards.created_at DESC, cards.id DESC").Limit(filters.Limit).Offset(filters.Offset).Scan(&rows).Error
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -71,7 +75,7 @@ func (r *WorkAgreementRepository) JobSeekerCollaborations(ctx context.Context, s
 		card := entities.JobSeekerCollaboration{
 			ContractID: row.ContractID, JobPostingID: row.JobPostingID, Title: row.Title,
 			EmployerName: row.EmployerName, OpportunityType: row.OpportunityType,
-			DeliveryDeadline: row.DeliveryDeadline, Status: row.Status,
+			DeliveryDeadline: row.DeliveryDeadline, Status: row.Status, VersionedWork: row.VersionedWork,
 		}
 		page.Data = append(page.Data, card.WithProgress())
 	}

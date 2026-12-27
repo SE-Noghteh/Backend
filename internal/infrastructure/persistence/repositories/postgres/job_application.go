@@ -60,8 +60,7 @@ func (r *JobApplicationRepository) Submit(ctx context.Context, seekerID, posting
 		if err != nil {
 			return err
 		}
-		if age < details.MinimumAge || (details.MaximumAge > 0 && age > details.MaximumAge) ||
-			(age < 18 && (!details.AcceptUnder18 || !details.RequiresParentApproval)) {
+		if !details.AllowsApplicantAge(age) {
 			return domainerrors.ErrJobApplicationAgeIneligible
 		}
 

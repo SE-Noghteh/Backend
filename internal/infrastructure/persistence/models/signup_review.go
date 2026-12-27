@@ -11,7 +11,8 @@ type SignupReviewModel struct {
 	TrackingCode       *string `gorm:"size:35;uniqueIndex"`
 	CorrectionAttempts int     `gorm:"not null;default:0"`
 	SignupSubmittedAt  *time.Time
-	FieldIssues        []valueobjects.SignupFieldIssue `gorm:"serializer:json;type:jsonb"`
+	FieldIssues        []valueobjects.SignupFieldIssue       `gorm:"serializer:json;type:jsonb"`
+	CorrectionHistory  []valueobjects.SignupCorrectionReview `gorm:"serializer:json;type:jsonb"`
 }
 
 type CancelledSignupModel struct {

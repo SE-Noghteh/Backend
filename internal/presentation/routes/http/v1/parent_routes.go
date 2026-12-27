@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 	"zedlancer/backend/wire"
 )
 
@@ -28,6 +29,10 @@ func SetUpParentRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	setUpPasswordResetRoutes(parents, controllers.PasswordResetController, enums.RoleParent)
 
 	agreements := controllers.WorkAgreementController
+	work := parents.Group("/work-agreements", shared.WorkAgreementRole(enums.RoleParent))
+	work.GET("/:id", agreements.ParentWorkDetail)
+	work.PUT("/:id/parent-decision", agreements.DecideWorkParent)
+
 	parents.GET("/contract-approvals", agreements.ParentList)
 	parents.PUT("/contract-approvals/:id/decision", agreements.ParentDecision)
 }

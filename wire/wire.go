@@ -28,6 +28,8 @@ import (
 var RepositoryProviderSet = wire.NewSet(
 	persistence.NewRepositoryFactory,
 	postgres.NewSkillPassportRepository,
+	postgres.NewTicketRepository,
+	wire.Bind(new(ports.TicketRepository), new(*postgres.TicketRepository)),
 	wire.Bind(new(ports.SkillPassportRepository), new(*postgres.SkillPassportRepository)),
 	persistence.NewUnitOfWork,
 	persistence.NewPostgresDatabase,
@@ -74,6 +76,7 @@ var ServiceProviderSet = wire.NewSet(
 	service.NewUserService,
 	service.NewEmployerJobPostingService,
 	service.NewWorkAgreementService,
+	service.NewTicketService,
 	service.NewSkillPassportService,
 	payment.NewWorkGateway,
 	wire.Bind(new(ports.WorkPaymentGateway), new(*payment.WorkGateway)),
@@ -103,6 +106,7 @@ var GeneralControllersProviderSet = wire.NewSet(
 	employer.NewEmployerJobPostingController,
 	shared.NewJobApplicationController,
 	shared.NewWorkAgreementController,
+	shared.NewTicketController,
 	wire.Struct(new(GeneralControllers), "*"),
 )
 
@@ -136,6 +140,7 @@ type GeneralControllers struct {
 	OpportunityController          *general.OpportunityController
 	JobApplicationController       *shared.JobApplicationController
 	WorkAgreementController        *shared.WorkAgreementController
+	TicketController               *shared.TicketController
 }
 
 type Controllers struct {

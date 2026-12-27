@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -23,6 +24,18 @@ func NewCORSMiddleware() *CORSMiddleware {
 		}
 	}
 	return middleware
+}
+
+func (c *CORSMiddleware) AllowsWebSocketOrigin(request *http.Request) bool {
+	origin := request.Header.Get("Origin")
+	if origin == "" {
+		return true // Native clients authenticate with an explicit access token.
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return false
+	}
+	return strings.EqualFold(parsed.Host, request.Host) || len(c.allowedOrigins) == 0 || slices.Contains(c.allowedOrigins, origin)
 }
 
 func (c *CORSMiddleware) CORS() gin.HandlerFunc {

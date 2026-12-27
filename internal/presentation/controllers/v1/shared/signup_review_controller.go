@@ -29,7 +29,7 @@ func NewSignupReviewController(service usecase.SignupReviewService) *SignupRevie
 // Status godoc
 // @Summary Track signup review and correction opportunities
 // @Description In Authorize, enter the tracking_code from verify-otp under SignupTrackingCode, or use BearerAuth after login. The tracking header takes precedence when both credentials are sent.
-// @Description Pending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities.
+// @Description Pending covers the first submission, a resubmission awaiting review and a minor awaiting required approval. An interim rejection returns needs_correction. Approval returns approved. Rejection of the fifth corrected submission deletes the account. The tracking code still returns rejected with the final issues and zero opportunities. Correction history includes the feedback from earlier rejected submissions.
 // @Tags Signup review
 // @Produce json
 // @Security BearerAuth

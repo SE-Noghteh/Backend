@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -20,16 +21,40 @@ func NewJobPostingRepository(db *gorm.DB) *JobPostingRepository {
 }
 
 func (r *JobPostingRepository) CreatePublished(ctx context.Context, posting *entities.JobPosting, publishedAt time.Time) error {
+	return r.createPosting(ctx, posting, "published", &publishedAt)
+}
+
+func (r *JobPostingRepository) CreateDraft(ctx context.Context, posting *entities.JobPosting) error {
+	return r.createPosting(ctx, posting, "draft", nil)
+}
+
+func (r *JobPostingRepository) createPosting(ctx context.Context, posting *entities.JobPosting, status string, publishedAt *time.Time) error {
 	model := models.JobPostingModel{
 		EmployerID: posting.EmployerID, Title: posting.Title,
 		Description: posting.Description, Details: posting.Details, Attachments: posting.Attachments,
-		Status: "published", PublishedAt: &publishedAt, CreatedAt: publishedAt, UpdatedAt: publishedAt,
+		Status: status, PublishedAt: publishedAt,
+	}
+	if publishedAt != nil {
+		model.CreatedAt, model.UpdatedAt = *publishedAt, *publishedAt
 	}
 	if err := r.db.WithContext(ctx).Create(&model).Error; err != nil {
 		return err
 	}
 	posting.ID, posting.Status = model.ID, model.Status
 	posting.CreatedAt, posting.UpdatedAt = model.CreatedAt, model.UpdatedAt
+	return nil
+}
+
+func (r *JobPostingRepository) PublishDraft(ctx context.Context, id, employerID uint64, at time.Time) error {
+	result := r.db.WithContext(ctx).Model(&models.JobPostingModel{}).
+		Where("id = ? AND employer_id = ? AND status = 'draft'", id, employerID).
+		Updates(map[string]any{"status": "published", "published_at": at})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return domainerrors.ErrJobPostingNotPublishable
+	}
 	return nil
 }
 
@@ -62,21 +87,34 @@ func (r *JobPostingRepository) FindOwned(ctx context.Context, id, employerID uin
 }
 
 func (r *JobPostingRepository) UpdateOwned(ctx context.Context, posting *entities.JobPosting) error {
-	var active int64
-	if err := r.db.WithContext(ctx).Model(&models.WorkAgreementRow{}).
-		Where("job_posting_id = ? AND active", posting.ID).Count(&active).Error; err != nil {
+	db := r.db.WithContext(ctx)
+	var current models.JobPostingModel
+	if err := db.Where("employer_id = ?", posting.EmployerID).Take(&current, posting.ID).Error; err != nil {
 		return err
 	}
-	if active != 0 {
+	var details entities.JobPostingDetails
+	if err := json.Unmarshal(posting.Details, &details); err != nil {
+		return err
+	}
+	var original entities.JobPostingDetails
+	if err := json.Unmarshal(current.Details, &original); err != nil {
+		return err
+	}
+	if original.HasPostingPlan() && (current.Status == "closed" || !details.HasPostingPlan()) {
 		return domainerrors.ErrAgreementConflict
+	}
+	negotiating, err := refreshPostingWorkPlan(db, posting, current, details)
+	if err != nil {
+		return err
 	}
 	fields := models.JobPostingModel{
 		Title: posting.Title, Description: posting.Description, Details: posting.Details, Attachments: posting.Attachments,
 	}
-	result := r.db.WithContext(ctx).Model(&models.JobPostingModel{}).
-		Where("id = ? AND employer_id = ?", posting.ID, posting.EmployerID).
-		Where("status <> 'published' OR ("+openOpportunityDeadline+") OR (?::jsonb->>'apply_deadline') < "+currentTehranDate, string(posting.Details)).
-		Select("Title", "Description", "Details", "Attachments").Updates(&fields)
+	query := db.Model(&models.JobPostingModel{}).Where("id = ? AND employer_id = ?", posting.ID, posting.EmployerID)
+	if !negotiating {
+		query = query.Where("status <> 'published' OR ("+openOpportunityDeadline+") OR (?::jsonb->>'apply_deadline') < "+currentTehranDate, string(posting.Details))
+	}
+	result := query.Select("Title", "Description", "Details", "Attachments").Updates(&fields)
 	if result.Error != nil {
 		return result.Error
 	}

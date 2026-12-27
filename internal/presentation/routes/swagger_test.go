@@ -79,8 +79,28 @@ func TestSwaggerV1Contract(t *testing.T) {
 		for path, methods := range spec.Paths {
 			var expected string
 			switch {
+			case path == "/tickets", strings.HasPrefix(path, "/tickets/"), path == "/admin/tickets", strings.HasPrefix(path, "/admin/tickets/"):
+				expected = "Ticket"
 			case strings.HasSuffix(path, "/forgot-password"), strings.HasSuffix(path, "/verify-reset-otp"), strings.HasSuffix(path, "/reset-password"):
 				expected = "Password reset"
+			case path == "/contracts/{id}", path == "/employer/contracts", path == "/job-seekers/contracts":
+				expected = "Internship agreements"
+			case strings.HasPrefix(path, "/employer/applications"):
+				expected = "Job applications"
+			case strings.HasPrefix(path, "/employer/work-collaborations"):
+				expected = "Employer work collaborations"
+			case strings.HasPrefix(path, "/job-seekers/work-collaborations"):
+				expected = "Job seeker work collaborations"
+			case strings.HasPrefix(path, "/admin/work-collaborations"):
+				expected = "Admin work collaborations"
+			case strings.HasPrefix(path, "/employer/work-agreements"):
+				expected = "Employer work agreements"
+			case strings.HasPrefix(path, "/job-seekers/work-agreements"):
+				expected = "Job seeker work agreements"
+			case strings.HasPrefix(path, "/parents/work-agreements"):
+				expected = "Parent work agreements"
+			case strings.HasPrefix(path, "/admin/work-agreements"):
+				expected = "Admin work agreements"
 			case strings.HasPrefix(path, "/admin/"):
 				expected = "Admin"
 			case strings.HasPrefix(path, "/job-seekers/"):
@@ -96,8 +116,8 @@ func TestSwaggerV1Contract(t *testing.T) {
 			}
 			for method, raw := range methods {
 				expectedTag := expected
-				if strings.Contains(path, "/contracts") || strings.Contains(path, "/contract-approvals") {
-					expectedTag = "Work agreements"
+				if strings.Contains(path, "/contracts/") || strings.Contains(path, "/contract-approvals/") {
+					expectedTag = "Internship agreements"
 				}
 				if strings.HasSuffix(path, "/signup/status") || (strings.HasSuffix(path, "/signup") && (method == "get" || method == "put")) {
 					expectedTag = "Signup review"
@@ -116,7 +136,7 @@ func TestSwaggerV1Contract(t *testing.T) {
 	})
 
 	t.Run("admin endpoints", func(t *testing.T) {
-		for path, method := range map[string]string{"/admin/login": "post", "/admin/job-seekers": "get", "/admin/job-seekers/{id}": "get", "/admin/job-seekers/{id}/documents/video": "get", "/admin/job-seekers/{id}/review": "post", "/admin/parents": "get", "/admin/parents/{id}": "get", "/admin/parents/{id}/documents/{kind}": "get", "/admin/parents/{id}/review": "post",
+		for path, method := range map[string]string{"/admin/login": "post", "/admin/signup-correction-fields": "get", "/admin/job-seekers": "get", "/admin/job-seekers/{id}": "get", "/admin/job-seekers/{id}/documents/video": "get", "/admin/job-seekers/{id}/review": "post", "/admin/parents": "get", "/admin/parents/{id}": "get", "/admin/parents/{id}/documents/{kind}": "get", "/admin/parents/{id}/review": "post",
 			"/admin/employers": "get", "/admin/employers/{id}": "get",
 			"/admin/employers/{id}/documents/{kind}": "get", "/admin/employers/{id}/review": "post",
 		} {
@@ -441,8 +461,15 @@ func TestSwaggerSignupCorrectionContract(t *testing.T) {
 				t.Fatalf("admin %s response is missing %s", group, property)
 			}
 		}
-		if len(result.Required) != 0 || !strings.Contains(op.Description, `{"status":"rejected"}`) {
+		if len(result.Required) != 0 {
 			t.Fatalf("missing final rejection shape for %s", group)
+		}
+		if group == "job-seekers" {
+			if result.Properties["correction_history"] == nil {
+				t.Fatal("final job seeker rejection is missing correction_history")
+			}
+		} else if !strings.Contains(op.Description, `{"status":"rejected"}`) {
+			t.Fatalf("missing final rejection example for %s", group)
 		}
 	}
 }

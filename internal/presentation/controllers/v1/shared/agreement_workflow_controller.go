@@ -59,7 +59,7 @@ func (c *WorkAgreementController) workflowResource(ctx *gin.Context, project fun
 }
 
 // @Summary Propose a new agreement version
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -74,7 +74,7 @@ func (c *WorkAgreementController) ProposeChange(ctx *gin.Context) {
 }
 
 // @Summary Decide an agreement change request
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -90,7 +90,7 @@ func (c *WorkAgreementController) DecideChange(ctx *gin.Context) {
 }
 
 // @Summary Submit a delivery version as the job seeker
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -105,7 +105,7 @@ func (c *WorkAgreementController) SubmitDelivery(ctx *gin.Context) {
 }
 
 // @Summary Record an onsite or external delivery
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -120,7 +120,7 @@ func (c *WorkAgreementController) RecordReceipt(ctx *gin.Context) {
 }
 
 // @Summary Approve, request revisions, or reject a delivery
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -136,7 +136,7 @@ func (c *WorkAgreementController) DecideDelivery(ctx *gin.Context) {
 }
 
 // @Summary Cancel the agreement as the job seeker after the payment deadline
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -155,7 +155,7 @@ func (c *WorkAgreementController) CancelBySeeker(ctx *gin.Context) {
 }
 
 // @Summary Report an agreement problem
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -170,7 +170,7 @@ func (c *WorkAgreementController) ReportProblem(ctx *gin.Context) {
 }
 
 // @Summary Open a dispute
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -200,7 +200,7 @@ func (c *WorkAgreementController) DecideDispute(ctx *gin.Context) {
 }
 
 // @Summary Record an externally verified settlement, payout, or refund
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -215,7 +215,7 @@ func (c *WorkAgreementController) RecordSettlement(ctx *gin.Context) {
 }
 
 // @Summary Rate the other party after completion
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -230,7 +230,7 @@ func (c *WorkAgreementController) RateAgreement(ctx *gin.Context) {
 }
 
 // @Summary List agreement change requests
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -242,7 +242,7 @@ func (c *WorkAgreementController) ChangeRequests(ctx *gin.Context) {
 }
 
 // @Summary List agreement versions
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -254,7 +254,7 @@ func (c *WorkAgreementController) Versions(ctx *gin.Context) {
 }
 
 // @Summary List agreement delivery versions
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -266,7 +266,7 @@ func (c *WorkAgreementController) Deliveries(ctx *gin.Context) {
 }
 
 // @Summary List reports for an agreement
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -278,7 +278,7 @@ func (c *WorkAgreementController) Reports(ctx *gin.Context) {
 }
 
 // @Summary Get the current settlement
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -290,7 +290,7 @@ func (c *WorkAgreementController) Settlement(ctx *gin.Context) {
 }
 
 // @Summary List agreement ratings
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -302,7 +302,7 @@ func (c *WorkAgreementController) Ratings(ctx *gin.Context) {
 }
 
 // @Summary Get the current dispute
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -314,7 +314,7 @@ func (c *WorkAgreementController) Disputes(ctx *gin.Context) {
 }
 
 // @Summary Get an internship payment schedule
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -331,7 +331,7 @@ func (c *WorkAgreementController) PaymentSchedule(ctx *gin.Context) {
 }
 
 // @Summary Create checkout for an internship installment
-// @Tags Work agreements
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -353,8 +353,8 @@ func (c *WorkAgreementController) PayInstallment(ctx *gin.Context) {
 	respondJobApplication(ctx, http.StatusOK, payment, err)
 }
 
-// @Summary Create checkout for the difference on an approved work agreement change
-// @Tags Work agreements
+// @Summary Create checkout for the difference on an approved internship agreement change
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -425,8 +425,8 @@ func (c *WorkAgreementController) submitDelivery(ctx *gin.Context, op entities.A
 	respondJobApplication(ctx, http.StatusCreated, delivery, err)
 }
 
-// @Summary Get a private delivery attachment download URL
-// @Tags Work agreements
+// @Summary Get a private internship or historical work attachment download URL
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)

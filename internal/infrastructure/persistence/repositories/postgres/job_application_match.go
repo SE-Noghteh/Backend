@@ -13,6 +13,7 @@ func applicantMatchJoin() string {
 			SELECT matching.skills, ` + passportEmployerScore + ` AS rating
 			FROM work_agreements AS a
 			LEFT JOIN agreement_workflows AS w ON w.contract_id = a.id
+			LEFT JOIN work_collaborations AS work ON work.contract_id = a.id
 			CROSS JOIN LATERAL (
 				SELECT array_agg(required_skills.name) AS skills
 				FROM required_skills

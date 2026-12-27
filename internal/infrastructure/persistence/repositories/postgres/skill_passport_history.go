@@ -27,10 +27,11 @@ func passportHistory(db *gorm.DB, seeker uint64) *gorm.DB {
 type passportCollaborationRow struct {
 	entities.PassportProject
 	entities.PassportEmployer
-	StartsAt time.Time
-	EndsAt   *time.Time
-	Terms    json.RawMessage
-	State    entities.AgreementWorkflow `gorm:"serializer:json"`
+	StartsAt  time.Time
+	EndsAt    *time.Time
+	Terms     json.RawMessage
+	State     entities.AgreementWorkflow `gorm:"serializer:json"`
+	WorkState entities.WorkCollaboration `gorm:"serializer:json"`
 }
 
 func (r *SkillPassportRepository) Collaborations(ctx context.Context, seeker uint64, limit, offset int) (*entities.PassportCollaborationPage, error) {
@@ -41,7 +42,7 @@ func (r *SkillPassportRepository) Collaborations(ctx context.Context, seeker uin
 		if err := query.Session(&gorm.Session{}).Count(&page.Total).Error; err != nil {
 			return err
 		}
-		return query.Select(passportProjectColumns + ", " + passportEmployerColumns + ", a.starts_at, a.ends_at, a.terms, w.state").
+		return query.Select(passportProjectColumns + ", " + passportEmployerColumns + ", a.starts_at, a.ends_at, a.terms, w.state, work.state AS work_state").
 			Order("a.starts_at DESC, a.id DESC").Limit(limit).Offset(offset).Scan(&rows).Error
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -84,6 +85,16 @@ func (row passportCollaborationRow) collaboration() (entities.PassportCollaborat
 			item.DeliveredOn = delivery.ReceivedOn
 			if item.DeliveredOn == "" && !delivery.CreatedAt.IsZero() {
 				item.DeliveredOn = day(delivery.CreatedAt)
+			}
+		}
+	}
+	for _, version := range row.WorkState.Deliveries {
+		for _, submission := range version.Submissions {
+			switch submission.Decision {
+			case "request_correction":
+				item.RevisionCount++
+			case "approve":
+				item.DeliveredOn = day(submission.SubmittedAt)
 			}
 		}
 	}

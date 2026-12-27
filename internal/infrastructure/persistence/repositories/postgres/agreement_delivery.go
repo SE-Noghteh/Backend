@@ -125,7 +125,7 @@ func rateAgreement(actor entities.AgreementActor, row *models.WorkAgreementRow, 
 		return nil, domainerrors.ErrAgreementConflict
 	}
 	for _, rating := range flow.Ratings {
-		if rating.Role == actor.Role {
+		if sameAgreementSide(rating.Role, actor.Role) {
 			return nil, domainerrors.ErrAgreementConflict
 		}
 	}

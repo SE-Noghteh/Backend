@@ -24,6 +24,8 @@ type EmployerJobPostingService interface {
 	UnsaveOpportunity(context.Context, uint64, uint64) error
 	GetOpportunity(context.Context, uint64) (*OpportunityDetail, error)
 	Create(context.Context, string, string, SaveJobPosting, []ports.UploadFile) (*entities.JobPostingPublication, error)
+	CreateWorkDraft(context.Context, string, SaveJobPosting, []ports.UploadFile) (*entities.JobPosting, error)
+	PublishWorkDraft(context.Context, string, uint64) (*entities.JobPostingPublication, error)
 	ListOwned(context.Context, string, entities.EmployerPostingFilters) (*entities.EmployerPostingPage, error)
 	Get(context.Context, string, uint64, entities.JobPostingType) (*JobPostingReview, error)
 	Update(context.Context, string, uint64, SaveJobPosting) error

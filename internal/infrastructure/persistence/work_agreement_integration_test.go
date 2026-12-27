@@ -1,12 +1,16 @@
 package persistence_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +21,9 @@ import (
 	"zedlancer/backend/internal/domain/ports"
 	"zedlancer/backend/internal/domain/valueobjects"
 	"zedlancer/backend/internal/infrastructure/persistence/models"
+	"zedlancer/backend/internal/infrastructure/persistence/repositories/postgres"
 	"zedlancer/backend/internal/infrastructure/security"
+	"zedlancer/backend/internal/presentation/controllers/v1/shared"
 )
 
 type testWorkGateway struct {
@@ -135,227 +141,318 @@ func checkWorkAgreementFlow(t *testing.T, tx *gorm.DB, router http.Handler, toke
 		}
 		return result
 	}
-	change := func(group, kind string, id uint64, body, auth string, status int) {
-		t.Helper()
-		call("PUT", fmt.Sprintf("/v1/%s/%d/%s", group, id, kind), body, auth, status, nil)
+	today := now.In(entities.AgreementTimeZone()).Format(time.DateOnly)
+	end := details.DeliveryDeadline
+	const total int64 = 10001
+	terms := fmt.Sprintf(`{"amount_toman":%d,"start_date":%q,"delivery_deadline":%q}`, total, today, end)
+	versions := fmt.Sprintf(`[
+		{"title":"Draft","description":"Draft layouts","delivery_date":%q,"payment_percent":33},
+		{"title":"Design","description":"Design files and review","delivery_date":%q,"payment_percent":33},
+		{"title":"Final","description":"Final files and documentation","delivery_date":%q,"payment_percent":34}]`, end, end, end)
+	plan := func(base int, versions string) string {
+		return fmt.Sprintf(`{"base_revision":%d,"versions":%s}`, base, versions)
 	}
-	apply(posting.ID, seeker(23, nil), 403)
-	first, second := apply(posting.ID, minor, 201), apply(posting.ID, adult, 201)
-	selected := selectApplicant(first.ID, 200)
-	if selected.ContractID == 0 || selected.ContractStatus != entities.AwaitingSeekerApproval {
+	sign := func(revision int) string {
+		return fmt.Sprintf(`{"revision":%d,"accepted":true}`, revision)
+	}
+
+	apply(posting.ID, seeker(23, nil), http.StatusForbidden)
+	first, second := apply(posting.ID, minor, http.StatusCreated), apply(posting.ID, adult, http.StatusCreated)
+	selected := selectApplicant(first.ID, http.StatusOK)
+	var ticketChoices entities.TicketOptionsPage
+	call("GET", "/v1/tickets/options/collaboration", "", minor, http.StatusOK, &ticketChoices)
+	if !slices.ContainsFunc(ticketChoices.Options, func(option entities.TicketReferenceOption) bool {
+		return option.Kind == entities.TicketAgreement && option.ID == selected.ContractID
+	}) {
+		t.Fatalf("agreement under negotiation is missing from ticket options: %+v", ticketChoices)
+	}
+	if selected.ContractID == 0 || selected.ContractStatus != entities.AwaitingWorkTerms {
 		t.Fatalf("selection: %+v", selected)
 	}
-	selectApplicant(second.ID, 409)
-	third := apply(posting.ID, other, 201)
-	waiting := apply(posting.ID, seeker(21, nil), 201)
-	call("GET", fmt.Sprintf("/v1/contracts/%d", selected.ContractID), "", other, 404, nil)
-	contract(selected.ContractID, minor, entities.AwaitingSeekerApproval)
-	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"approve"}`, minor, 200)
+	selectApplicant(second.ID, http.StatusConflict)
+	workPath := func(auth string) string {
+		group := "job-seekers"
+		switch auth {
+		case employer:
+			group = "employer"
+		case parent:
+			group = "parents"
+		case admin:
+			group = "admin"
+		}
+		return fmt.Sprintf("/v1/%s/work-agreements/%d", group, selected.ContractID)
+	}
+	collaborationPath := func(auth string) string {
+		return strings.Replace(workPath(auth), "/work-agreements/", "/work-collaborations/", 1)
+	}
+
+	contractPath := fmt.Sprintf("/v1/contracts/%d", selected.ContractID)
+	put := func(path, body, auth string, status int) {
+		t.Helper()
+		call(http.MethodPut, workPath(auth)+path, body, auth, status, nil)
+	}
+	call(http.MethodGet, contractPath, "", other, http.StatusNotFound, nil)
+	var draft map[string]json.RawMessage
+	call(http.MethodGet, workPath(employer), "", employer, http.StatusOK, &draft)
+	var actions []shared.WorkActionResponse
+	if err := json.Unmarshal(draft["actions"], &actions); err != nil || len(draft) != 5 ||
+		len(actions) != 2 || actions[0].Method != http.MethodPut || actions[0].Path != workPath(employer)+"/terms" {
+		t.Fatalf("unexpected employer draft response: %+v, actions %+v (%v)", draft, actions, err)
+	}
+	var seekerDraft shared.WorkAgreementResponse
+	call(http.MethodGet, workPath(minor), "", minor, http.StatusOK, &seekerDraft)
+	if seekerDraft.Chat == nil || seekerDraft.Chat.WebSocketPath != workPath(minor)+"/chat/ws" {
+		t.Fatalf("chat unavailable at applicant selection: %+v", seekerDraft.Chat)
+	}
+	if seekerDraft.Actions == nil || len(seekerDraft.Actions) != 0 {
+		t.Fatalf("job seeker should have no action before terms are submitted: %+v", seekerDraft.Actions)
+	}
+	call(http.MethodGet, workPath(employer), "", minor, http.StatusUnauthorized, nil)
+	call(http.MethodGet, workPath(minor), "", employer, http.StatusUnauthorized, nil)
+	call(http.MethodGet, workPath(other), "", other, http.StatusNotFound, nil)
+	call(http.MethodGet, collaborationPath(employer), "", employer, http.StatusNotFound, nil)
+	call(http.MethodGet, collaborationPath(minor)+"/ratings", "", minor, http.StatusNotFound, nil)
+	call(http.MethodPut, fmt.Sprintf("/v1/work-agreements/%d/terms", selected.ContractID), terms, employer, http.StatusNotFound, nil)
+	call(http.MethodPut, workPath(employer)+"/terms", terms, minor, http.StatusUnauthorized, nil)
+	var workList []shared.WorkAgreementSummaryResponse
+	call(http.MethodGet, "/v1/job-seekers/work-agreements?status=awaiting_work_terms", "", minor, http.StatusOK, &workList)
+	if len(workList) != 1 || workList[0].ID != selected.ContractID {
+		t.Fatalf("work list did not include the selected applicant's agreement: %+v", workList)
+	}
+	checkClosedChat := checkWorkChatAfterSelection(t, router, call, workPath, employer, minor, other, parent)
+	put("/delivery-plan", plan(0, versions), employer, http.StatusConflict)
+	put("/terms", terms, employer, http.StatusOK)
+	agreement := contract(selected.ContractID, minor, entities.AwaitingWorkTermsApproval)
+	if agreement.Work == nil || !agreement.RequiresParentApproval || agreement.Work.Terms.AmountToman != total ||
+		agreement.Work.Terms.ReleaseMode != entities.WorkReleasePerVersion {
+		t.Fatalf("work terms did not include the parent requirement and agreed amount: %+v", agreement)
+	}
+	put("/terms", terms, employer, http.StatusConflict)
+	call(http.MethodPut, fmt.Sprintf("/v1/job-seekers/contracts/%d/decision", selected.ContractID), `{"decision":"approve"}`, minor, http.StatusNotFound, nil)
+	call(http.MethodGet, contractPath+"/versions", "", employer, http.StatusNotFound, nil)
+	put("/terms/approval", "", minor, http.StatusOK)
+	contract(selected.ContractID, minor, entities.AwaitingWorkPlan)
+	put("/delivery-plan", plan(0, "[]"), employer, http.StatusBadRequest)
+	put("/delivery-plan", plan(0, strings.Replace(versions, "34", "35", 1)), employer, http.StatusBadRequest)
+	put("/delivery-plan", plan(0, versions), employer, http.StatusOK)
+	put("/delivery-plan/review", `{"revision":1,"decision":"request_changes","comments":[{"version":4,"comment":"Unknown version"}]}`, minor, http.StatusBadRequest)
+	put("/delivery-plan/review", `{"revision":1,"decision":"request_changes","comments":[{"version":2,"comment":"Include source files"}]}`, minor, http.StatusOK)
+	review := contract(selected.ContractID, employer, entities.AwaitingWorkPlan)
+	if comments := review.Work.DeliveryPlans[0].Comments; len(comments) != 1 || comments[0].Version != 2 {
+		t.Fatalf("missing whole-version comment: %+v", comments)
+	}
+	put("/delivery-plan", plan(0, versions), employer, http.StatusConflict)
+	put("/delivery-plan", plan(1, strings.Replace(versions, "Design files and review", "Design source files and review", 1)), employer, http.StatusOK)
+	put("/delivery-plan/review", `{"revision":1,"decision":"approve"}`, minor, http.StatusConflict)
+	put("/delivery-plan/review", `{"revision":2,"decision":"approve"}`, minor, http.StatusOK)
+	put("/final-approval", sign(1), employer, http.StatusConflict)
+	put("/final-approval", sign(2), employer, http.StatusOK)
+	oneSignature := contract(selected.ContractID, minor, entities.AwaitingWorkFinalApproval)
+	if oneSignature.Work.EmployerApprovedAt == nil || oneSignature.Work.JobSeekerApprovedAt != nil || oneSignature.FundedAt != nil {
+		t.Fatalf("final signature state: %+v", oneSignature.Work)
+	}
+	put("/final-approval", sign(2), minor, http.StatusOK)
 	contract(selected.ContractID, parent, entities.AwaitingParentApproval)
+	call(http.MethodGet, collaborationPath(employer), "", employer, http.StatusNotFound, nil)
 	var pending []entities.WorkAgreement
-	call("GET", "/v1/parents/contract-approvals?status=pending", "", parent, 200, &pending)
+	call(http.MethodGet, "/v1/parents/contract-approvals?status=pending", "", parent, http.StatusOK, &pending)
 	if len(pending) != 1 || pending[0].ID != selected.ContractID {
 		t.Fatalf("parent queue: %+v", pending)
 	}
-	change("employer/contracts", "cancellation", selected.ContractID, "", employer, 409)
-	change("parents/contract-approvals", "decision", selected.ContractID, `{"decision":"reject","reason":"Schedule"}`, parent, 200)
-	contract(selected.ContractID, minor, entities.AgreementParentRejected)
-	selected = selectApplicant(second.ID, 200)
-	change("employer/contracts", "cancellation", selected.ContractID, "", employer, 200)
-	contract(selected.ContractID, adult, entities.AgreementCancelled)
-	selected = selectApplicant(third.ID, 200)
-	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"approve"}`, other, 200)
-	contract(selected.ContractID, admin, entities.AwaitingEmployerPayment)
+	if err := tx.Exec(`INSERT INTO employer_wallets (employer_id, balance_toman) VALUES (?, 0)
+		ON CONFLICT (employer_id) DO UPDATE SET balance_toman = 0`, employerID).Error; err != nil {
+		t.Fatal(err)
+	}
+	gatewayCalls := gateway.created
+	put("/parent-decision", `{"revision":2,"decision":"approve"}`, parent, http.StatusOK)
+	var agreed shared.WorkAgreementResponse
+	call(http.MethodGet, workPath(employer), "", employer, http.StatusOK, &agreed)
+	if agreed.CollaborationPath != collaborationPath(employer) || len(agreed.Actions) != 0 {
+		t.Fatalf("approved agreement did not link to the collaboration: %+v", agreed)
+	}
+	var funding shared.WorkCollaborationResponse
+	call(http.MethodGet, agreed.CollaborationPath, "", employer, http.StatusOK, &funding)
+	if funding.Funding == nil || funding.Funding.ShortfallToman != total || len(funding.Actions) != 1 ||
+		funding.Actions[0].Path != collaborationPath(employer)+"/wallet/top-up" {
+		t.Fatalf("incorrect collaboration funding response: %+v", funding)
+	}
+	call(http.MethodGet, "/v1/job-seekers/work-collaborations", "", minor, http.StatusOK, &workList)
+	if len(workList) != 1 || workList[0].ID != selected.ContractID {
+		t.Fatalf("approved contract missing from collaborations: %+v", workList)
+	}
+	call(http.MethodGet, "/v1/job-seekers/work-agreements", "", minor, http.StatusOK, &workList)
+	if len(workList) != 0 {
+		t.Fatalf("collaboration listed among negotiations: %+v", workList)
+	}
+	put("/final-approval", sign(2), employer, http.StatusConflict)
 
-	pay := func(key string, want int) entities.WorkPayment {
+	unfunded := contract(selected.ContractID, employer, entities.AwaitingWorkFunding)
+	if unfunded.Work.FundingShortfallToman == nil || *unfunded.Work.FundingShortfallToman != total || unfunded.HeldAmountToman != 0 {
+		t.Fatalf("incorrect funding shortfall: %+v", unfunded)
+	}
+	req, resp := newAgreementPaymentRequest(fmt.Sprintf("/v1/employer/contracts/%d/payments", selected.ContractID), employer, "old-payment")
+	router.ServeHTTP(resp, req)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("legacy work checkout is available: %d %s", resp.Code, resp.Body)
+	}
+	topUp := func(key string, amount int64, status int) {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/v1/employer/contracts/%d/payments", selected.ContractID), nil)
+		req := httptest.NewRequest(http.MethodPost, collaborationPath(employer)+"/wallet/top-up", strings.NewReader(fmt.Sprintf(`{"amount_toman":%d}`, amount)))
+		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", employer)
 		req.Header.Set("Idempotency-Key", key)
 		resp := httptest.NewRecorder()
 		router.ServeHTTP(resp, req)
-		var payment entities.WorkPayment
-		if resp.Code != want || json.Unmarshal(resp.Body.Bytes(), &payment) != nil {
-			t.Fatalf("checkout: %d %s", resp.Code, resp.Body)
+		if resp.Code != status {
+			t.Fatalf("top-up %s: %d %s", key, resp.Code, resp.Body)
 		}
-		return payment
 	}
-	payment := pay("first-attempt", 200)
-	if payment.ID == "" || payment.AmountToman != details.BudgetToman || gateway.amount != details.BudgetToman ||
-		pay("first-attempt", 200).ID != payment.ID || gateway.created != 1 {
-		t.Fatalf("idempotent checkout: %+v", payment)
+	topUp("partial", 1, http.StatusOK)
+	topUp("partial", 1, http.StatusOK)
+	topUp("partial", 2, http.StatusConflict)
+	topUp("reserve", 0, http.StatusOK)
+	if err := tx.Model(&models.EmployerWalletModel{}).Where("employer_id = ?", employerID).Update("balance_toman", total).Error; err != nil {
+		t.Fatal(err)
 	}
-	pay("parallel-attempt", 409)
-	callback := fmt.Sprintf(`{"payment_id":%q}`, payment.ID)
-	gateway.result = ports.VerifiedWorkPayment{Status: "failed"}
-	call("POST", "/v1/payments/callback/gateway", callback, "", 200, nil)
-	payment = pay("second-attempt", 200)
-	gateway.result = ports.VerifiedWorkPayment{Status: "paid", AmountToman: details.BudgetToman, PaidAt: time.Now().Add(-time.Second), Reference: "test-payment-" + payment.ID}
-	callback = fmt.Sprintf(`{"payment_id":%q}`, payment.ID)
-	for range 2 {
-		call("POST", "/v1/payments/callback/gateway", callback, "", 200, nil)
+	topUp("reserve", 0, http.StatusOK)
+	topUp("reserve", 0, http.StatusOK)
+	funded := contract(selected.ContractID, employer, entities.AgreementInProgress)
+	if funded.HeldAmountToman != total || funded.PaymentStatus != entities.PaymentHeld || funded.Work.CurrentVersion != 1 ||
+		funded.Work.WalletBalanceToman == nil || *funded.Work.WalletBalanceToman != 0 || gateway.created != gatewayCalls {
+		t.Fatalf("work must debit the wallet once and bypass checkout: %+v", funded)
 	}
 	var closed entities.JobApplication
-	if err := tx.Table("job_applications").Take(&closed, waiting.ID).Error; err != nil ||
+	if err := tx.Table("job_applications").Take(&closed, second.ID).Error; err != nil ||
 		closed.Status != entities.JobApplicationClosed || closed.ClosedReason != "posting_filled" {
 		t.Fatalf("remaining application was not closed: %+v (%v)", closed, err)
 	}
-	funded := contract(selected.ContractID, employer, entities.AgreementScheduled)
-	if funded.HeldAmountToman != details.BudgetToman || funded.PaymentStatus != entities.PaymentHeld {
-		t.Fatalf("funding: %+v", funded)
-	}
-	apply(posting.ID, seeker(21, nil), 409)
-	var public entities.PublishedOpportunity
-	call("GET", fmt.Sprintf("/v1/opportunities/%d", posting.ID), "", "", 200, &public)
-	if public.AcceptingApplications || public.Status != "closed" {
-		t.Fatalf("funded posting remained open: %+v", public)
-	}
-	if err := tx.Model(&models.WorkAgreementRow{}).Where("id = ?", funded.ID).Update("starts_at", now.Add(-time.Hour)).Error; err != nil {
-		t.Fatal(err)
-	}
-	contract(selected.ContractID, other, entities.AgreementInProgress)
 
-	// A rejection releases the place even after the application's submission window closes.
-	posting = post()
-	first, second = apply(posting.ID, adult, 201), apply(posting.ID, minor, 201)
-	selected = selectApplicant(first.ID, 200)
-	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"reject"}`, adult, 200)
-	if err := tx.Model(&posting).Update("details", gorm.Expr("jsonb_set(details, '{apply_deadline}', to_jsonb(?::text))", now.AddDate(0, 0, -2).Format(time.DateOnly))).Error; err != nil {
-		t.Fatal(err)
+	attemptPath := func(version, attempt int) string {
+		return fmt.Sprintf("/versions/%d/submissions/%d", version, attempt)
 	}
-	apply(posting.ID, other, 409)
-	selected = selectApplicant(second.ID, 200)
-	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"approve"}`, minor, 200)
-	change("parents/contract-approvals", "decision", selected.ContractID, `{"decision":"approve"}`, parent, 200)
-	contract(selected.ContractID, parent, entities.AwaitingEmployerPayment)
-	payment = pay("wrong-amount", 200)
-	gateway.result = ports.VerifiedWorkPayment{Status: "paid", AmountToman: details.BudgetToman - 1, PaidAt: time.Now().Add(-time.Second), Reference: "mismatch-" + payment.ID}
-	callback = fmt.Sprintf(`{"payment_id":%q}`, payment.ID)
-	call("POST", "/v1/payments/callback/gateway", callback, "", 200, nil)
-	unfunded := contract(selected.ContractID, employer, entities.AwaitingEmployerPayment)
-	if unfunded.PaymentStatus != entities.PaymentReconciliation || unfunded.HeldAmountToman != 0 {
-		t.Fatalf("mismatched payment: %+v", unfunded)
+	upload := func(version, attempt int, status int) {
+		t.Helper()
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		file, err := writer.CreateFormFile("attachments", "result.pdf")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write([]byte("%PDF-1.7\nWork evidence")); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPut, collaborationPath(minor)+attemptPath(version, attempt), &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		req.Header.Set("Authorization", minor)
+		resp := httptest.NewRecorder()
+		router.ServeHTTP(resp, req)
+		if resp.Code != status || strings.Contains(resp.Body.String(), "contracts/") {
+			t.Fatalf("upload %d/%d: %d %s", version, attempt, resp.Code, resp.Body)
+		}
 	}
-	pay("blocked-after-mismatch", 409)
-	if err := tx.Model(&models.WorkAgreementRow{}).Where("id = ?", selected.ContractID).
-		Update("starts_at", time.Now().Add(-time.Minute)).Error; err != nil {
-		t.Fatal(err)
+	const approve = `{"decision":"approve"}`
+	reviewVersion := func(path, body, auth string, status int) {
+		t.Helper()
+		call(http.MethodPut, collaborationPath(auth)+path, body, auth, status, nil)
 	}
-	contract(selected.ContractID, employer, entities.AgreementExpired)
+	call(http.MethodPut, workPath(employer)+attemptPath(1, 1)+"/review", approve, employer, http.StatusNotFound, nil)
+	call(http.MethodGet, workPath(minor)+"/ratings", "", minor, http.StatusNotFound, nil)
+	call(http.MethodPost, collaborationPath(minor)+"/ratings", `{"score":5}`, minor, http.StatusConflict, nil)
+	upload(2, 1, http.StatusConflict)
+	upload(1, 1, http.StatusCreated)
+	upload(1, 1, http.StatusConflict)
+	var submitted shared.WorkCollaborationResponse
+	call(http.MethodGet, collaborationPath(employer), "", employer, http.StatusOK, &submitted)
+	if len(submitted.Actions) != 1 || submitted.Actions[0].Path != collaborationPath(employer)+attemptPath(1, 1)+"/review" {
+		t.Fatalf("missing submission review action: %+v", submitted.Actions)
+	}
+	attachments := submitted.Deliveries[0].Submission.Attachments
+	if len(attachments) != 1 || attachments[0].ID != 1 || attachments[0].Name != "result.pdf" ||
+		attachments[0].DownloadPath != collaborationPath(employer)+attemptPath(1, 1)+"/attachments/1" {
+		t.Fatalf("missing downloadable attachment: %+v", attachments)
+	}
+	evidence := attachments[0].DownloadPath
+	call(http.MethodGet, evidence, "", employer, http.StatusOK, nil)
+	call(http.MethodGet, collaborationPath(other)+attemptPath(1, 1)+"/attachments/1", "", other, http.StatusNotFound, nil)
+	call(http.MethodGet, evidence, "", parent, http.StatusUnauthorized, nil)
+	reviewVersion(attemptPath(1, 1)+"/review", `{"decision":"request_correction"}`, employer, http.StatusBadRequest)
+	reviewVersion(attemptPath(1, 1)+"/review", `{"decision":"request_correction","comment":"Fix cropping"}`, employer, http.StatusOK)
+	correction := contract(selected.ContractID, minor, entities.AgreementInProgress)
+	if correction.Work.NextAttempt != 2 || correction.Work.ReleasedToman != 0 || correction.HeldAmountToman != total {
+		t.Fatalf("corrections must leave the full amount held: %+v", correction)
+	}
+	upload(1, 2, http.StatusCreated)
+	reviewVersion(attemptPath(1, 1)+"/review", approve, employer, http.StatusConflict)
+	reviewVersion(attemptPath(1, 2)+"/review", approve, employer, http.StatusOK)
+	firstPaid := contract(selected.ContractID, minor, entities.AgreementInProgress)
+	if firstPaid.Work.CurrentVersion != 2 || firstPaid.Work.ReleasedToman != 3300 ||
+		firstPaid.Work.WalletBalanceToman == nil || *firstPaid.Work.WalletBalanceToman != 3300 || firstPaid.HeldAmountToman != total-3300 {
+		t.Fatalf("first version payment: %+v", firstPaid)
+	}
+	reviewVersion(attemptPath(1, 2)+"/review", approve, employer, http.StatusConflict)
+	upload(2, 1, http.StatusCreated)
+	reviewVersion(attemptPath(2, 1)+"/review", approve, employer, http.StatusOK)
+	upload(3, 1, http.StatusCreated)
+	checkClosedChat(func() {
+		reviewVersion(attemptPath(3, 1)+"/review", approve, employer, http.StatusOK)
+	})
+	completed := contract(selected.ContractID, minor, entities.AgreementCompleted)
+	if completed.HeldAmountToman != 0 || completed.PaymentStatus != entities.PaymentReleased || completed.Work.ReleasedToman != total ||
+		completed.Work.Deliveries[2].ReleasedToman != 3401 || *completed.Work.WalletBalanceToman != total || completed.Work.CompletedAt == nil {
+		t.Fatalf("final settlement: %+v", completed)
+	}
+	reviewVersion(attemptPath(3, 1)+"/review", approve, employer, http.StatusConflict)
+	call(http.MethodPost, collaborationPath(minor)+"/ratings", `{"score":6}`, minor, http.StatusBadRequest, nil)
+	call(http.MethodPost, collaborationPath(minor)+"/ratings", `{"score":5,"comment":"Great collaboration"}`, minor, http.StatusOK, nil)
+	call(http.MethodPost, collaborationPath(employer)+"/ratings", `{"score":4,"comment":"Good delivery"}`, employer, http.StatusOK, nil)
+	call(http.MethodPost, collaborationPath(minor)+"/ratings", `{"score":3}`, minor, http.StatusConflict, nil)
+	var ratings []entities.AgreementRating
+	call(http.MethodGet, collaborationPath(admin)+"/ratings", "", admin, http.StatusOK, &ratings)
+	if len(ratings) != 2 || ratings[1].Comment != "Good delivery" {
+		t.Fatalf("admin ratings: %+v", ratings)
+	}
 
-	posting = post()
-	first, waiting = apply(posting.ID, adult, 201), apply(posting.ID, other, 201)
-	selected = selectApplicant(first.ID, 200)
-	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"approve"}`, adult, 200)
-	gateway.offline = true
-	pay("reserved-while-offline", 503)
-	checkoutCalls := gateway.created
-	gateway.simulate = true
-	simulated := pay("local-test", 200)
-	if simulated.Status != entities.PaymentSimulated || simulated.PaymentURL != "" || simulated.PaidAt != nil ||
-		pay("another-local-key", 200).ID != simulated.ID || gateway.created != checkoutCalls {
-		t.Fatalf("unexpected simulated payment: %+v", simulated)
-	}
-	scheduled := contract(selected.ContractID, employer, entities.AgreementScheduled)
-	if scheduled.PaymentStatus != entities.PaymentSimulated || scheduled.HeldAmountToman != 0 || scheduled.FundedAt != nil {
-		t.Fatalf("simulation recorded real funds: %+v", scheduled)
-	}
-	closed = entities.JobApplication{}
-	if err := tx.Table("job_applications").Take(&closed, waiting.ID).Error; err != nil || closed.Status != entities.JobApplicationClosed {
-		t.Fatalf("pending application was not closed after simulation: %+v (%v)", closed, err)
-	}
-	gateway.simulate = false
-	pay("reserved-while-offline", 409)
-
-	const collaborations = "/v1/job-seekers/collaborations"
-	call("GET", collaborations, "", employer, http.StatusUnauthorized, nil)
-	call("GET", collaborations+"?tab=unknown", "", adult, http.StatusBadRequest, nil)
 	var page entities.JobSeekerCollaborationPage
-	call("GET", collaborations+"?tab=active&limit=1", "", adult, http.StatusOK, &page)
-	if page.Total != 1 || page.ActiveCount != 1 || len(page.Data) != 1 {
-		t.Fatalf("active collaborations: %+v", page)
+	call(http.MethodGet, "/v1/job-seekers/collaborations?tab=completed", "", minor, http.StatusOK, &page)
+	if len(page.Data) != 1 || page.Data[0].Progress.CompletedSteps != 6 || page.Data[0].OpportunityType != entities.WorkPosting {
+		t.Fatalf("completed collaboration card: %+v", page)
 	}
-	card := page.Data[0]
-	if card.ContractID != selected.ContractID || card.Status != entities.AgreementScheduled ||
-		card.Title != posting.Title || card.EmployerName != "Individual Employer" || card.DeliveryDeadline != details.DeliveryDeadline ||
-		card.OpportunityType != entities.WorkPosting || card.Progress.CompletedSteps != 3 || card.Progress.TotalSteps != 5 {
-		t.Fatalf("collaboration card: %+v", card)
+	passport := postgres.NewSkillPassportRepository(tx)
+	project, err := passport.Project(context.Background(), first.JobSeekerID, selected.ContractID)
+	if err != nil || len(project.Attachments) != 1 {
+		t.Fatalf("final evidence unavailable in the skill passport: %+v (%v)", project, err)
 	}
-	call("GET", collaborations+"?tab=cancelled&limit=1&offset=2", "", adult, http.StatusOK, &page)
-	if page.Total != 2 || page.ActiveCount != 1 || page.Data == nil || len(page.Data) != 0 {
-		t.Fatalf("cancelled collaborations: %+v", page)
+	history, err := passport.Collaborations(context.Background(), first.JobSeekerID, 10, 0)
+	if err != nil || len(history.Items) != 1 || history.Items[0].RevisionCount != 1 {
+		t.Fatalf("work history unavailable in the skill passport: %+v (%v)", history, err)
 	}
-	// The dashboard reads completed agreements once the completion flow records them.
-	if err := tx.Model(&models.WorkAgreementRow{}).Where("id = ?", selected.ContractID).Update("status", entities.AgreementCompleted).Error; err != nil {
-		t.Fatal(err)
-	}
-	call("GET", collaborations+"?tab=completed", "", adult, http.StatusOK, &page)
-	if page.Total != 1 || page.ActiveCount != 0 || len(page.Data) != 1 || page.Data[0].Progress.CompletedSteps != 5 {
-		t.Fatalf("completed collaborations: %+v", page)
+	reviews, err := passport.EmployerReviews(context.Background(), first.JobSeekerID, 10, 0)
+	if err != nil || len(reviews.Items) != 1 || reviews.Items[0].Score != 4 {
+		t.Fatalf("employer review unavailable in the skill passport: %+v (%v)", reviews, err)
 	}
 
-	checkFundedAgreementWorkflow(t, router, call, gateway, funded.ID, funded.AmountToman, employer, other, admin)
+	// An existing wallet balance funds a one-version agreement without a top-up.
+	posting = post()
+	single := apply(posting.ID, adult, http.StatusCreated)
+	selected = selectApplicant(single.ID, http.StatusOK)
+	put("/terms", fmt.Sprintf(`{"amount_toman":%d,"start_date":%q,"delivery_deadline":%q}`, total, startDate, end), employer, http.StatusOK)
+	put("/terms/approval", "", adult, http.StatusOK)
+	put("/delivery-plan", plan(0, fmt.Sprintf(`[{"title":"Final","description":"Final files","delivery_date":%q,"payment_percent":100}]`, end)), employer, http.StatusOK)
+	put("/delivery-plan/review", `{"revision":1,"decision":"approve"}`, adult, http.StatusOK)
+	put("/final-approval", sign(1), adult, http.StatusOK)
+	if err := tx.Model(&models.EmployerWalletModel{}).Where("employer_id = ?", employerID).Update("balance_toman", total).Error; err != nil {
+		t.Fatal(err)
+	}
+	var handoff shared.WorkAgreementResponse
+	call(http.MethodPut, workPath(employer)+"/final-approval", sign(1), employer, http.StatusOK, &handoff)
+	if handoff.CollaborationPath != collaborationPath(employer) || handoff.Status != entities.AgreementScheduled || len(handoff.Actions) != 0 {
+		t.Fatalf("final approval did not hand off to scheduled collaboration: %+v", handoff)
+	}
+	contract(selected.ContractID, adult, entities.AgreementScheduled)
 	checkInternshipAgreementWorkflow(t, tx, router, call, gateway, employerID, employer, adult, admin)
-	posting = post()
-	first, second = apply(posting.ID, adult, 201), apply(posting.ID, other, 201)
-	selected = selectApplicant(first.ID, 200)
-	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"approve"}`, adult, 200)
-	if err := tx.Model(&models.WorkAgreementRow{}).Where("id = ?", selected.ContractID).
-		Update("payment_deadline", now.Add(-time.Minute)).Error; err != nil {
-		t.Fatal(err)
-	}
-	pay("after-deadline", 409)
-	change("job-seekers/contracts", "cancellation", selected.ContractID, "", adult, 200)
-	contract(selected.ContractID, adult, entities.AgreementSeekerCancelled)
-	selectApplicant(second.ID, 200)
-
-	location, err := time.LoadLocation("Asia/Tehran")
-	if err != nil {
-		t.Fatal(err)
-	}
-	today := time.Now().In(location).Format(time.DateOnly)
-	posting = post()
-	sameDayPosting := fmt.Sprintf(`{"title":"Same-day project","description":"Deliver today","details":{
-		"category":"design","work_mode":"online","apply_deadline":%q,"start_date":%q,"delivery_deadline":%q,
-		"minimum_age":15,"maximum_age":22,"accept_under_18":true,"requires_parent_approval":true,"budget_toman":%d}}`,
-		today, today, today, details.BudgetToman)
-	call("PUT", fmt.Sprintf("/v1/employer/job-postings/%d", posting.ID), sameDayPosting, employer, 204, nil)
-	call("GET", fmt.Sprintf("/v1/opportunities/%d", posting.ID), "", "", 200, &public)
-	if public.Details.DeliveryDeadline != today || public.DurationDays != 1 {
-		t.Fatalf("same-day posting details: %+v", public)
-	}
-	sameDay := apply(posting.ID, minor, 201)
-	selected = selectApplicant(sameDay.ID, 200)
-	sameDayAgreement := contract(selected.ContractID, minor, entities.AwaitingSeekerApproval)
-	startOfDay := sameDayAgreement.StartsAt.In(location)
-	if startOfDay.Format(time.DateOnly) != today || sameDayAgreement.SeekerDecisionDeadline == nil ||
-		!sameDayAgreement.SeekerDecisionDeadline.Equal(startOfDay.AddDate(0, 0, 1)) {
-		t.Fatalf("same-day agreement dates: %+v", sameDayAgreement)
-	}
-	var tracked entities.JobSeekerJobApplication
-	call("GET", fmt.Sprintf("/v1/job-seekers/applications/%d", sameDay.ID), "", minor, 200, &tracked)
-	if tracked.ContractStatus != entities.AwaitingSeekerApproval {
-		t.Fatalf("same-day application contract status: %s", tracked.ContractStatus)
-	}
-	change("job-seekers/contracts", "decision", selected.ContractID, `{"decision":"approve"}`, minor, 200)
-	contract(selected.ContractID, parent, entities.AwaitingParentApproval)
-	change("parents/contract-approvals", "decision", selected.ContractID, `{"decision":"approve"}`, parent, 200)
-	contract(selected.ContractID, employer, entities.AwaitingEmployerPayment)
-	gateway.offline = false
-	payment = pay("same-day-payment", 200)
-	gateway.result = ports.VerifiedWorkPayment{Status: "paid", AmountToman: details.BudgetToman, PaidAt: time.Now(), Reference: "same-day-" + payment.ID}
-	call("POST", "/v1/payments/callback/gateway", fmt.Sprintf(`{"payment_id":%q}`, payment.ID), "", 200, nil)
-	inProgress := contract(selected.ContractID, employer, entities.AgreementInProgress)
-	if inProgress.DeliveryDeadline != today || inProgress.DeliveryOverdue {
-		t.Fatalf("same-day delivery deadline: %+v", inProgress)
-	}
-	var delivery entities.AgreementDelivery
-	call("POST", fmt.Sprintf("/v1/job-seekers/contracts/%d/deliveries", selected.ContractID),
-		`{"description":"Work delivered today"}`, minor, 201, &delivery)
-	call("PUT", fmt.Sprintf("/v1/employer/contracts/%d/deliveries/%d/decision", selected.ContractID, delivery.ID),
-		`{"decision":"approve"}`, employer, 200, nil)
-	call("POST", fmt.Sprintf("/v1/admin/contracts/%d/settlement", selected.ContractID),
-		fmt.Sprintf(`{"status":"completed","reference":"same-day-payout-%d","seeker_amount_toman":%d}`, selected.ContractID, details.BudgetToman),
-		admin, 200, nil)
-	contract(selected.ContractID, minor, entities.AgreementCompleted)
+	checkTicketFlow(t, router, call, posting.ID, completed.ID, minor, adult, employer, parent, admin)
+	checkPostingBasedWorkPlan(t, tx, call, employerID, employer, adult)
 }

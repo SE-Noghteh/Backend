@@ -52,6 +52,7 @@ func publicationQuote(balance int64) *entities.JobPostingPublicationQuote {
 }
 
 func (s *EmployerJobPostingService) Create(ctx context.Context, token, key string, in usecase.SaveJobPosting, files []ports.UploadFile) (*entities.JobPostingPublication, error) {
+	in.Details = normalizedPostingDetails(in.Details)
 	if err := validateJobPosting(in); err != nil {
 		return nil, err
 	}

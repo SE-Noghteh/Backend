@@ -28,13 +28,8 @@ func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, insta
 	if !agreement.Active {
 		return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
 	}
-	if installmentID == 0 && changeID == 0 {
-		cutoff := paymentCutoff(agreement)
-		if agreement.OpportunityType == entities.InternshipPosting || agreement.Status != entities.AwaitingEmployerPayment ||
-			!now.Before(cutoff) {
-			return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
-		}
-		return agreementPaymentTarget{amount: agreement.AmountToman, expiresAt: cutoff}, nil
+	if agreement.OpportunityType != entities.InternshipPosting || (installmentID == 0 && changeID == 0) {
+		return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
 	}
 	workflow, err := loadWorkflow(tx, agreement)
 	if err != nil {
@@ -95,10 +90,10 @@ func reserveAgreementPayment(tx *gorm.DB, employerID, agreementID, installmentID
 	if err != nil {
 		return nil, err
 	}
-	if agreement.EmployerID != employerID {
+	if agreement.EmployerID != employerID || agreement.OpportunityType != entities.InternshipPosting {
 		return nil, domainerrors.ErrAgreementNotFound
 	}
-	if installmentID == 0 && changeID == 0 && agreement.OpportunityType == entities.InternshipPosting {
+	if installmentID == 0 && changeID == 0 {
 		var first models.AgreementInstallmentRow
 		if err := tx.Where("contract_id = ? AND number = 1", agreement.ID).Take(&first).Error; err != nil {
 			return nil, err
@@ -280,9 +275,6 @@ func applyConfirmedPayment(tx *gorm.DB, row *models.WorkAgreementRow, target agr
 		}
 		return tx.Save(target.workflow).Error
 	}
-	if target.installment == nil {
-		return schedulePaidAgreement(tx, row, now)
-	}
 	target.installment.FundingStatus = "held"
 	if simulated {
 		target.installment.FundingStatus = "simulated"
@@ -309,6 +301,10 @@ func schedulePaidAgreement(tx *gorm.DB, agreement *models.WorkAgreementRow, now 
 	if err := tx.Save(agreement).Error; err != nil {
 		return err
 	}
+	return selectAgreementApplicant(tx, agreement, now)
+}
+
+func selectAgreementApplicant(tx *gorm.DB, agreement *models.WorkAgreementRow, now time.Time) error {
 	if err := tx.Model(&models.JobPostingModel{}).Where("id = ?", agreement.JobPostingID).Update("status", "closed").Error; err != nil {
 		return err
 	}

@@ -205,12 +205,30 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 				submit := func(attempt int, data string, fileFields ...string) *httptest.ResponseRecorder {
 					return submitForm(attempt, url.Values{"data": {data}}, fileFields...)
 				}
+				assertHistory := func(history []valueobjects.SignupCorrectionReview, count int) {
+					t.Helper()
+					if len(history) != count {
+						t.Fatalf("got %d correction reviews, want %d", len(history), count)
+					}
+					for round, entry := range history {
+						wantMessage := fmt.Sprintf("Replace this value in round %d", round)
+						if entry.CorrectionAttempts != round || entry.ReviewedAt == nil || entry.ReviewMessage == "" ||
+							len(entry.FieldIssues) != 1 || entry.FieldIssues[0].Field != fixture.field || entry.FieldIssues[0].Message != wantMessage {
+							t.Fatalf("unexpected correction review: %+v", entry)
+						}
+					}
+				}
 				assertStatus := func(want string, attempts int, issues int) {
 					t.Helper()
 					status := readStatus()
 					if status.Status != want || status.CorrectionAttempts != attempts || status.CorrectionsRemaining != 5-attempts || len(status.FieldIssues) != issues {
 						t.Fatalf("unexpected status: %+v", status)
 					}
+					count := attempts
+					if want == "needs_correction" || want == "rejected" {
+						count++
+					}
+					assertHistory(status.CorrectionHistory, count)
 				}
 				documentURL := callAPI(router, http.MethodGet, adminDetailPath+"/documents/identity", "", adminBearer)
 				if documentURL.Code != http.StatusOK || !strings.Contains(documentURL.Body.String(), `"expires_in":300`) {
@@ -248,7 +266,7 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 				}
 				assertStatus("pending", 0, 0)
 				for attempt := 0; attempt <= 5; attempt++ {
-					decision := fmt.Sprintf(`{"status":"rejected","correction_attempts":%d,"field_issues":[{"field":%q,"message":"Replace this value"}]}`, attempt, fixture.field)
+					decision := fmt.Sprintf(`{"status":"rejected","correction_attempts":%d,"field_issues":[{"field":%q,"message":"Replace this value in round %d"}]}`, attempt, fixture.field, attempt)
 					if attempt == 5 && fixture.approveLast {
 						decision = `{"status":"approved","correction_attempts":5}`
 					}
@@ -288,10 +306,14 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 							return
 						}
 						var finalReview struct {
-							Status string `json:"status"`
+							Status            string                                `json:"status"`
+							CorrectionHistory []valueobjects.SignupCorrectionReview `json:"correction_history"`
 						}
 						if err := json.Unmarshal(response.Body.Bytes(), &finalReview); err != nil || finalReview.Status != "rejected" {
 							t.Fatalf("unexpected final review response: %s (%v)", response.Body, err)
+						}
+						if fixture.role == enums.RoleJobSeeker {
+							assertHistory(finalReview.CorrectionHistory, 6)
 						}
 						assertStatus("rejected", 5, 1)
 						if response = callAPI(router, http.MethodGet, signupPath, "", userBearer); response.Code != http.StatusUnauthorized {
@@ -376,6 +398,12 @@ func TestPostgresSignupCorrectionLifecycle(t *testing.T) {
 						json.Unmarshal(profile["field_issues"], &adminIssues) != nil || len(adminIssues) != 1 || adminIssues[0].Field != fixture.field {
 						t.Fatalf("missing admin review metadata: %s", adminDetail.Body)
 					}
+					assertHistory(form.CorrectionHistory, attempt+1)
+					var adminHistory []valueobjects.SignupCorrectionReview
+					if err := json.Unmarshal(profile["correction_history"], &adminHistory); err != nil {
+						t.Fatalf("missing admin correction history: %s (%v)", adminDetail.Body, err)
+					}
+					assertHistory(adminHistory, attempt+1)
 					fields, files := valueobjects.SignupFields(fixture.role)
 					if len(form.Data) != len(fields)+1 || len(form.Data["phone"]) == 0 {
 						t.Fatalf("incorrect form fields: %v", form.Data)

@@ -53,10 +53,11 @@ func (r *SkillPassportRepository) ActivityAgreements(ctx context.Context, seeker
 func passportProjects(db *gorm.DB, seeker uint64) *gorm.DB {
 	return db.Table("work_agreements AS a").
 		Joins("LEFT JOIN agreement_workflows AS w ON w.contract_id = a.id").
+		Joins("LEFT JOIN work_collaborations AS work ON work.contract_id = a.id").
 		Where("a.job_seeker_id = ? AND a.status = ?", seeker, entities.AgreementCompleted)
 }
 
-const passportRatingsArray = `COALESCE(NULLIF(w.state->'ratings', 'null'::jsonb), '[]'::jsonb)`
+const passportRatingsArray = `COALESCE(NULLIF(CASE WHEN a.versioned_work THEN work.state->'ratings' ELSE w.state->'ratings' END, 'null'::jsonb), '[]'::jsonb)`
 const passportEmployerRating = `rating->>'role' IN ('individual_employer', 'legal_employer')`
 
 const passportEmployerScore = `(SELECT (rating->>'score')::int FROM jsonb_array_elements(` + passportRatingsArray + `) AS rating
@@ -82,14 +83,16 @@ func (r *SkillPassportRepository) Projects(ctx context.Context, seeker uint64, l
 
 type passportProjectRow struct {
 	entities.PassportProject
-	Terms json.RawMessage
-	State entities.AgreementWorkflow                 `gorm:"serializer:json"`
-	Files map[uint64][]entities.JobPostingAttachment `gorm:"serializer:json"`
+	Terms     json.RawMessage
+	WorkFiles map[string][]entities.JobPostingAttachment `gorm:"serializer:json"`
+	WorkState entities.WorkCollaboration                 `gorm:"serializer:json"`
+	State     entities.AgreementWorkflow                 `gorm:"serializer:json"`
+	Files     map[uint64][]entities.JobPostingAttachment `gorm:"serializer:json"`
 }
 
 func (r *SkillPassportRepository) Project(ctx context.Context, seeker, contract uint64) (*entities.PassportProjectSource, error) {
 	var row passportProjectRow
-	result := passportProjects(r.db.WithContext(ctx), seeker).Select(passportProjectColumns+", a.terms, w.state, w.files").
+	result := passportProjects(r.db.WithContext(ctx), seeker).Select(passportProjectColumns+", a.terms, w.state, w.files, work.state AS work_state, work.files AS work_files").
 		Where("a.id = ?", contract).Scan(&row)
 	if result.Error != nil {
 		return nil, result.Error
@@ -102,6 +105,13 @@ func (r *SkillPassportRepository) Project(ctx context.Context, seeker, contract 
 		return nil, err
 	}
 	project := &entities.PassportProjectSource{PassportProject: row.PassportProject, Skills: terms.Skills}
+	if len(row.WorkState.Deliveries) > 0 {
+		final := row.WorkState.Deliveries[len(row.WorkState.Deliveries)-1]
+		if final.ApprovedAt != nil {
+			project.Attachments = row.WorkFiles[workSubmissionKey(final.Version, len(final.Submissions))]
+		}
+		return project, nil
+	}
 	// Prefer the approved delivery. A dispute can also complete an agreement using its latest delivery.
 	deliveries := row.State.Deliveries
 	if len(deliveries) > 0 {
