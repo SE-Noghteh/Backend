@@ -84,23 +84,23 @@ func (c *FinanceController) SeekerSummary(ctx *gin.Context) {
 	respondJobApplication(ctx, http.StatusOK, out, err)
 }
 
-// @Summary Start an employer wallet top-up
-// @Description Use purpose wallet with amount_toman, publication to calculate the shortfall for one posting, or contract with contract_id to calculate the signed work contract shortfall. After checkout, confirm status and retry the original publication or funding action if needed. Retry with the same Idempotency-Key.
+// @Summary Add a simulated amount to the employer wallet
+// @Description Credits the exact positive amount in whole toman immediately. An optional idempotency key makes retries safe.
 // @Tags Employer finance
 // @Security BearerAuth
 // @Accept json
 // @Produce json
-// @Param Idempotency-Key header string true "Stable request key" maxlength(128)
-// @Param body body entities.FinanceTopUpInput true "Top-up purpose and amount or contract"
+// @Param Idempotency-Key header string false "Reuse the same key on retry" maxlength(128)
+// @Param body body entities.FinanceTopUpInput true "Amount in whole toman"
 // @Success 200 {object} entities.FinanceTopUp
-// @Failure 400,401,403,404,409,500,503 {object} controllers.ErrorResponse
+// @Failure 400,401,403,409,500 {object} controllers.ErrorResponse
 // @Router /employer/finance/top-ups [post]
 func (c *FinanceController) StartTopUp(ctx *gin.Context) {
 	var input entities.FinanceTopUpInput
 	if !ReceiveAccountJSON(ctx, &input) {
 		return
 	}
-	out, err := c.service.StartTopUp(ctx.Request.Context(), financeOwner(ctx).ID, ctx.GetHeader("Idempotency-Key"), input)
+	out, err := c.service.TopUpWallet(ctx.Request.Context(), financeOwner(ctx).ID, ctx.GetHeader("Idempotency-Key"), input)
 	respondJobApplication(ctx, http.StatusOK, out, err)
 }
 
@@ -113,47 +113,12 @@ func (c *FinanceController) StartTopUp(ctx *gin.Context) {
 // @Failure 401,403,404,500 {object} controllers.ErrorResponse
 // @Router /employer/finance/top-ups/{id} [get]
 func (c *FinanceController) TopUp(ctx *gin.Context) {
-	out, err := c.service.TopUpStatus(ctx.Request.Context(), financeOwner(ctx).ID, ctx.Param("id"))
+	out, err := c.service.TopUp(ctx.Request.Context(), financeOwner(ctx).ID, ctx.Param("id"))
 	respondJobApplication(ctx, http.StatusOK, out, err)
-}
-
-// @Summary Refresh the top-up status directly from the gateway
-// @Tags Employer finance
-// @Security BearerAuth
-// @Produce json
-// @Param id path string true "Payment ID"
-// @Success 200 {object} entities.FinanceTopUp
-// @Failure 401,403,404,500,503 {object} controllers.ErrorResponse
-// @Router /employer/finance/top-ups/{id}/verify [post]
-func (c *FinanceController) RefreshTopUp(ctx *gin.Context) {
-	out, err := c.service.RefreshTopUp(ctx.Request.Context(), financeOwner(ctx).ID, ctx.Param("id"))
-	respondJobApplication(ctx, http.StatusOK, out, err)
-}
-
-// @Summary Verify a finance or contract checkout with the payment gateway
-// @Description The callback takes a payment ID. The server independently checks status, amount and reference with its configured provider.
-// @Tags Employer finance,Internship funding
-// @Accept json
-// @Produce json
-// @Param body body paymentCallbackRequest true "Payment attempt identifier"
-// @Success 200 {object} financeCallbackResponse
-// @Failure 400,404,500,503 {object} controllers.ErrorResponse
-// @Router /payments/callback/gateway [post]
-func (c *FinanceController) GatewayCallback(ctx *gin.Context) {
-	var input paymentCallbackRequest
-	if !ReceiveAccountJSON(ctx, &input) {
-		return
-	}
-	status, err := c.service.ReconcileCheckout(ctx.Request.Context(), input.PaymentID)
-	respondJobApplication(ctx, http.StatusOK, financeCallbackResponse{Status: status}, err)
-}
-
-type financeCallbackResponse struct {
-	Status string `json:"status"`
 }
 
 // @Summary Reserve the full signed work contract amount from the employer wallet
-// @Description Safe to retry. An unfunded result includes the exact shortfall. Start a top-up with purpose contract and the same contract ID if necessary.
+// @Description Safe to retry. An unfunded result includes the exact shortfall. If needed, add the shortfall to the wallet and retry this endpoint.
 // @Tags Employer finance
 // @Security BearerAuth
 // @Produce json
@@ -369,14 +334,14 @@ func (c *FinanceController) AdminWithdrawals(ctx *gin.Context) {
 	respondJobApplication(ctx, http.StatusOK, out, err)
 }
 
-// @Summary Record an externally verified bank payout result
-// @Description Move requested to processing or rejected. Move processing to paid or failed. Reversal of paid requires a new bank reference. Only record failure after confirming the bank did not pay.
+// @Summary Complete a simulated withdrawal
+// @Description Mark processing (در حال انجام) as completed (انجام شده). This records the administrator's decision in the wallet ledger.
 // @Tags Admin finance
 // @Security BearerAuth
 // @Accept json
 // @Produce json
 // @Param id path int true "Withdrawal ID" minimum(1)
-// @Param body body entities.FinanceWithdrawalDecision true "Withdrawal status, bank reference and reason"
+// @Param body body entities.FinanceWithdrawalDecision true "Completed status and optional note"
 // @Success 200 {object} entities.FinanceAdminWithdrawal
 // @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
 // @Router /admin/finance/withdrawals/{id}/decision [put]

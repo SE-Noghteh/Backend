@@ -38,35 +38,29 @@ type SeekerFinanceSummary struct {
 }
 
 type FinanceTopUpInput struct {
-	Purpose     string `json:"purpose" binding:"required,oneof=wallet publication contract" enums:"wallet,publication,contract"`
-	AmountToman int64  `json:"amount_toman,omitempty" binding:"min=0" example:"500000"`
-	ContractID  uint64 `json:"contract_id,omitempty"`
+	AmountToman int64 `json:"amount_toman" binding:"required,gt=0" example:"500000"`
 }
 
 type FinanceTopUp struct {
-	ID          string     `json:"payment_id"`
-	Purpose     string     `json:"purpose"`
-	ContractID  *uint64    `json:"contract_id,omitempty"`
-	AmountToman int64      `json:"amount_toman"`
-	Status      string     `json:"status" enums:"pending,paid,failed,requires_reconciliation,refunded"`
-	PaymentURL  string     `json:"payment_url,omitempty"`
-	Reference   *string    `json:"reference,omitempty"`
-	PaidAt      *time.Time `json:"paid_at,omitempty"`
-	ExpiresAt   time.Time  `json:"expires_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	ID                string     `json:"id"`
+	BalanceAfterToman *int64     `json:"balance_after_toman,omitempty"`
+	Simulated         bool       `json:"simulated"`
+	Purpose           string     `json:"purpose"`
+	ContractID        *uint64    `json:"contract_id,omitempty"`
+	AmountToman       int64      `json:"amount_toman"`
+	Status            string     `json:"status" enums:"completed,pending,paid,failed,requires_reconciliation,refunded"`
+	PaymentURL        string     `json:"-" swaggerignore:"true"`
+	Reference         *string    `json:"reference,omitempty"`
+	PaidAt            *time.Time `json:"paid_at,omitempty"`
+	ExpiresAt         time.Time  `json:"-" swaggerignore:"true"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 type FinanceAdminTopUp struct {
 	FinanceTopUp
 	EmployerID          uint64 `json:"employer_id"`
 	VerifiedAmountToman *int64 `json:"verified_amount_toman,omitempty"`
-}
-
-type FinanceTopUpDecision struct {
-	Action    string `json:"action" binding:"required,oneof=verify refunded"`
-	Reference string `json:"reference,omitempty" binding:"max=255"`
-	Reason    string `json:"reason" binding:"required,max=500"`
 }
 
 type FinanceAuditEvent struct {
@@ -141,13 +135,12 @@ type FinanceDestination struct {
 
 type FinanceWithdrawalInput struct {
 	AmountToman   int64  `json:"amount_toman" binding:"required,gt=0"`
-	DestinationID uint64 `json:"destination_id" binding:"required"`
+	DestinationID uint64 `json:"destination_id,omitempty"`
 }
 
 type FinanceWithdrawalDecision struct {
-	Status    string `json:"status" binding:"required,oneof=processing paid rejected failed reversed"`
-	Reference string `json:"reference,omitempty" binding:"max=255"`
-	Reason    string `json:"reason,omitempty" binding:"max=500"`
+	Status string `json:"status" binding:"required,oneof=completed" enums:"completed"`
+	Reason string `json:"reason,omitempty" binding:"max=500"`
 }
 
 type FinanceDestinationDecision struct {
@@ -157,12 +150,13 @@ type FinanceDestinationDecision struct {
 }
 
 type FinanceWithdrawal struct {
+	Simulated         bool       `json:"simulated"`
 	ID                uint64     `json:"id"`
 	AmountToman       int64      `json:"amount_toman"`
 	DestinationID     uint64     `json:"destination_id"`
 	MaskedDestination string     `json:"masked_destination"`
 	BankName          string     `json:"bank_name"`
-	Status            string     `json:"status" enums:"requested,processing,paid,rejected,failed,reversed,cancelled"`
+	Status            string     `json:"status" enums:"processing,completed,cancelled,requested,paid,rejected,failed,reversed"`
 	Reference         *string    `json:"reference,omitempty"`
 	FailureReason     string     `json:"failure_reason,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`

@@ -7,15 +7,13 @@ import (
 	"fmt"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"zedlancer/backend/internal/domain/entities"
 	domainerrors "zedlancer/backend/internal/domain/errors"
-	"zedlancer/backend/internal/domain/ports"
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 )
 
-func (r *FinanceRepository) ReserveTopUp(ctx context.Context, employerID uint64, key string, input entities.FinanceTopUpInput) (*entities.FinanceTopUp, error) {
+func (r *FinanceRepository) CreditTopUp(ctx context.Context, employerID uint64, key string, input entities.FinanceTopUpInput) (*entities.FinanceTopUp, error) {
 	owner := entities.FinanceOwner{Side: entities.FinanceEmployer, ID: employerID}
 	var row models.FinanceTopUpRow
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -24,8 +22,7 @@ func (r *FinanceRepository) ReserveTopUp(ctx context.Context, employerID uint64,
 		}
 		err := tx.Take(&row, "employer_id = ? AND idempotency_key = ?", employerID, key).Error
 		if err == nil {
-			if row.Purpose != input.Purpose || row.ContractID != nil && *row.ContractID != input.ContractID ||
-				row.Purpose == "wallet" && row.AmountToman != input.AmountToman {
+			if !row.Simulated || row.AmountToman != input.AmountToman {
 				return domainerrors.ErrFinanceConflict
 			}
 			return nil
@@ -33,57 +30,24 @@ func (r *FinanceRepository) ReserveTopUp(ctx context.Context, employerID uint64,
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-
-		amount := input.AmountToman
-		var contractID *uint64
-		switch input.Purpose {
-		case "publication", "contract":
-			balance, err := financeBalance(tx, owner)
-			if err != nil {
-				return err
-			}
-			amount = entities.JobPostingPublicationFeeToman - balance
-			if input.Purpose == "contract" {
-				contract, err := findFinanceContract(tx, employerID, input.ContractID, false)
-				if err != nil {
-					return err
-				}
-				if !contract.Active || contract.Status != entities.AwaitingWorkFunding {
-					return domainerrors.ErrFinanceConflict
-				}
-				amount = contract.AmountToman - balance
-				contractID = &input.ContractID
-			}
-			if amount <= 0 {
-				return domainerrors.ErrFinanceConflict
-			}
+		balance, err := financeCredit(tx, owner, input.AmountToman)
+		if err != nil {
+			return err
 		}
-
-		where := tx.Model(&models.FinanceTopUpRow{}).
-			Where("employer_id = ? AND purpose = ? AND status = 'pending' AND expires_at > ?", employerID, input.Purpose, tx.NowFunc())
-		if input.Purpose == "contract" {
-			where = where.Where("contract_id = ?", input.ContractID)
-		}
-		if input.Purpose != "wallet" {
-			var pending int64
-			if err := where.Count(&pending).Error; err != nil {
-				return err
-			}
-			if pending > 0 {
-				return domainerrors.ErrFinanceConflict
-			}
-		}
+		now := tx.NowFunc()
 		row = models.FinanceTopUpRow{
 			FinanceTopUp: entities.FinanceTopUp{
-				ID: "F-" + rand.Text(), Purpose: input.Purpose, AmountToman: amount, ContractID: contractID,
-				Status: "pending", ExpiresAt: tx.NowFunc().Add(ports.FinanceCheckoutLifetime),
+				ID: "F-" + rand.Text(), Purpose: "wallet", AmountToman: input.AmountToman,
+				Status: "completed", Simulated: true, BalanceAfterToman: &balance, PaidAt: &now,
 			},
 			EmployerID: employerID, IdempotencyKey: key,
 		}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
-		return financeEvent(tx, owner, row.ID, models.FinanceLedgerRow{Kind: "top_up_requested", Status: row.Status, AmountToman: amount})
+		return financeEvent(tx, owner, row.ID, models.FinanceLedgerRow{
+			Kind: "top_up_simulated", Status: row.Status, AmountToman: row.AmountToman, BalanceAfterToman: &balance,
+		})
 	})
 	return &row.FinanceTopUp, err
 }
@@ -91,97 +55,6 @@ func (r *FinanceRepository) ReserveTopUp(ctx context.Context, employerID uint64,
 func (r *FinanceRepository) TopUp(ctx context.Context, employerID uint64, id string) (*entities.FinanceTopUp, error) {
 	var row models.FinanceTopUpRow
 	err := r.db.WithContext(ctx).Take(&row, "id = ? AND employer_id = ?", id, employerID).Error
-	return &row.FinanceTopUp, financeNotFound(err)
-}
-
-func (r *FinanceRepository) CheckoutStatus(ctx context.Context, id string) (string, error) {
-	var row models.FinanceTopUpRow
-	err := r.db.WithContext(ctx).Select("status").Take(&row, "id = ?", id).Error
-	return row.Status, financeNotFound(err)
-}
-
-func (r *FinanceRepository) SaveTopUpURL(ctx context.Context, id, url string) (*entities.FinanceTopUp, error) {
-	var row models.FinanceTopUpRow
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row, "id = ?", id).Error; err != nil {
-			return err
-		}
-		if row.Status != "pending" || row.PaymentURL != "" {
-			return nil
-		}
-		row.PaymentURL = url
-		return tx.Save(&row).Error
-	})
-	return &row.FinanceTopUp, financeNotFound(err)
-}
-
-func (r *FinanceRepository) ConfirmTopUp(ctx context.Context, id string, verified ports.VerifiedWorkPayment, admin, reason string) (*entities.FinanceTopUp, error) {
-	var row models.FinanceTopUpRow
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row, "id = ?", id).Error; err != nil {
-			return err
-		}
-		if row.Status == "paid" || row.Status == "refunded" || row.Status == verified.Status || verified.Status == "pending" {
-			return nil
-		}
-		reconciling := row.Status == "requires_reconciliation"
-		if reconciling && (admin == "" || verified.Status != "paid" || verified.AmountToman != row.AmountToman) {
-			return nil
-		}
-
-		owner := entities.FinanceOwner{Side: entities.FinanceEmployer, ID: row.EmployerID}
-		event := models.FinanceLedgerRow{Status: verified.Status, AmountToman: row.AmountToman, RecordedBy: admin, Reason: reason}
-		row.Status = verified.Status
-		row.PaymentURL = ""
-		if verified.Status == "paid" {
-			row.PaidAt, row.VerifiedAmountToman, row.Reference = &verified.PaidAt, &verified.AmountToman, &verified.Reference
-			// Lock the contract before the wallet, as the normal funding flow does.
-			var contract *models.WorkAgreementRow
-			if row.ContractID != nil {
-				var err error
-				contract, err = findFinanceContract(tx, row.EmployerID, *row.ContractID, true)
-				if err != nil && !errors.Is(err, domainerrors.ErrFinanceNotFound) {
-					return err
-				}
-			}
-			claim, err := claimGatewayReference(tx, verified.Reference, id)
-			if err != nil {
-				return err
-			}
-			if reconciling && !claim {
-				return domainerrors.ErrFinanceConflict
-			}
-			if claim {
-				row.GatewayReference = &verified.Reference
-			}
-			if !claim || verified.AmountToman != row.AmountToman || (admin == "" && !verified.PaidAt.Before(row.ExpiresAt)) {
-				row.Status = "requires_reconciliation"
-			} else {
-				balance, err := financeCredit(tx, owner, row.AmountToman)
-				if err != nil {
-					return err
-				}
-				event.BalanceAfterToman = &balance
-				if contract != nil && contract.Active && contract.Status == entities.AwaitingWorkFunding {
-					err = tx.Transaction(func(funding *gorm.DB) error {
-						return applyFinanceFunding(funding, contract)
-					})
-					// The confirmed payment remains available if a contract can no longer be started.
-					if err != nil && !errors.Is(err, domainerrors.ErrAgreementConflict) && !errors.Is(err, domainerrors.ErrInternshipCapacity) {
-						return err
-					}
-				}
-			}
-		}
-		event.Kind, event.Status = "top_up_"+row.Status, row.Status
-		if row.Reference != nil {
-			event.Reference = *row.Reference
-		}
-		if err := financeEvent(tx, owner, row.ID, event); err != nil {
-			return err
-		}
-		return tx.Save(&row).Error
-	})
 	return &row.FinanceTopUp, financeNotFound(err)
 }
 
@@ -196,40 +69,6 @@ func (r *FinanceRepository) AdminTopUps(ctx context.Context, filters entities.Fi
 	items := []entities.FinanceAdminTopUp{}
 	err := query.Order("created_at DESC, id DESC").Limit(filters.Limit).Offset(filters.Offset).Find(&items).Error
 	return items, err
-}
-
-func (r *FinanceRepository) RecordTopUpRefund(ctx context.Context, id, admin string, input entities.FinanceTopUpDecision) (*entities.FinanceTopUp, error) {
-	var row models.FinanceTopUpRow
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row, "id = ?", id).Error; err != nil {
-			return financeNotFound(err)
-		}
-		owner := entities.FinanceOwner{Side: entities.FinanceEmployer, ID: row.EmployerID}
-		if row.Status == "refunded" {
-			var event models.FinanceLedgerRow
-			err := financeOwnerScope(tx, owner).Take(&event, "transaction_id = ? AND kind = ?", id, "top_up_refunded").Error
-			if err != nil {
-				return err
-			}
-			if event.Reference == input.Reference && event.Reason == input.Reason {
-				return nil
-			}
-			return domainerrors.ErrFinanceConflict
-		}
-		if row.Status != "requires_reconciliation" || row.VerifiedAmountToman == nil {
-			return domainerrors.ErrFinanceConflict
-		}
-		if err := claimBankReference(tx, input.Reference); err != nil {
-			return err
-		}
-		row.Status = "refunded"
-		if err := financeEvent(tx, owner, id, models.FinanceLedgerRow{Kind: "top_up_refunded", Status: row.Status,
-			AmountToman: *row.VerifiedAmountToman, RecordedBy: admin, Reference: input.Reference, Reason: input.Reason}); err != nil {
-			return err
-		}
-		return tx.Save(&row).Error
-	})
-	return &row.FinanceTopUp, err
 }
 
 func findFinanceContract(tx *gorm.DB, ownerID, id uint64, lock bool) (*models.WorkAgreementRow, error) {
@@ -250,7 +89,7 @@ func applyFinanceFunding(tx *gorm.DB, row *models.WorkAgreementRow) error {
 	if err := tx.Take(&flow, "contract_id = ?", row.ID).Error; err != nil {
 		return err
 	}
-	if err := fundWork(tx, row, &flow.State); err != nil {
+	if err := fundWork(tx, row, &flow); err != nil {
 		return err
 	}
 	if err := tx.Save(&flow).Error; err != nil {

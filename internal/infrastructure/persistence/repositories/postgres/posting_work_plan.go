@@ -1,10 +1,10 @@
 package postgres
 
 import (
+	"bytes"
 	"encoding/json"
-	"errors"
-	"reflect"
 	"slices"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -60,41 +60,113 @@ func setPostingWorkPlan(tx *gorm.DB, row *models.WorkAgreementRow, state *entiti
 	return nil
 }
 
-// The posting is already locked by the edit transaction. Agreement reviews lock
-// the same posting before changing the approved revision.
-func refreshPostingWorkPlan(tx *gorm.DB, posting *entities.JobPosting, current models.JobPostingModel, details entities.JobPostingDetails) (bool, error) {
-	var agreement models.WorkAgreementRow
-	err := tx.Where("job_posting_id = ? AND active", posting.ID).Take(&agreement).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
+func revisePostingWorkPlan(tx *gorm.DB, row *models.WorkAgreementRow, flow *models.WorkCollaborationRow, input entities.WorkPlanInput) error {
+	var details entities.JobPostingDetails
+	if err := json.Unmarshal(row.Terms, &details); err != nil {
+		return err
 	}
+	state := &flow.State
+	if state.Terms == nil || len(state.DeliveryPlans) == 0 {
+		return domainerrors.ErrAgreementConflict
+	}
+	terms := *state.Terms
+	if changes := input.PostingTerms; changes != nil {
+		if changes.AmountToman != nil {
+			terms.AmountToman = *changes.AmountToman
+			details.BudgetToman = terms.AmountToman
+		}
+		if changes.StartDate != nil {
+			terms.StartDate = *changes.StartDate
+			details.StartDate = terms.StartDate
+		}
+		if changes.DeliveryDeadline != nil {
+			terms.DeliveryDeadline = *changes.DeliveryDeadline
+			details.DeliveryDeadline = terms.DeliveryDeadline
+		}
+		if changes.ReleaseMode != nil {
+			terms.ReleaseMode = *changes.ReleaseMode
+			details.ReleaseMode = terms.ReleaseMode
+		}
+		if changes.ExpectedOutput != nil {
+			details.ExpectedOutput = strings.TrimSpace(*changes.ExpectedOutput)
+		}
+		if changes.DeliveryFormat != nil {
+			details.DeliveryFormat = strings.TrimSpace(*changes.DeliveryFormat)
+		}
+	}
+	start, startErr := agreementDate(terms.StartDate)
+	end, endErr := agreementDate(terms.DeliveryDeadline)
+	today := tx.NowFunc().In(agreementTimeZone).Format("2006-01-02")
+	if startErr != nil || endErr != nil || end.Before(start) || terms.StartDate < details.ApplyDeadline ||
+		(terms.StartDate != state.Terms.StartDate && terms.StartDate < today) ||
+		terms.AmountToman <= 0 || !terms.ReleaseMode.Valid() || !validWorkText(details.ExpectedOutput, 1, 5000) ||
+		!validWorkText(details.DeliveryFormat, 0, 1000) {
+		return domainerrors.ErrInvalidJobApplication
+	}
+	for _, version := range input.Versions {
+		if len(input.Versions) > 1 && !validWorkText(version.AcceptanceCriteria, 1, 5000) {
+			return domainerrors.ErrInvalidJobApplication
+		}
+	}
+	latest := state.DeliveryPlans[len(state.DeliveryPlans)-1]
+	if !slices.Equal(latest.Versions, input.Versions) {
+		details.Versions = input.Versions
+	}
+	detailsJSON, err := json.Marshal(details)
 	if err != nil {
-		return false, err
+		return err
 	}
-	if !details.HasPostingPlan() || !agreement.VersionedWork {
-		return false, domainerrors.ErrAgreementConflict
+	if len(flow.PostingPlanBase) == 0 {
+		flow.PostingPlanBase = slices.Clone(row.Terms)
 	}
-	var flow models.WorkCollaborationRow
-	if err := tx.Take(&flow, "contract_id = ?", agreement.ID).Error; err != nil {
-		return false, err
+	state.Terms, state.ExpectedOutput, state.DeliveryFormat = &terms, details.ExpectedOutput, details.DeliveryFormat
+	row.Terms, row.AmountToman, row.StartsAt, row.EndsAt = detailsJSON, terms.AmountToman, start, &end
+	return nil
+}
+
+// The funding transaction holds the posting lock. Merge only the fields changed
+// in the negotiation into the current public record.
+func publishAgreedWorkPlan(tx *gorm.DB, row *models.WorkAgreementRow, base json.RawMessage) error {
+	if len(base) == 0 {
+		return nil
 	}
-	if !editPostingWorkPlan(agreement.Status, &flow.State) {
-		return false, domainerrors.ErrAgreementConflict
+	var original, agreed map[string]json.RawMessage
+	if err := json.Unmarshal(base, &original); err != nil {
+		return err
 	}
-	var previous entities.JobPostingDetails
-	if err := json.Unmarshal(current.Details, &previous); err != nil {
-		return false, err
+	if err := json.Unmarshal(row.Terms, &agreed); err != nil {
+		return err
 	}
-	if current.Title == posting.Title && current.Description == posting.Description &&
-		reflect.DeepEqual(previous, details) && slices.Equal(current.Attachments, posting.Attachments) {
-		return true, nil
+	changes := make(map[string]json.RawMessage)
+	for _, field := range []string{
+		"budget_toman", "start_date", "delivery_deadline", "release_mode",
+		"expected_output", "delivery_format", "versions",
+	} {
+		if !bytes.Equal(original[field], agreed[field]) {
+			changes[field] = agreed[field]
+		}
 	}
-	agreement.Title, agreement.Description, agreement.Terms = posting.Title, posting.Description, posting.Details
-	if err := setPostingWorkPlan(tx, &agreement, &flow.State, details); err != nil {
-		return false, err
+	if len(changes) == 0 {
+		return nil
 	}
-	if err := tx.Save(&flow).Error; err != nil {
-		return false, err
+	var posting models.JobPostingModel
+	if err := tx.Select("details").Take(&posting, row.JobPostingID).Error; err != nil {
+		return err
 	}
-	return true, tx.Save(&agreement).Error
+	var current map[string]json.RawMessage
+	if err := json.Unmarshal(posting.Details, &current); err != nil {
+		return err
+	}
+	for field, value := range changes {
+		if len(value) == 0 {
+			delete(current, field)
+		} else {
+			current[field] = value
+		}
+	}
+	details, err := json.Marshal(current)
+	if err != nil {
+		return err
+	}
+	return tx.Model(&models.JobPostingModel{}).Where("id = ?", row.JobPostingID).Update("details", details).Error
 }

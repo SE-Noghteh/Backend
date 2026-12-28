@@ -108,10 +108,10 @@ func (c *FinanceController) EmployerDeleteDestination(ctx *gin.Context) { c.dele
 // @Tags Employer finance
 // @Security BearerAuth
 // @Produce json
-// @Description Withdrawals use whole toman and require a verified destination. A request reserves available wallet funds until the payout outcome is recorded.
+// @Description Simulated withdrawals start as processing and reserve available wallet funds. A saved destination is optional. Only an administrator can mark the request completed.
 // @Accept json
 // @Param Idempotency-Key header string true "Stable request key" maxlength(128)
-// @Param body body entities.FinanceWithdrawalInput true "Amount and destination"
+// @Param body body entities.FinanceWithdrawalInput true "Amount and optional saved destination"
 // @Success 200 {object} entities.FinanceWithdrawal
 // @Failure 400,401,402,403,404,409,500 {object} financeErrorResponse
 // @Router /employer/finance/withdrawals [post]
@@ -138,7 +138,7 @@ func (c *FinanceController) EmployerWithdrawals(ctx *gin.Context) { c.withdrawal
 // @Router /employer/finance/withdrawals/{id} [get]
 func (c *FinanceController) EmployerWithdrawal(ctx *gin.Context) { c.withdrawal(ctx) }
 
-// @Summary Cancel a withdrawal before processing begins
+// @Summary Cancel an outstanding simulated withdrawal
 // @Tags Employer finance
 // @Security BearerAuth
 // @Produce json
@@ -229,10 +229,10 @@ func (c *FinanceController) SeekerDeleteDestination(ctx *gin.Context) { c.delete
 // @Tags Job seeker finance
 // @Security BearerAuth
 // @Produce json
-// @Description Withdrawals use whole toman and require a verified destination. A request reserves available wallet funds until the payout outcome is recorded.
+// @Description Simulated withdrawals start as processing and reserve available wallet funds. A saved destination is optional. Only an administrator can mark the request completed.
 // @Accept json
 // @Param Idempotency-Key header string true "Stable request key" maxlength(128)
-// @Param body body entities.FinanceWithdrawalInput true "Amount and destination"
+// @Param body body entities.FinanceWithdrawalInput true "Amount and optional saved destination"
 // @Success 200 {object} entities.FinanceWithdrawal
 // @Failure 400,401,402,403,404,409,500 {object} financeErrorResponse
 // @Router /job-seekers/finance/withdrawals [post]
@@ -259,7 +259,7 @@ func (c *FinanceController) SeekerWithdrawals(ctx *gin.Context) { c.withdrawalLi
 // @Router /job-seekers/finance/withdrawals/{id} [get]
 func (c *FinanceController) SeekerWithdrawal(ctx *gin.Context) { c.withdrawal(ctx) }
 
-// @Summary Cancel a withdrawal before processing begins
+// @Summary Cancel an outstanding simulated withdrawal
 // @Tags Job seeker finance
 // @Security BearerAuth
 // @Produce json

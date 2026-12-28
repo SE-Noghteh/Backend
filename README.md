@@ -265,7 +265,7 @@ When draft or edit validation fails, HTTP `400` includes a `messages` object wit
 
 Selecting a job seeker for a posting with `expected_output` opens the agreement at `awaiting_work_delivery_plan_review`. The agreement includes the price, dates, expected output, and saved version plan. The job seeker can approve the full revision or send `{"revision":1,"decision":"approve","version":1}` to approve one version. Individual approvals appear in `delivery_plan.approved_versions`. A request for changes uses the existing per-version comments.
 
-Edit a posted plan with `PUT /v1/employer/job-postings/{id}` while the selected job seeker is still reviewing it or has requested changes. A changed posting creates a new agreement revision and clears partial approvals. After the job seeker approves every version, the posting is locked and the agreement moves to final approval. Older postings follow the terms and delivery-plan endpoints below.
+After a job seeker requests changes, use `PUT /v1/employer/work-agreements/{id}/delivery-plan` with the current `base_revision`, the complete revised `versions`, and optional `posting_terms`. This creates a fresh contract revision for the selected job seeker. The public posting receives only the agreed changes when escrow is successfully funded and the collaboration opens. Use `PUT /v1/employer/job-postings/{id}` for independent public edits. Those edits do not change the contract revision.
 
 ### Work agreement APIs
 
@@ -276,7 +276,7 @@ Edit a posted plan with `PUT /v1/employer/job-postings/{id}` while the selected 
 | Employer | `PUT /v1/employer/work-agreements/{id}/terms` | For older postings, send `amount_toman`, `start_date`, `delivery_deadline`, and optional `requires_parent_approval`. Minors always require a linked parent's approval. |
 | Employer | `PUT /v1/employer/work-agreements/{id}/terms/cancellation` | Withdraw before the job seeker approves the terms. |
 | Job seeker | `PUT /v1/job-seekers/work-agreements/{id}/terms/approval` | Approve the submitted terms. |
-| Employer | `PUT /v1/employer/work-agreements/{id}/delivery-plan` | For older postings, send `base_revision` and ordered `versions`, each with `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
+| Employer | `PUT /v1/employer/work-agreements/{id}/delivery-plan` | Send `base_revision` and ordered `versions`, each with `title`, `description`, `delivery_date` and whole-number `payment_percent`. Dates must fit the agreed term window and shares must total 100. Use base revision 0 for the first plan. |
 | Job seeker | `PUT /v1/job-seekers/work-agreements/{id}/delivery-plan/review` | Send `revision` and `decision` of `approve` or `request_changes`. Changes require `comments` with one `{version, comment}` per version being returned. Version numbers start at 1. |
 | Both parties | `PUT /v1/{role}/work-agreements/{id}/final-approval` | Use `employer` or `job-seekers` as `{role}`. Each party sends the approved plan `revision` and `accepted: true`. The frontend supplies the standard agreement clauses. |
 | Linked parent | `PUT /v1/parents/work-agreements/{id}/parent-decision` | When required, send `revision` and `decision` of `approve` or `reject`. |
@@ -346,17 +346,9 @@ Use `GET /v1/tickets/{id}/messages/{messageId}/attachments/{attachmentId}` to ob
 
 ## Internship agreements and stipend payments
 
-For an internship, create checkout with `POST /v1/employer/contracts/{id}/payments` and an `Idempotency-Key`. A terminally failed attempt can be retried with a new key. Late or mismatched verified payments are marked `requires_reconciliation`. A verified initial payment closes the posting atomically. Unpaid and end-paid internships close after the last required approval. Current internship payment modes are `unpaid`, `end`, and `per_stage`. Paid internships use the payment gateway and callback. Historical contracts retain their original payment modes. Check `GET /v1/contracts/{id}/payment-schedule` for amounts, installment IDs, and funding and payout status.
+For paid internships, the contract payment endpoints run in simulation mode. The payment response is `simulated` and the internship can advance to its scheduled stage. Simulated checkout creates zero actual escrow. Check `GET /v1/contracts/{id}/payment-schedule` for amounts, installment IDs, and funding and payout status. Current payment modes are `unpaid`, `end`, and `per_stage`.
 
-Use `POST /v1/admin/contracts/{id}/settlement` with `destination: wallet` to credit an approved stipend or refund to the finance wallet. Use a unique settlement reference. Historical integrations may omit `destination` or send `external` to record a transfer made outside the platform with its bank reference. The gateway adapter processes incoming payments.
-
-For local tests, set `WORK_PAYMENT_SIMULATION=true` with both gateway credentials empty. On an agreement awaiting employer payment, the same checkout endpoint returns `status: simulated` and schedules the internship without contacting a gateway. No actual payment or held amount is recorded. Retrying for the same agreement returns the existing simulation. Use this mode only with test data.
-
-The payment adapter requires `WORK_PAYMENT_GATEWAY_URL` (an HTTPS service base URL) and `WORK_PAYMENT_GATEWAY_TOKEN` (the private bearer token for that service). Its contract is:
-
-- `POST /payments` takes `payment_id`, `amount_toman` and RFC3339 `expires_at`, creates checkout idempotently by `payment_id`, and returns an HTTPS `payment_url`. Charge the given whole-toman amount and use the platform's merchant account.
-- `GET /payments/{payment_id}` returns authoritative `status` as `pending`, `failed` (terminal), or `paid`. For paid attempts it also returns the unique `reference`, the verified whole-toman `amount_toman`, and the RFC3339 `paid_at`. The amount and reference must come from the provider's verified transaction.
-- The adapter reports changes by posting `{"payment_id":"…"}` to `/v1/payments/callback/gateway` and retries delivery on transient errors. The backend verifies each callback with the adapter before updating its records. Use the checkout expiry sent by the API. Any positive payment arriving after the cutoff requires reconciliation.
+Previously funded contracts can still be settled through the existing admin settlement API. Use `destination: wallet` to credit a wallet from approved escrow, or `destination: external` to record an already completed historical transfer.
 
 ### Employer dashboard postings
 
@@ -374,19 +366,19 @@ Swagger groups these routes under **Employer finance**, **Job seeker finance**, 
 | Both | `GET /contracts/{id}` | Contract statement with funding, escrow, approved shares and settlement |
 | Both | `GET /destinations`, `POST /destinations` | List or save masked bank cards and Iranian Sheba numbers |
 | Both | `PUT /destinations/{id}/default`, `DELETE /destinations/{id}` | Set a default or remove a destination |
-| Both | `GET /withdrawals`, `POST /withdrawals` | List requests or reserve spendable balance for a withdrawal |
-| Both | `GET /withdrawals/{id}`, `POST /withdrawals/{id}/cancel` | Read a request or cancel it before processing |
-| Employer | `POST /top-ups`, `GET /top-ups/{id}`, `POST /top-ups/{id}/verify` | Open checkout, read payment status, or refresh it from the gateway |
+| Both | `GET /withdrawals`, `POST /withdrawals` | List requests or reserve spendable balance for a simulated withdrawal |
+| Both | `GET /withdrawals/{id}`, `POST /withdrawals/{id}/cancel` | Read a request or cancel an outstanding simulated request |
+| Employer | `POST /top-ups`, `GET /top-ups/{id}` | Credit an exact simulated amount and read the top-up record |
 | Employer | `POST /contracts/{id}/fund` | Reserve the fully approved work contract amount from the wallet |
 | Employer | `GET /invoices`, `GET /invoices/{id}/print` | List and print publication and escrow invoices |
 
-1. For an employer top-up, send an `Idempotency-Key` and one of `{"purpose":"wallet","amount_toman":500000}`, `{"purpose":"publication"}`, or `{"purpose":"contract","contract_id":42}`. The server calculates publication and work contract shortfalls from current balances. Open the returned `payment_url` and poll the stored status or call `/verify`. The shared callback at `POST /v1/payments/callback/gateway` independently verifies the attempt before crediting funds. It also handles direct internship funding.
-2. After a publication top-up is paid, retry the same draft's publish action or retry the internship posting with the same publication key. For work escrow, call `POST /contracts/{id}/fund` after approval. An `unfunded` response includes the shortfall. A verified contract top-up attempts to reserve the full agreed amount. If the wallet still falls short, the verified top-up remains in the wallet.
-3. Save a destination using `number`, `holder_name`, optional `bank_name` and `is_default`. The server retains only the last four digits. A new destination starts as `pending`. After external identity and bank verification, an admin records the result and an opaque `verification_reference` at `PUT /v1/admin/finance/destinations/{id}/review`.
-4. Request withdrawal using `{"amount_toman":100000,"destination_id":42}` with an `Idempotency-Key`. The request reserves the money immediately. The admin decision endpoint at `PUT /v1/admin/finance/withdrawals/{id}/decision` records processing and the external outcome. Confirmed failure, rejection, cancellation, or reversal restores the reserve once. A paid or reversed withdrawal needs its external bank reference.
-5. Admins can read the wallet audit events at `GET /v1/admin/finance/ledger`, review checkout amounts at `GET /v1/admin/finance/top-ups`, and reconcile a flagged checkout at `PUT /v1/admin/finance/top-ups/{id}/reconciliation`. For paid work with a missed deadline and no submission awaiting review, `POST /v1/admin/finance/contracts/{id}/partial-settlement` records a reason, credits approved shares not already released, and returns the remaining escrow to the employer.
+1. For an employer top-up, send `{"amount_toman":500000}`. The amount is credited immediately and the response includes `status: completed`, `simulated: true`, and `balance_after_toman`. An optional `Idempotency-Key` prevents duplicate credit on retries.
+2. Use the publication quote or `POST /contracts/{id}/fund` to get any shortfall. After a top-up, retry publication or funding with the same draft or contract.
+3. Request a simulated withdrawal using `{"amount_toman":100000}` with an `Idempotency-Key`. A saved `destination_id` is optional. The request reserves funds and starts in `processing` (در حال انجام).
+4. Admins can list requests at `GET /v1/admin/finance/withdrawals?status=processing`. To mark a request `completed` (انجام شده), send `{"status":"completed"}` to `PUT /v1/admin/finance/withdrawals/{id}/decision`. Completion records the decision in the ledger. Cancelling an outstanding simulated request restores its reserved balance.
+5. The admin ledger is available at `GET /v1/admin/finance/ledger`. The existing partial-settlement endpoint for overdue work moves internal escrow between wallets.
 
-History supports `type`, `status`, `contract_id`, `from`, `to`, `limit`, and `offset`. Pass UTC dates as `YYYY-MM-DD`. The employer's `type=wallet` includes top-ups and withdrawals. Job seekers can use `type=deposits`, `type=withdrawals`, or `type=in_progress`. Reports require the owner's token. Production top-ups use the configured payment gateway. Withdrawal requests and audit trails are persisted, with identity verification and bank payouts performed externally.
+History supports `type`, `status`, `contract_id`, `from`, `to`, `limit`, and `offset`. Pass UTC dates as `YYYY-MM-DD`. The employer's `type=wallet` includes top-ups and withdrawals. Job seekers can use `type=deposits`, `type=withdrawals`, or `type=in_progress`. Reports require the owner's token. Top-ups and withdrawals are simulated ledger operations.
 
 ### Pay and publish an internship posting
 
@@ -401,7 +393,7 @@ Dates use Gregorian `YYYY-MM-DD`. Monetary amounts use whole toman. The route se
 - To save a work draft with attachments, send its JSON in the `posting` text field of a `multipart/form-data` request. Repeat the `attachments` file field for up to five PDF, PNG, or JPEG files of up to 10 MiB each. The initial files are included in the published posting.
 - Use `GET`, `PUT`, or `DELETE` on `/{id}` in either group to manage an owned posting. For work postings, `PUT /v1/employer/job-postings/{id}/attachments` replaces the attachment set. An empty multipart form clears the set. The review response includes five-minute download links. Grant the backend PutObject, GetObject, and DeleteObject on the private S3 `job-postings/*` prefix.
 
-PostgreSQL stores balances in `employer_wallets` and receipts in `job_posting_publications`. A wallet without funding has a zero balance. Wallet top-ups require a trusted funding workflow.
+PostgreSQL stores balances in `employer_wallets` and receipts in `job_posting_publications`. A wallet without funding has a zero balance. Wallet top-ups add simulated credit.
 
 ### Search opportunities
 

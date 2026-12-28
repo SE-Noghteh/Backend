@@ -11,7 +11,8 @@ import (
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 )
 
-func fundWork(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.WorkCollaboration) error {
+func fundWork(tx *gorm.DB, row *models.WorkAgreementRow, flow *models.WorkCollaborationRow) error {
+	state := &flow.State
 	now := tx.NowFunc()
 	row.Status = entities.AwaitingWorkFunding
 	owner := entities.FinanceOwner{Side: entities.FinanceEmployer, ID: row.EmployerID}
@@ -32,6 +33,9 @@ func fundWork(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.WorkCol
 		state.Deliveries = append(state.Deliveries, entities.WorkVersionDelivery{
 			Version: i + 1, Submissions: []entities.WorkSubmission{},
 		})
+	}
+	if err := publishAgreedWorkPlan(tx, row, flow.PostingPlanBase); err != nil {
+		return err
 	}
 	if err := selectAgreementApplicant(tx, row, now); err != nil {
 		return err

@@ -11,12 +11,12 @@ import (
 
 type financeReconciliationError = controllers.ErrorResponse
 
-// @Summary List employer checkout attempts for reconciliation
+// @Summary List employer wallet top-ups
 // @Tags Admin finance
 // @Security BearerAuth
 // @Produce json
 // @Param owner_id query int false "Employer ID"
-// @Param status query string false "Checkout status" Enums(pending,paid,failed,requires_reconciliation,refunded)
+// @Param status query string false "Checkout status" Enums(completed,pending,paid,failed,requires_reconciliation,refunded)
 // @Param limit query int false "Page size" minimum(1) maximum(100) default(20)
 // @Param offset query int false "Page offset" minimum(0)
 // @Success 200 {array} entities.FinanceAdminTopUp
@@ -28,30 +28,6 @@ func (c *FinanceController) AdminTopUps(ctx *gin.Context) {
 		return
 	}
 	out, err := c.service.AdminTopUps(ctx.Request.Context(), filters)
-	respondJobApplication(ctx, http.StatusOK, out, err)
-}
-
-// @Summary Reverify a flagged checkout or record an external refund
-// @Description Verification can credit only the exact payment amount confirmed by the gateway. A refund requires an external reference and records the outcome without crediting the wallet.
-// @Tags Admin finance
-// @Security BearerAuth
-// @Accept json
-// @Produce json
-// @Param id path string true "Payment ID"
-// @Param body body entities.FinanceTopUpDecision true "Action, reason and optional refund reference"
-// @Success 200 {object} entities.FinanceTopUp
-// @Failure 400,401,404,409,500,503 {object} financeReconciliationError
-// @Router /admin/finance/top-ups/{id}/reconciliation [put]
-func (c *FinanceController) ResolveTopUp(ctx *gin.Context) {
-	admin, ok := c.financeAdmin(ctx)
-	if !ok {
-		return
-	}
-	var input entities.FinanceTopUpDecision
-	if !ReceiveAccountJSON(ctx, &input) {
-		return
-	}
-	out, err := c.service.ResolveTopUp(ctx.Request.Context(), ctx.Param("id"), admin, input)
 	respondJobApplication(ctx, http.StatusOK, out, err)
 }
 

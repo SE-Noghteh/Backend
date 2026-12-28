@@ -815,26 +815,27 @@ definitions:
     properties:
       amount_toman:
         type: integer
+      balance_after_toman:
+        type: integer
       contract_id:
         type: integer
       created_at:
         type: string
       employer_id:
         type: integer
-      expires_at:
+      id:
         type: string
       paid_at:
-        type: string
-      payment_id:
-        type: string
-      payment_url:
         type: string
       purpose:
         type: string
       reference:
         type: string
+      simulated:
+        type: boolean
       status:
         enum:
+        - completed
         - pending
         - paid
         - failed
@@ -870,15 +871,18 @@ definitions:
         type: string
       side:
         type: string
+      simulated:
+        type: boolean
       status:
         enum:
-        - requested
         - processing
+        - completed
+        - cancelled
+        - requested
         - paid
         - rejected
         - failed
         - reversed
-        - cancelled
         type: string
       updated_at:
         type: string
@@ -1051,24 +1055,25 @@ definitions:
     properties:
       amount_toman:
         type: integer
+      balance_after_toman:
+        type: integer
       contract_id:
         type: integer
       created_at:
         type: string
-      expires_at:
+      id:
         type: string
       paid_at:
-        type: string
-      payment_id:
-        type: string
-      payment_url:
         type: string
       purpose:
         type: string
       reference:
         type: string
+      simulated:
+        type: boolean
       status:
         enum:
+        - completed
         - pending
         - paid
         - failed
@@ -1078,39 +1083,13 @@ definitions:
       updated_at:
         type: string
     type: object
-  entities.FinanceTopUpDecision:
-    properties:
-      action:
-        enum:
-        - verify
-        - refunded
-        type: string
-      reason:
-        maxLength: 500
-        type: string
-      reference:
-        maxLength: 255
-        type: string
-    required:
-    - action
-    - reason
-    type: object
   entities.FinanceTopUpInput:
     properties:
       amount_toman:
         example: 500000
-        minimum: 0
         type: integer
-      contract_id:
-        type: integer
-      purpose:
-        enum:
-        - wallet
-        - publication
-        - contract
-        type: string
     required:
-    - purpose
+    - amount_toman
     type: object
   entities.FinanceTransaction:
     properties:
@@ -1207,15 +1186,18 @@ definitions:
         type: string
       settled_at:
         type: string
+      simulated:
+        type: boolean
       status:
         enum:
-        - requested
         - processing
+        - completed
+        - cancelled
+        - requested
         - paid
         - rejected
         - failed
         - reversed
-        - cancelled
         type: string
       updated_at:
         type: string
@@ -1225,16 +1207,9 @@ definitions:
       reason:
         maxLength: 500
         type: string
-      reference:
-        maxLength: 255
-        type: string
       status:
         enum:
-        - processing
-        - paid
-        - rejected
-        - failed
-        - reversed
+        - completed
         type: string
     required:
     - status
@@ -1247,7 +1222,6 @@ definitions:
         type: integer
     required:
     - amount_toman
-    - destination_id
     type: object
   entities.InternshipActivity:
     properties:
@@ -2617,7 +2591,6 @@ definitions:
     - approve_terms
     - cancel_terms
     - submit_delivery_plan
-    - edit_posting
     - review_delivery_plan
     - approve_final
     - decide_parent_approval
@@ -2631,7 +2604,6 @@ definitions:
     - ApproveWorkTerms
     - CancelWorkTerms
     - SubmitWorkPlan
-    - EditWorkPosting
     - ReviewWorkPlan
     - ApproveWorkFinal
     - DecideWorkParent
@@ -2744,12 +2716,6 @@ definitions:
     type: object
   entities.WorkAgreementStatus:
     enum:
-    - awaiting_work_terms
-    - awaiting_work_terms_approval
-    - awaiting_work_delivery_plan
-    - awaiting_work_delivery_plan_review
-    - awaiting_work_final_approval
-    - awaiting_work_funding
     - awaiting_job_seeker_approval
     - awaiting_parent_approval
     - awaiting_revisions
@@ -2764,14 +2730,14 @@ definitions:
     - completed
     - cancelled
     - cancelled_by_job_seeker
+    - awaiting_work_terms
+    - awaiting_work_terms_approval
+    - awaiting_work_delivery_plan
+    - awaiting_work_delivery_plan_review
+    - awaiting_work_final_approval
+    - awaiting_work_funding
     type: string
     x-enum-varnames:
-    - AwaitingWorkTerms
-    - AwaitingWorkTermsApproval
-    - AwaitingWorkPlan
-    - AwaitingWorkPlanReview
-    - AwaitingWorkFinalApproval
-    - AwaitingWorkFunding
     - AwaitingSeekerApproval
     - AwaitingParentApproval
     - AwaitingInternshipRevisions
@@ -2786,6 +2752,12 @@ definitions:
     - AgreementCompleted
     - AgreementEndedCancelled
     - AgreementSeekerCancelled
+    - AwaitingWorkTerms
+    - AwaitingWorkTermsApproval
+    - AwaitingWorkPlan
+    - AwaitingWorkPlanReview
+    - AwaitingWorkFinalApproval
+    - AwaitingWorkFunding
   entities.WorkChatMessage:
     properties:
       client_id:
@@ -2971,6 +2943,8 @@ definitions:
         description: BaseRevision is zero when submitting the first plan.
         minimum: 0
         type: integer
+      posting_terms:
+        $ref: '#/definitions/entities.WorkPlanPostingTerms'
       versions:
         items:
           $ref: '#/definitions/entities.WorkVersionInput'
@@ -2978,6 +2952,29 @@ definitions:
         type: array
     required:
     - versions
+    type: object
+  entities.WorkPlanPostingTerms:
+    properties:
+      amount_toman:
+        type: integer
+      delivery_deadline:
+        format: date
+        type: string
+      delivery_format:
+        maxLength: 1000
+        type: string
+      expected_output:
+        maxLength: 5000
+        type: string
+      release_mode:
+        allOf:
+        - $ref: '#/definitions/entities.WorkReleaseMode'
+        enum:
+        - per_version
+        - end
+      start_date:
+        format: date
+        type: string
     type: object
   entities.WorkPlanReview:
     properties:
@@ -4521,6 +4518,12 @@ definitions:
       delivery_deadline:
         format: date
         type: string
+      release_mode:
+        allOf:
+        - $ref: '#/definitions/entities.WorkReleaseMode'
+        enum:
+        - per_version
+        - end
       requires_parent_approval:
         type: boolean
       start_date:
@@ -4550,11 +4553,6 @@ definitions:
         $ref: '#/definitions/entities.JobApplicationDecision'
     required:
     - decision
-    type: object
-  shared.financeCallbackResponse:
-    properties:
-      status:
-        type: string
     type: object
   shared.financeErrorResponse:
     properties:
@@ -4588,13 +4586,6 @@ definitions:
     properties:
       url:
         type: string
-    type: object
-  shared.paymentCallbackRequest:
-    properties:
-      payment_id:
-        type: string
-    required:
-    - payment_id
     type: object
   shared.submitJobApplicationRequest:
     properties:
@@ -5526,6 +5517,7 @@ paths:
         type: integer
       - description: Checkout status
         enum:
+        - completed
         - pending
         - paid
         - failed
@@ -5569,62 +5561,7 @@ paths:
             $ref: '#/definitions/shared.financeReconciliationError'
       security:
       - BearerAuth: []
-      summary: List employer checkout attempts for reconciliation
-      tags:
-      - Admin finance
-  /admin/finance/top-ups/{id}/reconciliation:
-    put:
-      consumes:
-      - application/json
-      description: Verification can credit only the exact payment amount confirmed
-        by the gateway. A refund requires an external reference and records the outcome
-        without crediting the wallet.
-      parameters:
-      - description: Payment ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Action, reason and optional refund reference
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/entities.FinanceTopUpDecision'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/entities.FinanceTopUp'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/shared.financeReconciliationError'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/shared.financeReconciliationError'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/shared.financeReconciliationError'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/shared.financeReconciliationError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/shared.financeReconciliationError'
-        "503":
-          description: Service Unavailable
-          schema:
-            $ref: '#/definitions/shared.financeReconciliationError'
-      security:
-      - BearerAuth: []
-      summary: Reverify a flagged checkout or record an external refund
+      summary: List employer wallet top-ups
       tags:
       - Admin finance
   /admin/finance/withdrawals:
@@ -5687,9 +5624,8 @@ paths:
     put:
       consumes:
       - application/json
-      description: Move requested to processing or rejected. Move processing to paid
-        or failed. Reversal of paid requires a new bank reference. Only record failure
-        after confirming the bank did not pay.
+      description: Mark processing (در حال انجام) as completed (انجام شده). This records
+        the administrator's decision in the wallet ledger.
       parameters:
       - description: Withdrawal ID
         in: path
@@ -5697,7 +5633,7 @@ paths:
         name: id
         required: true
         type: integer
-      - description: Withdrawal status, bank reference and reason
+      - description: Completed status and optional note
         in: body
         name: body
         required: true
@@ -5732,7 +5668,7 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Record an externally verified bank payout result
+      summary: Complete a simulated withdrawal
       tags:
       - Admin finance
   /admin/job-seekers:
@@ -8429,7 +8365,7 @@ paths:
   /employer/finance/contracts/{id}/fund:
     post:
       description: Safe to retry. An unfunded result includes the exact shortfall.
-        Start a top-up with purpose contract and the same contract ID if necessary.
+        If needed, add the shortfall to the wallet and retry this endpoint.
       parameters:
       - description: Work contract ID
         in: path
@@ -8738,18 +8674,15 @@ paths:
     post:
       consumes:
       - application/json
-      description: Use purpose wallet with amount_toman, publication to calculate
-        the shortfall for one posting, or contract with contract_id to calculate the
-        signed work contract shortfall. After checkout, confirm status and retry the
-        original publication or funding action if needed. Retry with the same Idempotency-Key.
+      description: Credits the exact positive amount in whole toman immediately. An
+        optional idempotency key makes retries safe.
       parameters:
-      - description: Stable request key
+      - description: Reuse the same key on retry
         in: header
         maxLength: 128
         name: Idempotency-Key
-        required: true
         type: string
-      - description: Top-up purpose and amount or contract
+      - description: Amount in whole toman
         in: body
         name: body
         required: true
@@ -8774,10 +8707,6 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
         "409":
           description: Conflict
           schema:
@@ -8786,13 +8715,9 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/general.ErrorResponse'
-        "503":
-          description: Service Unavailable
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Start an employer wallet top-up
+      summary: Add a simulated amount to the employer wallet
       tags:
       - Employer finance
   /employer/finance/top-ups/{id}:
@@ -8829,46 +8754,6 @@ paths:
       security:
       - BearerAuth: []
       summary: Get the status of an employer top-up
-      tags:
-      - Employer finance
-  /employer/finance/top-ups/{id}/verify:
-    post:
-      parameters:
-      - description: Payment ID
-        in: path
-        name: id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/entities.FinanceTopUp'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "503":
-          description: Service Unavailable
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Refresh the top-up status directly from the gateway
       tags:
       - Employer finance
   /employer/finance/transactions:
@@ -9062,8 +8947,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Withdrawals use whole toman and require a verified destination.
-        A request reserves available wallet funds until the payout outcome is recorded.
+      description: Simulated withdrawals start as processing and reserve available
+        wallet funds. A saved destination is optional. Only an administrator can mark
+        the request completed.
       parameters:
       - description: Stable request key
         in: header
@@ -9071,7 +8957,7 @@ paths:
         name: Idempotency-Key
         required: true
         type: string
-      - description: Amount and destination
+      - description: Amount and optional saved destination
         in: body
         name: body
         required: true
@@ -9200,7 +9086,7 @@ paths:
             $ref: '#/definitions/shared.financeErrorResponse'
       security:
       - BearerAuth: []
-      summary: Cancel a withdrawal before processing begins
+      summary: Cancel an outstanding simulated withdrawal
       tags:
       - Employer finance
   /employer/internship-postings:
@@ -9908,11 +9794,11 @@ paths:
     put:
       consumes:
       - application/json
-      description: Replaces the work posting's title, description, and details. For
-        the posting-based agreement, edits send the updated plan back for review until
-        the job seeker approves all versions. Existing attachments are updated through
-        the attachment endpoint. Requires a valid token for a phone-verified individual
-        or legal employer with current admin approval.
+      description: Replaces the work posting's title, description, and details. This
+        edits the public posting independently of any existing contract and its delivery
+        plan. Existing attachments are updated through the attachment endpoint. Requires
+        a valid token for a phone-verified individual or legal employer with current
+        admin approval.
       operationId: updateWorkPosting
       parameters:
       - description: Posting ID
@@ -10370,10 +10256,10 @@ paths:
     put:
       consumes:
       - application/json
-      description: This endpoint serves older agreements. Edit the work posting to
-        revise a plan supplied by the posting. For an older agreement, send the last
-        reviewed base_revision and versions with chronological dates and payment percentages
-        totaling 100.
+      description: Send the last reviewed base_revision and ordered versions with
+        payment percentages totaling 100. For a posting-based agreement, submit requested
+        changes here and optionally include posting_terms. The public posting receives
+        the agreed changes only when collaboration funding succeeds.
       parameters:
       - description: Contract ID
         in: path
@@ -12373,8 +12259,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Withdrawals use whole toman and require a verified destination.
-        A request reserves available wallet funds until the payout outcome is recorded.
+      description: Simulated withdrawals start as processing and reserve available
+        wallet funds. A saved destination is optional. Only an administrator can mark
+        the request completed.
       parameters:
       - description: Stable request key
         in: header
@@ -12382,7 +12269,7 @@ paths:
         name: Idempotency-Key
         required: true
         type: string
-      - description: Amount and destination
+      - description: Amount and optional saved destination
         in: body
         name: body
         required: true
@@ -12503,7 +12390,7 @@ paths:
             $ref: '#/definitions/shared.financeErrorResponse'
       security:
       - BearerAuth: []
-      summary: Cancel a withdrawal before processing begins
+      summary: Cancel an outstanding simulated withdrawal
       tags:
       - Job seeker finance
   /job-seekers/forgot-password:
@@ -16790,46 +16677,6 @@ paths:
       summary: Approve or decline the final agreement for a linked child
       tags:
       - Parent work agreements
-  /payments/callback/gateway:
-    post:
-      consumes:
-      - application/json
-      description: The callback takes a payment ID. The server independently checks
-        status, amount and reference with its configured provider.
-      parameters:
-      - description: Payment attempt identifier
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/shared.paymentCallbackRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/shared.financeCallbackResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "503":
-          description: Service Unavailable
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      summary: Verify a finance or contract checkout with the payment gateway
-      tags:
-      - Employer finance
-      - Internship funding
   /provinces:
     get:
       produces:

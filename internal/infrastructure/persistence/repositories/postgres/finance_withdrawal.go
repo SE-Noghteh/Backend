@@ -192,23 +192,21 @@ func (r *FinanceRepository) Withdraw(ctx context.Context, owner entities.Finance
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		destination, err := ownerDestination(tx, owner, input.DestinationID)
-		if err != nil {
-			return err
+		withdrawal := entities.FinanceWithdrawal{
+			AmountToman: input.AmountToman, DestinationID: input.DestinationID, Status: "processing", Simulated: true,
 		}
-		if destination.VerificationStatus != "verified" || destination.VerificationReference == nil {
-			return domainerrors.ErrFinanceDestinationUnverified
-		}
-		if err := financeIdentity(tx, owner, destination.HolderName); err != nil {
-			return err
+		if input.DestinationID != 0 {
+			destination, err := ownerDestination(tx, owner, input.DestinationID)
+			if err != nil {
+				return err
+			}
+			withdrawal.MaskedDestination, withdrawal.BankName = destination.MaskedNumber, destination.BankName
 		}
 		balance, err := financeDebit(tx, owner, input.AmountToman)
 		if err != nil {
 			return err
 		}
-		row = models.FinanceWithdrawalRow{Side: owner.Side, OwnerID: owner.ID, IdempotencyKey: key,
-			FinanceWithdrawal: entities.FinanceWithdrawal{AmountToman: input.AmountToman, DestinationID: destination.ID,
-				MaskedDestination: destination.MaskedNumber, BankName: destination.BankName, Status: "requested"}}
+		row = models.FinanceWithdrawalRow{Side: owner.Side, OwnerID: owner.ID, IdempotencyKey: key, FinanceWithdrawal: withdrawal}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
@@ -243,7 +241,7 @@ func (r *FinanceRepository) CancelWithdrawal(ctx context.Context, owner entities
 		if row.Status == "cancelled" {
 			return nil
 		}
-		if row.Status != "requested" {
+		if row.Status != "requested" && (row.Status != "processing" || !row.Simulated) {
 			return domainerrors.ErrFinanceConflict
 		}
 		return updateFinanceWithdrawal(tx, &row, "owner", entities.FinanceWithdrawalDecision{Status: "cancelled"})
@@ -331,28 +329,22 @@ func (r *FinanceRepository) DecideWithdrawal(ctx context.Context, id uint64, adm
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row, id).Error; err != nil {
 			return financeNotFound(err)
 		}
-		if row.Status == input.Status {
+		if input.Status != "completed" {
+			return domainerrors.ErrInvalidFinanceInput
+		}
+		if row.Status == "completed" {
 			var event models.FinanceLedgerRow
-			err := tx.Take(&event, "transaction_id = ? AND status = ?", withdrawalTransactionID(id), input.Status).Error
+			err := tx.Take(&event, "transaction_id = ? AND kind = ?", withdrawalTransactionID(id), "withdrawal_completed").Error
 			if err != nil {
 				return err
 			}
-			if event.Reference == input.Reference && event.Reason == input.Reason {
+			if event.Reason == input.Reason {
 				return nil
 			}
 			return domainerrors.ErrFinanceConflict
 		}
-		allowed := map[string]string{
-			"processing": "requested", "rejected": "requested",
-			"paid": "processing", "failed": "processing", "reversed": "paid",
-		}
-		if allowed[input.Status] != row.Status {
+		if row.Status != "requested" && row.Status != "processing" {
 			return domainerrors.ErrFinanceConflict
-		}
-		if input.Status == "paid" || input.Status == "reversed" {
-			if err := claimBankReference(tx, input.Reference); err != nil {
-				return err
-			}
 		}
 		return updateFinanceWithdrawal(tx, &row, admin, input)
 	})
@@ -378,19 +370,19 @@ func claimBankReference(tx *gorm.DB, reference string) error {
 func updateFinanceWithdrawal(tx *gorm.DB, row *models.FinanceWithdrawalRow, admin string, input entities.FinanceWithdrawalDecision) error {
 	owner := entities.FinanceOwner{Side: row.Side, ID: row.OwnerID}
 	event := models.FinanceLedgerRow{Kind: "withdrawal_" + input.Status, Status: input.Status,
-		AmountToman: row.AmountToman, RecordedBy: admin, Reference: input.Reference, Reason: input.Reason}
+		AmountToman: row.AmountToman, RecordedBy: admin, Reason: input.Reason}
 	row.Status = input.Status
 	now := tx.NowFunc()
 	switch input.Status {
-	case "cancelled", "rejected", "failed", "reversed":
+	case "cancelled":
 		balance, err := financeCredit(tx, owner, row.AmountToman)
 		if err != nil {
 			return err
 		}
 		event.BalanceAfterToman = &balance
 		row.SettledAt, row.FailureReason = &now, input.Reason
-	case "paid":
-		row.SettledAt, row.Reference, row.BankReference = &now, &input.Reference, &input.Reference
+	case "completed":
+		row.SettledAt = &now
 	}
 	if err := financeEvent(tx, owner, withdrawalTransactionID(row.ID), event); err != nil {
 		return err

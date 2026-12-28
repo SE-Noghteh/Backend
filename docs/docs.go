@@ -913,7 +913,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin finance"
                 ],
-                "summary": "List employer checkout attempts for reconciliation",
+                "summary": "List employer wallet top-ups",
                 "parameters": [
                     {
                         "type": "integer",
@@ -923,6 +923,7 @@ const docTemplate = `{
                     },
                     {
                         "enum": [
+                            "completed",
                             "pending",
                             "paid",
                             "failed",
@@ -975,88 +976,6 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/shared.financeReconciliationError"
-                        }
-                    }
-                }
-            }
-        },
-        "/admin/finance/top-ups/{id}/reconciliation": {
-            "put": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Verification can credit only the exact payment amount confirmed by the gateway. A refund requires an external reference and records the outcome without crediting the wallet.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Admin finance"
-                ],
-                "summary": "Reverify a flagged checkout or record an external refund",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Payment ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Action, reason and optional refund reference",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/entities.FinanceTopUpDecision"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/entities.FinanceTopUp"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/shared.financeReconciliationError"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/shared.financeReconciliationError"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/shared.financeReconciliationError"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/shared.financeReconciliationError"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/shared.financeReconciliationError"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/shared.financeReconciliationError"
                         }
@@ -1156,7 +1075,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Move requested to processing or rejected. Move processing to paid or failed. Reversal of paid requires a new bank reference. Only record failure after confirming the bank did not pay.",
+                "description": "Mark processing (در حال انجام) as completed (انجام شده). This records the administrator's decision in the wallet ledger.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1166,7 +1085,7 @@ const docTemplate = `{
                 "tags": [
                     "Admin finance"
                 ],
-                "summary": "Record an externally verified bank payout result",
+                "summary": "Complete a simulated withdrawal",
                 "parameters": [
                     {
                         "minimum": 1,
@@ -1177,7 +1096,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Withdrawal status, bank reference and reason",
+                        "description": "Completed status and optional note",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -5264,7 +5183,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Safe to retry. An unfunded result includes the exact shortfall. Start a top-up with purpose contract and the same contract ID if necessary.",
+                "description": "Safe to retry. An unfunded result includes the exact shortfall. If needed, add the shortfall to the wallet and retry this endpoint.",
                 "produces": [
                     "application/json"
                 ],
@@ -5743,7 +5662,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Use purpose wallet with amount_toman, publication to calculate the shortfall for one posting, or contract with contract_id to calculate the signed work contract shortfall. After checkout, confirm status and retry the original publication or funding action if needed. Retry with the same Idempotency-Key.",
+                "description": "Credits the exact positive amount in whole toman immediately. An optional idempotency key makes retries safe.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5753,18 +5672,17 @@ const docTemplate = `{
                 "tags": [
                     "Employer finance"
                 ],
-                "summary": "Start an employer wallet top-up",
+                "summary": "Add a simulated amount to the employer wallet",
                 "parameters": [
                     {
                         "maxLength": 128,
                         "type": "string",
-                        "description": "Stable request key",
+                        "description": "Reuse the same key on retry",
                         "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": true
+                        "in": "header"
                     },
                     {
-                        "description": "Top-up purpose and amount or contract",
+                        "description": "Amount in whole toman",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -5798,12 +5716,6 @@ const docTemplate = `{
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
                     "409": {
                         "description": "Conflict",
                         "schema": {
@@ -5812,12 +5724,6 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -5875,69 +5781,6 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/employer/finance/top-ups/{id}/verify": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Employer finance"
-                ],
-                "summary": "Refresh the top-up status directly from the gateway",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Payment ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/entities.FinanceTopUp"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -6238,7 +6081,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Withdrawals use whole toman and require a verified destination. A request reserves available wallet funds until the payout outcome is recorded.",
+                "description": "Simulated withdrawals start as processing and reserve available wallet funds. A saved destination is optional. Only an administrator can mark the request completed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6259,7 +6102,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Amount and destination",
+                        "description": "Amount and optional saved destination",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -6397,7 +6240,7 @@ const docTemplate = `{
                 "tags": [
                     "Employer finance"
                 ],
-                "summary": "Cancel a withdrawal before processing begins",
+                "summary": "Cancel an outstanding simulated withdrawal",
                 "parameters": [
                     {
                         "minimum": 1,
@@ -7507,7 +7350,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces the work posting's title, description, and details. For the posting-based agreement, edits send the updated plan back for review until the job seeker approves all versions. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Replaces the work posting's title, description, and details. This edits the public posting independently of any existing contract and its delivery plan. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8182,7 +8025,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "This endpoint serves older agreements. Edit the work posting to revise a plan supplied by the posting. For an older agreement, send the last reviewed base_revision and versions with chronological dates and payment percentages totaling 100.",
+                "description": "Send the last reviewed base_revision and ordered versions with payment percentages totaling 100. For a posting-based agreement, submit requested changes here and optionally include posting_terms. The public posting receives the agreed changes only when collaboration funding succeeds.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11179,7 +11022,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Withdrawals use whole toman and require a verified destination. A request reserves available wallet funds until the payout outcome is recorded.",
+                "description": "Simulated withdrawals start as processing and reserve available wallet funds. A saved destination is optional. Only an administrator can mark the request completed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11200,7 +11043,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Amount and destination",
+                        "description": "Amount and optional saved destination",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -11332,7 +11175,7 @@ const docTemplate = `{
                 "tags": [
                     "Job seeker finance"
                 ],
-                "summary": "Cancel a withdrawal before processing begins",
+                "summary": "Cancel an outstanding simulated withdrawal",
                 "parameters": [
                     {
                         "minimum": 1,
@@ -17680,65 +17523,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/payments/callback/gateway": {
-            "post": {
-                "description": "The callback takes a payment ID. The server independently checks status, amount and reference with its configured provider.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Employer finance",
-                    "Internship funding"
-                ],
-                "summary": "Verify a finance or contract checkout with the payment gateway",
-                "parameters": [
-                    {
-                        "description": "Payment attempt identifier",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/shared.paymentCallbackRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/shared.financeCallbackResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/provinces": {
             "get": {
                 "produces": [
@@ -19492,6 +19276,9 @@ const docTemplate = `{
                 "amount_toman": {
                     "type": "integer"
                 },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
                 "contract_id": {
                     "type": "integer"
                 },
@@ -19501,16 +19288,10 @@ const docTemplate = `{
                 "employer_id": {
                     "type": "integer"
                 },
-                "expires_at": {
+                "id": {
                     "type": "string"
                 },
                 "paid_at": {
-                    "type": "string"
-                },
-                "payment_id": {
-                    "type": "string"
-                },
-                "payment_url": {
                     "type": "string"
                 },
                 "purpose": {
@@ -19519,9 +19300,13 @@ const docTemplate = `{
                 "reference": {
                     "type": "string"
                 },
+                "simulated": {
+                    "type": "boolean"
+                },
                 "status": {
                     "type": "string",
                     "enum": [
+                        "completed",
                         "pending",
                         "paid",
                         "failed",
@@ -19573,16 +19358,20 @@ const docTemplate = `{
                 "side": {
                     "type": "string"
                 },
+                "simulated": {
+                    "type": "boolean"
+                },
                 "status": {
                     "type": "string",
                     "enum": [
-                        "requested",
                         "processing",
+                        "completed",
+                        "cancelled",
+                        "requested",
                         "paid",
                         "rejected",
                         "failed",
-                        "reversed",
-                        "cancelled"
+                        "reversed"
                     ]
                 },
                 "updated_at": {
@@ -19839,22 +19628,19 @@ const docTemplate = `{
                 "amount_toman": {
                     "type": "integer"
                 },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
                 "contract_id": {
                     "type": "integer"
                 },
                 "created_at": {
                     "type": "string"
                 },
-                "expires_at": {
+                "id": {
                     "type": "string"
                 },
                 "paid_at": {
-                    "type": "string"
-                },
-                "payment_id": {
-                    "type": "string"
-                },
-                "payment_url": {
                     "type": "string"
                 },
                 "purpose": {
@@ -19863,9 +19649,13 @@ const docTemplate = `{
                 "reference": {
                     "type": "string"
                 },
+                "simulated": {
+                    "type": "boolean"
+                },
                 "status": {
                     "type": "string",
                     "enum": [
+                        "completed",
                         "pending",
                         "paid",
                         "failed",
@@ -19878,51 +19668,15 @@ const docTemplate = `{
                 }
             }
         },
-        "entities.FinanceTopUpDecision": {
-            "type": "object",
-            "required": [
-                "action",
-                "reason"
-            ],
-            "properties": {
-                "action": {
-                    "type": "string",
-                    "enum": [
-                        "verify",
-                        "refunded"
-                    ]
-                },
-                "reason": {
-                    "type": "string",
-                    "maxLength": 500
-                },
-                "reference": {
-                    "type": "string",
-                    "maxLength": 255
-                }
-            }
-        },
         "entities.FinanceTopUpInput": {
             "type": "object",
             "required": [
-                "purpose"
+                "amount_toman"
             ],
             "properties": {
                 "amount_toman": {
                     "type": "integer",
-                    "minimum": 0,
                     "example": 500000
-                },
-                "contract_id": {
-                    "type": "integer"
-                },
-                "purpose": {
-                    "type": "string",
-                    "enum": [
-                        "wallet",
-                        "publication",
-                        "contract"
-                    ]
                 }
             }
         },
@@ -20067,16 +19821,20 @@ const docTemplate = `{
                 "settled_at": {
                     "type": "string"
                 },
+                "simulated": {
+                    "type": "boolean"
+                },
                 "status": {
                     "type": "string",
                     "enum": [
-                        "requested",
                         "processing",
+                        "completed",
+                        "cancelled",
+                        "requested",
                         "paid",
                         "rejected",
                         "failed",
-                        "reversed",
-                        "cancelled"
+                        "reversed"
                     ]
                 },
                 "updated_at": {
@@ -20094,18 +19852,10 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 500
                 },
-                "reference": {
-                    "type": "string",
-                    "maxLength": 255
-                },
                 "status": {
                     "type": "string",
                     "enum": [
-                        "processing",
-                        "paid",
-                        "rejected",
-                        "failed",
-                        "reversed"
+                        "completed"
                     ]
                 }
             }
@@ -20113,8 +19863,7 @@ const docTemplate = `{
         "entities.FinanceWithdrawalInput": {
             "type": "object",
             "required": [
-                "amount_toman",
-                "destination_id"
+                "amount_toman"
             ],
             "properties": {
                 "amount_toman": {
@@ -22087,7 +21836,6 @@ const docTemplate = `{
                 "approve_terms",
                 "cancel_terms",
                 "submit_delivery_plan",
-                "edit_posting",
                 "review_delivery_plan",
                 "approve_final",
                 "decide_parent_approval",
@@ -22101,7 +21849,6 @@ const docTemplate = `{
                 "ApproveWorkTerms",
                 "CancelWorkTerms",
                 "SubmitWorkPlan",
-                "EditWorkPosting",
                 "ReviewWorkPlan",
                 "ApproveWorkFinal",
                 "DecideWorkParent",
@@ -22261,12 +22008,6 @@ const docTemplate = `{
         "entities.WorkAgreementStatus": {
             "type": "string",
             "enum": [
-                "awaiting_work_terms",
-                "awaiting_work_terms_approval",
-                "awaiting_work_delivery_plan",
-                "awaiting_work_delivery_plan_review",
-                "awaiting_work_final_approval",
-                "awaiting_work_funding",
                 "awaiting_job_seeker_approval",
                 "awaiting_parent_approval",
                 "awaiting_revisions",
@@ -22280,15 +22021,15 @@ const docTemplate = `{
                 "expired",
                 "completed",
                 "cancelled",
-                "cancelled_by_job_seeker"
+                "cancelled_by_job_seeker",
+                "awaiting_work_terms",
+                "awaiting_work_terms_approval",
+                "awaiting_work_delivery_plan",
+                "awaiting_work_delivery_plan_review",
+                "awaiting_work_final_approval",
+                "awaiting_work_funding"
             ],
             "x-enum-varnames": [
-                "AwaitingWorkTerms",
-                "AwaitingWorkTermsApproval",
-                "AwaitingWorkPlan",
-                "AwaitingWorkPlanReview",
-                "AwaitingWorkFinalApproval",
-                "AwaitingWorkFunding",
                 "AwaitingSeekerApproval",
                 "AwaitingParentApproval",
                 "AwaitingInternshipRevisions",
@@ -22302,7 +22043,13 @@ const docTemplate = `{
                 "AgreementExpired",
                 "AgreementCompleted",
                 "AgreementEndedCancelled",
-                "AgreementSeekerCancelled"
+                "AgreementSeekerCancelled",
+                "AwaitingWorkTerms",
+                "AwaitingWorkTermsApproval",
+                "AwaitingWorkPlan",
+                "AwaitingWorkPlanReview",
+                "AwaitingWorkFinalApproval",
+                "AwaitingWorkFunding"
             ]
         },
         "entities.WorkChatMessage": {
@@ -22577,12 +22324,50 @@ const docTemplate = `{
                     "type": "integer",
                     "minimum": 0
                 },
+                "posting_terms": {
+                    "$ref": "#/definitions/entities.WorkPlanPostingTerms"
+                },
                 "versions": {
                     "type": "array",
                     "minItems": 1,
                     "items": {
                         "$ref": "#/definitions/entities.WorkVersionInput"
                     }
+                }
+            }
+        },
+        "entities.WorkPlanPostingTerms": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "delivery_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "delivery_format": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "expected_output": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
+                "start_date": {
+                    "type": "string",
+                    "format": "date"
                 }
             }
         },
@@ -24813,6 +24598,17 @@ const docTemplate = `{
                     "type": "string",
                     "format": "date"
                 },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
                 "requires_parent_approval": {
                     "type": "boolean"
                 },
@@ -24853,14 +24649,6 @@ const docTemplate = `{
             "properties": {
                 "decision": {
                     "$ref": "#/definitions/entities.JobApplicationDecision"
-                }
-            }
-        },
-        "shared.financeCallbackResponse": {
-            "type": "object",
-            "properties": {
-                "status": {
-                    "type": "string"
                 }
             }
         },
@@ -24908,17 +24696,6 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "url": {
-                    "type": "string"
-                }
-            }
-        },
-        "shared.paymentCallbackRequest": {
-            "type": "object",
-            "required": [
-                "payment_id"
-            ],
-            "properties": {
-                "payment_id": {
                     "type": "string"
                 }
             }

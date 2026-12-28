@@ -2,7 +2,6 @@ package ports
 
 import (
 	"context"
-	"time"
 
 	"zedlancer/backend/internal/domain/entities"
 )
@@ -12,11 +11,8 @@ type FinanceRepository interface {
 	SeekerSummary(context.Context, uint64) (*entities.SeekerFinanceSummary, error)
 	Transactions(context.Context, entities.FinanceOwner, entities.FinanceFilter, bool) (*entities.FinanceTransactionPage, error)
 	Transaction(context.Context, entities.FinanceOwner, string, bool) (*entities.FinanceTransaction, error)
-	ReserveTopUp(context.Context, uint64, string, entities.FinanceTopUpInput) (*entities.FinanceTopUp, error)
+	CreditTopUp(context.Context, uint64, string, entities.FinanceTopUpInput) (*entities.FinanceTopUp, error)
 	TopUp(context.Context, uint64, string) (*entities.FinanceTopUp, error)
-	CheckoutStatus(context.Context, string) (string, error)
-	SaveTopUpURL(context.Context, string, string) (*entities.FinanceTopUp, error)
-	ConfirmTopUp(context.Context, string, VerifiedWorkPayment, string, string) (*entities.FinanceTopUp, error)
 	FundContract(context.Context, uint64, uint64) (*entities.FinanceFunding, error)
 	ContractStatement(context.Context, entities.FinanceOwner, uint64) (*entities.FinanceContractStatement, error)
 	SettlePartialWork(context.Context, uint64, string, string) (*entities.FinanceContractStatement, error)
@@ -33,8 +29,5 @@ type FinanceRepository interface {
 	AdminWithdrawals(context.Context, entities.FinanceAdminFilter) ([]entities.FinanceAdminWithdrawal, error)
 	DecideWithdrawal(context.Context, uint64, string, entities.FinanceWithdrawalDecision) (*entities.FinanceAdminWithdrawal, error)
 	AdminTopUps(context.Context, entities.FinanceAdminFilter) ([]entities.FinanceAdminTopUp, error)
-	RecordTopUpRefund(context.Context, string, string, entities.FinanceTopUpDecision) (*entities.FinanceTopUp, error)
 	AuditEvents(context.Context, entities.FinanceAdminFilter) ([]entities.FinanceAuditEvent, error)
 }
-
-const FinanceCheckoutLifetime = 30 * time.Minute

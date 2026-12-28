@@ -55,7 +55,7 @@ func InitializeApplication(container *bootstrap.Config) (*Application, error) {
 	adminService := service.NewAdminService(unitOfWork, bcryptPasswordHasher, jwtManager, s3Storage)
 	workGateway := payment.NewWorkGateway()
 	workAgreementService := service.NewWorkAgreementService(unitOfWork, individualEmployerService, legalEmployerService, jobSeekerAuthService, parentAccountService, adminService, workGateway, s3Storage, validator)
-	financeService := service.NewFinanceService(financeRepository, employerJobPostingService, workAgreementService, workGateway)
+	financeService := service.NewFinanceService(financeRepository, employerJobPostingService, workAgreementService)
 	financeController := shared.NewFinanceController(financeService)
 	skillPassportRepository := postgres.NewSkillPassportRepository(db)
 	skillPassportService := service.NewSkillPassportService(skillPassportRepository, s3Storage, validator)

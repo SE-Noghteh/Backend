@@ -103,7 +103,6 @@ func (r *JobPostingRepository) UpdateOwned(ctx context.Context, posting *entitie
 	if original.HasPostingPlan() && (current.Status == "closed" || !details.HasPostingPlan()) {
 		return domainerrors.ErrAgreementConflict
 	}
-	var negotiating bool
 	if details.OpportunityType == entities.InternshipPosting && details.Internship != nil {
 		occupied, err := countInternshipSeats(db, posting.ID)
 		if err != nil {
@@ -112,21 +111,13 @@ func (r *JobPostingRepository) UpdateOwned(ctx context.Context, posting *entitie
 		if occupied > details.Internship.SeatLimit() {
 			return domainerrors.ErrInternshipCapacity
 		}
-	} else {
-		var err error
-		negotiating, err = refreshPostingWorkPlan(db, posting, current, details)
-		if err != nil {
-			return err
-		}
 	}
 
 	fields := models.JobPostingModel{
 		Title: posting.Title, Description: posting.Description, Details: posting.Details, Attachments: posting.Attachments,
 	}
 	query := db.Model(&models.JobPostingModel{}).Where("id = ? AND employer_id = ?", posting.ID, posting.EmployerID)
-	if !negotiating {
-		query = query.Where("status <> 'published' OR ("+openOpportunityDeadline+") OR (?::jsonb->>'apply_deadline') < "+currentTehranDate, string(posting.Details))
-	}
+	query = query.Where("status <> 'published' OR ("+openOpportunityDeadline+") OR (?::jsonb->>'apply_deadline') < "+currentTehranDate, string(posting.Details))
 	result := query.Select("Title", "Description", "Details", "Attachments").Updates(&fields)
 	if result.Error != nil {
 		return result.Error

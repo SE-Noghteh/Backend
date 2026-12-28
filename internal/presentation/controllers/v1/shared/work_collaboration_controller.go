@@ -131,7 +131,7 @@ func (c *WorkAgreementController) CancelWorkTerms(ctx *gin.Context) {
 }
 
 // @Summary Submit an ordered delivery plan as the employer
-// @Description This endpoint serves older agreements. Edit the work posting to revise a plan supplied by the posting. For an older agreement, send the last reviewed base_revision and versions with chronological dates and payment percentages totaling 100.
+// @Description Send the last reviewed base_revision and ordered versions with payment percentages totaling 100. For a posting-based agreement, submit requested changes here and optionally include posting_terms. The public posting receives the agreed changes only when collaboration funding succeeds.
 // @Tags Employer work agreements
 // @Security BearerAuth
 // @Accept json

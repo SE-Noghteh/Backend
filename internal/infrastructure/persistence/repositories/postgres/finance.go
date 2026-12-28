@@ -123,7 +123,7 @@ func (r *FinanceRepository) SeekerSummary(ctx context.Context, id uint64) (*enti
 			COALESCE((SELECT SUM(amount_toman) FROM finance_withdrawals WHERE side = 'job_seeker' AND owner_id = @id AND status IN ('requested', 'processing')), 0) AS pending_withdrawal_toman,
 			COALESCE((SELECT SUM((d->>'released_toman')::bigint) FROM work_collaborations c JOIN work_agreements a ON a.id = c.contract_id CROSS JOIN LATERAL jsonb_array_elements(COALESCE(NULLIF(c.state->'deliveries', 'null'), '[]')) d WHERE a.job_seeker_id = @id), 0)
 			+ COALESCE((SELECT SUM(t.seeker_amount_toman) FROM agreement_transfers t JOIN work_agreements a ON a.id = t.contract_id WHERE a.job_seeker_id = @id), 0) AS earned_total_toman,
-			COALESCE((SELECT SUM(amount_toman) FROM finance_withdrawals WHERE side = 'job_seeker' AND owner_id = @id AND status = 'paid'), 0) AS withdrawn_total_toman
+			COALESCE((SELECT SUM(amount_toman) FROM finance_withdrawals WHERE side = 'job_seeker' AND owner_id = @id AND status IN ('paid', 'completed')), 0) AS withdrawn_total_toman
 	`, sql.Named("id", id)).Scan(&summary).Error
 	return &summary, err
 }

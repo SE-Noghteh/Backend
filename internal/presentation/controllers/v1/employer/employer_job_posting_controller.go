@@ -49,7 +49,7 @@ func (c *EmployerJobPostingController) GetWork(ctx *gin.Context) {
 // UpdateWork godoc
 // @Summary Edit your work posting
 // @ID updateWorkPosting
-// @Description Replaces the work posting's title, description, and details. For the posting-based agreement, edits send the updated plan back for review until the job seeker approves all versions. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
+// @Description Replaces the work posting's title, description, and details. This edits the public posting independently of any existing contract and its delivery plan. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
 // @Tags Work postings
 // @Accept json
 // @Produce json

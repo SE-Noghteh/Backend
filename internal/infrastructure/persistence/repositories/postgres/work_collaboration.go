@@ -74,9 +74,7 @@ func workActionAllowed(row entities.WorkAgreement, actor entities.AgreementActor
 		return employer && (row.Status == entities.AwaitingWorkTerms || row.Status == entities.AwaitingWorkTermsApproval ||
 			editPostingWorkPlan(row.Status, flow))
 	case entities.SubmitWorkPlan:
-		return employer && !flow.PostingPlan && row.Status == entities.AwaitingWorkPlan
-	case entities.EditWorkPosting:
-		return employer && editPostingWorkPlan(row.Status, flow)
+		return employer && row.Status == entities.AwaitingWorkPlan
 	case entities.ReviewWorkPlan:
 		return seeker && row.Status == entities.AwaitingWorkPlanReview
 	case entities.ApproveWorkFinal:
@@ -153,7 +151,7 @@ func loadWorkDetails(tx *gorm.DB, actor entities.AgreementActor, row *models.Wor
 	}
 	for _, action := range []entities.WorkAction{
 		entities.SubmitWorkTerms, entities.ApproveWorkTerms, entities.CancelWorkTerms,
-		entities.SubmitWorkPlan, entities.EditWorkPosting, entities.ReviewWorkPlan, entities.ApproveWorkFinal, entities.DecideWorkParent,
+		entities.SubmitWorkPlan, entities.ReviewWorkPlan, entities.ApproveWorkFinal, entities.DecideWorkParent,
 		entities.FundWorkContract, entities.SubmitWorkVersion, entities.ReviewWorkVersion, entities.RateWork,
 	} {
 		if workActionAllowed(*view, actor, &flow.State, action) {
@@ -248,11 +246,11 @@ func applyWorkAction(tx *gorm.DB, actor entities.AgreementActor, row *models.Wor
 	case entities.CancelWorkTerms:
 		return closeAgreement(tx, row, entities.AgreementCancelled, now)
 	case entities.SubmitWorkPlan:
-		return submitWorkPlan(row, state, input.Plan, now)
+		return submitWorkPlan(tx, row, flow, input.Plan, now)
 	case entities.ReviewWorkPlan:
 		return reviewWorkPlan(row, state, input.PlanReview, now)
 	case entities.ApproveWorkFinal:
-		return approveWorkFinal(tx, row, state, actor, input.FinalApproval)
+		return approveWorkFinal(tx, row, flow, actor, input.FinalApproval)
 	case entities.DecideWorkParent:
 		if input.ParentDecision.Revision != len(state.DeliveryPlans) {
 			return domainerrors.ErrAgreementConflict
@@ -260,7 +258,7 @@ func applyWorkAction(tx *gorm.DB, actor entities.AgreementActor, row *models.Wor
 		switch input.ParentDecision.Decision {
 		case "approve":
 			state.ParentApprovedAt, row.ParentID = &now, &actor.ID
-			return fundWork(tx, row, state)
+			return fundWork(tx, row, flow)
 		case "reject":
 			row.ParentID = &actor.ID
 			return closeAgreement(tx, row, entities.AgreementParentRejected, now)
@@ -328,18 +326,26 @@ func submitWorkTerms(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.
 	return err
 }
 
-func submitWorkPlan(row *models.WorkAgreementRow, state *entities.WorkCollaboration, input entities.WorkPlanInput, now time.Time) error {
+func submitWorkPlan(tx *gorm.DB, row *models.WorkAgreementRow, flow *models.WorkCollaborationRow, input entities.WorkPlanInput, now time.Time) error {
+	state := &flow.State
 	if input.BaseRevision != len(state.DeliveryPlans) {
 		return domainerrors.ErrAgreementConflict
-	}
-	if err := entities.ValidateWorkVersions(input.Versions, state.Terms.StartDate, state.Terms.DeliveryDeadline); err != nil {
-		return domainerrors.ErrInvalidJobApplication
 	}
 	for i := range input.Versions {
 		version := &input.Versions[i]
 		version.Title = strings.TrimSpace(version.Title)
 		version.Description = strings.TrimSpace(version.Description)
 		version.AcceptanceCriteria = strings.TrimSpace(version.AcceptanceCriteria)
+	}
+	if state.PostingPlan {
+		if err := revisePostingWorkPlan(tx, row, flow, input); err != nil {
+			return err
+		}
+	} else if input.PostingTerms != nil {
+		return domainerrors.ErrInvalidJobApplication
+	}
+	if err := entities.ValidateWorkVersions(input.Versions, state.Terms.StartDate, state.Terms.DeliveryDeadline); err != nil {
+		return domainerrors.ErrInvalidJobApplication
 	}
 	state.DeliveryPlans = append(state.DeliveryPlans, entities.WorkDeliveryPlan{
 		Revision: input.BaseRevision + 1, Versions: input.Versions, SubmittedAt: now,
@@ -403,7 +409,8 @@ func reviewWorkPlan(row *models.WorkAgreementRow, state *entities.WorkCollaborat
 	return nil
 }
 
-func approveWorkFinal(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.WorkCollaboration, actor entities.AgreementActor, input entities.WorkFinalApproval) error {
+func approveWorkFinal(tx *gorm.DB, row *models.WorkAgreementRow, flow *models.WorkCollaborationRow, actor entities.AgreementActor, input entities.WorkFinalApproval) error {
+	state := &flow.State
 	if !input.Accepted {
 		return domainerrors.ErrInvalidJobApplication
 	}
@@ -423,7 +430,7 @@ func approveWorkFinal(tx *gorm.DB, row *models.WorkAgreementRow, state *entities
 		row.Status = entities.AwaitingParentApproval
 		return nil
 	}
-	return fundWork(tx, row, state)
+	return fundWork(tx, row, flow)
 }
 
 func workSubmissionKey(version, attempt int) string {

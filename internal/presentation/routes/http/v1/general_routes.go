@@ -46,10 +46,5 @@ func SetUpGeneralRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	v1.POST("/contracts/:id/ratings", agreements.RateAgreement)
 	v1.GET("/contracts/:id/ratings", agreements.Ratings)
 	v1.GET("/contracts/:id/payment-schedule", agreements.PaymentSchedule)
-	finance := app.Controllers.GeneralControllers.FinanceController
-	if finance != nil {
-		v1.POST("/payments/callback/gateway", finance.GatewayCallback)
-	} else {
-		v1.POST("/payments/callback/gateway", agreements.Callback)
-	}
+	v1.POST("/payments/callback/gateway", agreements.Callback)
 }

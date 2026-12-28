@@ -15,7 +15,6 @@ func SetUpFinanceRoutes(v1 *gin.RouterGroup, c *shared.FinanceController) {
 	employer.GET("/summary", c.EmployerSummary)
 	employer.POST("/top-ups", c.StartTopUp)
 	employer.GET("/top-ups/:id", c.TopUp)
-	employer.POST("/top-ups/:id/verify", c.RefreshTopUp)
 	employer.POST("/contracts/:id/fund", c.FundContract)
 	employer.GET("/contracts/:id", c.EmployerContractStatement)
 	employer.GET("/invoices", c.Invoices)
@@ -60,7 +59,6 @@ func setUpFinanceAdminRoutes(admin *gin.RouterGroup, c *shared.FinanceController
 	finance.GET("/withdrawals", c.AdminWithdrawals)
 	finance.PUT("/withdrawals/:id/decision", c.DecideWithdrawal)
 	finance.GET("/top-ups", c.AdminTopUps)
-	finance.PUT("/top-ups/:id/reconciliation", c.ResolveTopUp)
 	finance.GET("/ledger", c.AuditEvents)
 	finance.POST("/contracts/:id/partial-settlement", c.ResolvePartialWork)
 }

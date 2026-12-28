@@ -7,11 +7,10 @@ import (
 )
 
 type Env struct {
-	WorkPayment WorkPayment
-	DB          Database
-	SMS         SMS
-	JWT         JWT
-	S3          S3
+	DB  Database
+	SMS SMS
+	JWT JWT
+	S3  S3
 }
 
 type S3 struct {
@@ -22,11 +21,6 @@ type S3 struct {
 type JWT struct{ Secret, Issuer, Audience, AccessTokenTTL string }
 
 type SMS struct{ Token string }
-
-type WorkPayment struct {
-	URL, Token string
-	Simulation bool
-}
 
 type Database struct {
 	Host     string
@@ -39,10 +33,9 @@ type Database struct {
 func NewEnv() *Env {
 	godotenv.Load(".env")
 	return &Env{
-		WorkPayment: WorkPayment{URL: os.Getenv("WORK_PAYMENT_GATEWAY_URL"), Token: os.Getenv("WORK_PAYMENT_GATEWAY_TOKEN"), Simulation: os.Getenv("WORK_PAYMENT_SIMULATION") == "true"},
-		S3:          S3{Bucket: os.Getenv("S3_BUCKET"), Region: envOrDefault("AWS_REGION", "us-east-1"), Endpoint: os.Getenv("S3_ENDPOINT"), PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"), UsePathStyle: os.Getenv("S3_USE_PATH_STYLE") == "true"},
-		JWT:         JWT{Secret: os.Getenv("JWT_SECRET"), Issuer: envOrDefault("JWT_ISSUER", "zedlancer"), Audience: envOrDefault("JWT_AUDIENCE", "zedlancer-api"), AccessTokenTTL: envOrDefault("JWT_ACCESS_TOKEN_TTL", "1h")},
-		SMS:         SMS{Token: os.Getenv("SMS_TOKEN")},
+		S3:  S3{Bucket: os.Getenv("S3_BUCKET"), Region: envOrDefault("AWS_REGION", "us-east-1"), Endpoint: os.Getenv("S3_ENDPOINT"), PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"), UsePathStyle: os.Getenv("S3_USE_PATH_STYLE") == "true"},
+		JWT: JWT{Secret: os.Getenv("JWT_SECRET"), Issuer: envOrDefault("JWT_ISSUER", "zedlancer"), Audience: envOrDefault("JWT_AUDIENCE", "zedlancer-api"), AccessTokenTTL: envOrDefault("JWT_ACCESS_TOKEN_TTL", "1h")},
+		SMS: SMS{Token: os.Getenv("SMS_TOKEN")},
 		DB: Database{
 			Host:     os.Getenv("DB_HOST"),
 			User:     os.Getenv("DB_USER"),

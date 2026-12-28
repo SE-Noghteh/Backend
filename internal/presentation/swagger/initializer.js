@@ -83,7 +83,6 @@ window.onload = function () {
     "get /employer/finance/invoices/{id}/print",
     "post /employer/finance/top-ups",
     "get /employer/finance/top-ups/{id}",
-    "post /employer/finance/top-ups/{id}/verify",
     "post /employer/finance/contracts/{id}/fund",
     "get /job-seekers/finance/summary",
     "get /job-seekers/finance/transactions",

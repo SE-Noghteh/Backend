@@ -56,10 +56,11 @@ type WorkActionResponse struct {
 }
 
 type WorkTermsResponse struct {
-	AmountToman            int64  `json:"amount_toman"`
-	StartDate              string `json:"start_date" format:"date"`
-	DeliveryDeadline       string `json:"delivery_deadline" format:"date"`
-	RequiresParentApproval bool   `json:"requires_parent_approval"`
+	ReleaseMode            entities.WorkReleaseMode `json:"release_mode" enums:"per_version,end"`
+	AmountToman            int64                    `json:"amount_toman"`
+	StartDate              string                   `json:"start_date" format:"date"`
+	DeliveryDeadline       string                   `json:"delivery_deadline" format:"date"`
+	RequiresParentApproval bool                     `json:"requires_parent_approval"`
 }
 
 type WorkPlanResponse struct {
@@ -180,7 +181,7 @@ func workDetails(agreement *entities.WorkAgreement, role enums.AccountRole) Work
 	if terms := work.Terms; terms != nil {
 		response.Terms = &WorkTermsResponse{
 			AmountToman: terms.AmountToman, StartDate: terms.StartDate, DeliveryDeadline: terms.DeliveryDeadline,
-			RequiresParentApproval: terms.RequiresParentApproval,
+			RequiresParentApproval: terms.RequiresParentApproval, ReleaseMode: terms.ReleaseMode.OrDefault(),
 		}
 	}
 	if count := len(work.DeliveryPlans); count > 0 {
@@ -195,11 +196,6 @@ func workDetails(agreement *entities.WorkAgreement, role enums.AccountRole) Work
 func workActions(agreement *entities.WorkAgreement, base string) []WorkActionResponse {
 	actions := make([]WorkActionResponse, 0, len(agreement.AllowedActions))
 	for _, name := range agreement.AllowedActions {
-		if name == string(entities.EditWorkPosting) {
-			actions = append(actions, WorkActionResponse{Name: entities.EditWorkPosting, Method: http.MethodPut,
-				Path: fmt.Sprintf("/v1/employer/job-postings/%d", agreement.JobPostingID)})
-			continue
-		}
 		if action, ok := workActionResponse(entities.WorkAction(name), base, agreement.Work); ok {
 			actions = append(actions, action)
 		}
