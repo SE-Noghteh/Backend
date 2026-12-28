@@ -23,7 +23,7 @@ type agreementPaymentTarget struct {
 	change      *entities.AgreementChangeRequest
 }
 
-func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, installmentID, changeID uint64) (agreementPaymentTarget, error) {
+func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, installmentID, changeID uint64, initialPaymentTime time.Time) (agreementPaymentTarget, error) {
 	now := tx.NowFunc()
 	if !agreement.Active {
 		return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
@@ -62,7 +62,7 @@ func currentPaymentTarget(tx *gorm.DB, agreement *models.WorkAgreementRow, insta
 	}
 	if agreement.Status == entities.AwaitingEmployerPayment {
 		cutoff := paymentCutoff(agreement)
-		if installment.Number != 1 || !now.Before(cutoff) {
+		if installment.Number != 1 || !initialPaymentTime.Before(cutoff) {
 			return agreementPaymentTarget{}, domainerrors.ErrAgreementConflict
 		}
 		if agreement.PaymentMode == entities.InternshipFundedMonthly || agreement.PaymentMode == entities.InternshipPerStage {
@@ -110,7 +110,7 @@ func reserveAgreementPayment(tx *gorm.DB, employerID, agreementID, installmentID
 			return payment.Entity(), nil
 		}
 		if payment.Status == entities.PaymentPending {
-			if _, err := currentPaymentTarget(tx, agreement, installmentID, changeID); err != nil {
+			if _, err := currentPaymentTarget(tx, agreement, installmentID, changeID, tx.NowFunc()); err != nil {
 				return nil, err
 			}
 		}
@@ -119,7 +119,7 @@ func reserveAgreementPayment(tx *gorm.DB, employerID, agreementID, installmentID
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	target, err := currentPaymentTarget(tx, agreement, installmentID, changeID)
+	target, err := currentPaymentTarget(tx, agreement, installmentID, changeID, tx.NowFunc())
 	if err != nil {
 		return nil, err
 	}
@@ -236,16 +236,33 @@ func (r *WorkAgreementRepository) ConfirmPayment(ctx context.Context, id string,
 			return tx.Save(&payment).Error
 		}
 		wasPending := payment.Status == entities.PaymentPending
-		payment.GatewayReference, payment.PaidAt, payment.VerifiedAmountToman = &verified.Reference, &verified.PaidAt, &verified.AmountToman
+		payment.PaidAt, payment.VerifiedAmountToman = &verified.PaidAt, &verified.AmountToman
 		payment.Status, payment.PaymentURL = entities.PaymentReconciliation, ""
+		free, err := claimGatewayReference(tx, verified.Reference, payment.ID)
+		if err != nil {
+			return err
+		}
+		if !free {
+			return tx.Save(&payment).Error
+		}
+		payment.GatewayReference = &verified.Reference
 		now := tx.NowFunc()
 		if wasPending && payment.AmountToman == verified.AmountToman && verified.PaidAt.Before(payment.ExpiresAt) && !verified.PaidAt.After(now) {
-			target, err := currentPaymentTarget(tx, agreement, paymentTargetID(payment.InstallmentID), paymentTargetID(payment.ChangeRequestID))
+			target, err := currentPaymentTarget(tx, agreement, paymentTargetID(payment.InstallmentID), paymentTargetID(payment.ChangeRequestID), verified.PaidAt)
 			if err != nil && !errors.Is(err, domainerrors.ErrAgreementConflict) && !errors.Is(err, gorm.ErrRecordNotFound) &&
 				!errors.Is(err, domainerrors.ErrAgreementNotFound) {
 				return err
 			}
 			if err == nil && target.amount == payment.AmountToman {
+				if agreement.Status == entities.AwaitingEmployerPayment && !now.Before(paymentCutoff(agreement)) {
+					available, err := canApplyLateInternshipPayment(tx, agreement, now)
+					if err != nil {
+						return err
+					}
+					if !available {
+						return tx.Save(&payment).Error
+					}
+				}
 				payment.Status = entities.PaymentHeld
 				if err := tx.Save(&payment).Error; err != nil {
 					return err

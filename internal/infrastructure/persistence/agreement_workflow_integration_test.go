@@ -87,8 +87,19 @@ func checkInternshipAgreementWorkflow(t *testing.T, tx *gorm.DB, router http.Han
 				}
 				gateway.result = ports.VerifiedWorkPayment{Status: "paid", AmountToman: 300000, PaidAt: time.Now().Add(-time.Second), Reference: "end-" + payment.ID}
 				call("POST", "/v1/payments/callback/gateway", fmt.Sprintf(`{"payment_id":%q}`, payment.ID), "", 200, nil)
-				call("POST", fmt.Sprintf("/v1/admin/contracts/%d/settlement", agreement.ID),
-					fmt.Sprintf(`{"status":"completed","reference":"end-payout-%d","installment_id":%d,"seeker_amount_toman":300000}`, agreement.ID, item.ID), admin, 200, nil)
+				var before, after entities.SeekerFinanceSummary
+				call("GET", "/v1/job-seekers/finance/summary", "", seeker, 200, &before)
+				if before.PendingSettlementToman != 300000 {
+					t.Fatalf("earned internship escrow is missing from pending settlement: %+v", before)
+				}
+				settlementPath := fmt.Sprintf("/v1/admin/contracts/%d/settlement", agreement.ID)
+				body := fmt.Sprintf(`{"status":"completed","destination":"wallet","reference":"end-payout-%d","installment_id":%d,"seeker_amount_toman":300000}`, agreement.ID, item.ID)
+				call("POST", settlementPath, body, admin, 200, nil)
+				call("POST", settlementPath, body, admin, 200, nil)
+				call("GET", "/v1/job-seekers/finance/summary", "", seeker, 200, &after)
+				if after.AvailableToWithdrawToman-before.AvailableToWithdrawToman != 300000 || after.PendingSettlementToman != 0 {
+					t.Fatalf("approved internship stipend did not credit the wallet exactly once: before %+v after %+v", before, after)
+				}
 			}
 			call("GET", shared, "", seeker, 200, &agreement)
 			if agreement.Status != entities.AgreementCompleted || agreement.HeldAmountToman != 0 {

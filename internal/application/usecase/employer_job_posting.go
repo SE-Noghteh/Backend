@@ -22,7 +22,6 @@ type InternshipPostingPreview struct {
 
 type EmployerJobPostingService interface {
 	PreviewInternship(context.Context, string, SaveJobPosting) (*InternshipPostingPreview, error)
-	TopUpWalletForPublication(context.Context, string) (*entities.JobPostingPublicationQuote, error)
 	QuotePublication(context.Context, string) (*entities.JobPostingPublicationQuote, error)
 	ListOpportunities(context.Context, entities.OpportunityFilters) (*entities.OpportunityPage, error)
 	ListJobSeekerOpportunities(context.Context, *entities.JobSeeker, entities.OpportunityTab, entities.OpportunityFilters) (*entities.OpportunityPage, error)

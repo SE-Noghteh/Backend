@@ -64,7 +64,7 @@ func (c *WorkAgreementController) internshipEnrollments(ctx *gin.Context, token 
 
 // @Summary Add a periodic internship activity report
 // @Description The intern or employer records an activity period against one active internship contract. The report is visible to the parties to this contract.
-// @Tags Internship courses
+// @Tags Internship execution
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -80,7 +80,7 @@ func (c *WorkAgreementController) RecordInternshipActivity(ctx *gin.Context) {
 
 // @Summary Request a change to an internship contract field
 // @Description The intern can comment on general terms or a specific stage before signing. Send a stable stage_id for stage fields. Comments remain open until the employer responds in a revised contract.
-// @Tags Internship contracts
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -96,7 +96,7 @@ func (c *WorkAgreementController) CommentInternship(ctx *gin.Context) {
 
 // @Summary Return a revised internship contract to the intern
 // @Description The employer supplies the full revised snapshot and a separate resolution for every open comment on the current revision. An amended field must change. A rejected request requires a reason. The revision is reviewed and signed again.
-// @Tags Internship contracts
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -112,7 +112,7 @@ func (c *WorkAgreementController) ReviseInternship(ctx *gin.Context) {
 
 // @Summary Withdraw from internship contract negotiations
 // @Description Either party can withdraw before final signature with a reason. The place becomes available and the application closes.
-// @Tags Internship contracts
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -128,7 +128,7 @@ func (c *WorkAgreementController) WithdrawInternship(ctx *gin.Context) {
 
 // @Summary Download the completed internship certificate
 // @Description Available to the employer and intern when the contract promises a certificate and all stages and payments have completed. Returns a downloadable certificate record in JSON.
-// @Tags Internship courses
+// @Tags Internship completion
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Internship contract ID" minimum(1)
@@ -149,7 +149,7 @@ func (c *WorkAgreementController) InternshipCertificate(ctx *gin.Context) {
 
 // @Summary Verify an internship certificate code
 // @Description Returns verification status, course title and issue date for a known code.
-// @Tags Internship courses
+// @Tags Internship completion
 // @Produce json
 // @Param code path string true "Certificate verification code"
 // @Success 200 {object} entities.InternshipCertificateVerification
@@ -195,7 +195,7 @@ func (c *WorkAgreementController) DecideInternshipDeadline(ctx *gin.Context) {
 
 // @Summary Close an incomplete internship after its deadline
 // @Description The employer can close after the course deadline if there are no pending reviews, extensions or disputes. Approved stages determine the earned stipend. The remaining balance stays held until the admin records its transfer.
-// @Tags Internship execution
+// @Tags Internship completion
 // @Security BearerAuth
 // @Accept json
 // @Produce json
@@ -211,7 +211,7 @@ func (c *WorkAgreementController) CloseInternshipPartially(ctx *gin.Context) {
 
 // @Summary Download the signed internship agreement
 // @Description Returns the signed revision with its original terms, delivery plan, approval history, and both signatures. Available to authorized parties, linked parents and administrators.
-// @Tags Internship contracts
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Internship contract ID" minimum(1)

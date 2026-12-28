@@ -31,6 +31,9 @@ func validateWorkPostingFields(in usecase.SaveJobPosting, apply time.Time, issue
 	} else if startErr == nil && deadline.Before(start) {
 		issues.AddError("details.delivery_deadline", "postingDeadlineOrder")
 	}
+	if !d.ReleaseMode.Valid() {
+		issues.AddError("details.release_mode", "postingReleaseMode")
+	}
 	if d.BudgetToman <= 0 {
 		issues.AddError("details.budget_toman", "postingBudget")
 	}

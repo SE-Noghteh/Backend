@@ -107,7 +107,7 @@ func checkPostingBasedWorkPlan(t *testing.T, tx *gorm.DB, call agreementTestCall
 	}
 	call("GET", fmt.Sprintf("/v1/opportunities/%d", draft.ID), "", "", http.StatusNotFound, nil)
 	call("POST", postingPath+"/publish", "", employer, http.StatusPaymentRequired, nil)
-	call("POST", "/v1/employer/wallet/top-up", "", employer, http.StatusOK, nil)
+	seedFinanceEmployerBalance(t, tx, employerID, entities.JobPostingPublicationFeeToman)
 	var receipt, retry entities.JobPostingPublication
 	call("POST", postingPath+"/publish", "", employer, http.StatusOK, &receipt)
 	call("POST", postingPath+"/publish", "", employer, http.StatusOK, &retry)
@@ -172,7 +172,7 @@ func checkPostingBasedWorkPlan(t *testing.T, tx *gorm.DB, call agreementTestCall
 
 	delete(details, "versions")
 	details["expected_output"] = "One final handoff"
-	call("POST", "/v1/employer/wallet/top-up", "", employer, http.StatusOK, nil)
+	seedFinanceEmployerBalance(t, tx, employerID, entities.JobPostingPublicationFeeToman)
 	call("POST", postings+"/drafts", encode(), employer, http.StatusCreated, &draft)
 	call("POST", fmt.Sprintf("%s/%d/publish", postings, draft.ID), "", employer, http.StatusOK, &receipt)
 	single := selectDraft(receipt.ID)

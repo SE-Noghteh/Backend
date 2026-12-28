@@ -38,7 +38,7 @@ func newWorkPostingReviewResponse(posting *usecase.JobPostingReview, details ent
 			workPostingDetails: workPostingDetails{
 				Category: details.Category, Skills: details.Skills, ExpectedOutput: details.ExpectedOutput,
 				DeliveryFormat: details.DeliveryFormat, ApplyDeadline: details.ApplyDeadline, StartDate: details.StartDate,
-				DeliveryDeadline: details.DeliveryDeadline, BudgetToman: details.BudgetToman,
+				DeliveryDeadline: details.DeliveryDeadline, BudgetToman: details.BudgetToman, ReleaseMode: details.ReleaseMode.OrDefault(),
 				MinimumAge: details.MinimumAge, MaximumAge: details.MaximumAge,
 			},
 			Versions: details.Versions,

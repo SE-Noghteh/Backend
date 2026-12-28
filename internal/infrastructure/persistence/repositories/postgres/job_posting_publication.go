@@ -27,20 +27,6 @@ func (r *JobPostingRepository) WalletBalance(ctx context.Context, employerID uin
 	return wallet.BalanceToman, err
 }
 
-func (r *JobPostingRepository) TopUpWalletToPublicationFee(ctx context.Context, employerID uint64) (int64, error) {
-	var balance int64
-	err := r.db.WithContext(ctx).Raw(`
-		INSERT INTO employer_wallets (employer_id, balance_toman)
-		SELECT id, ? FROM employers WHERE id = ? FOR KEY SHARE
-		ON CONFLICT (employer_id) DO UPDATE SET balance_toman =
-			GREATEST(employer_wallets.balance_toman, EXCLUDED.balance_toman)
-		RETURNING balance_toman`, entities.JobPostingPublicationFeeToman, employerID).Row().Scan(&balance)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, domainerrors.ErrUnauthenticated
-	}
-	return balance, err
-}
-
 func (r *JobPostingRepository) DebitWallet(ctx context.Context, employerID uint64, fee int64) (int64, error) {
 	var balance int64
 	err := r.db.WithContext(ctx).Raw(`
@@ -87,16 +73,24 @@ func publicationReceipt(receipt models.JobPostingPublicationModel) *entities.Job
 	}
 }
 
-func (r *JobPostingRepository) RecordPublication(ctx context.Context, employerID uint64, key, requestHash string, publication *entities.JobPostingPublication) error {
+func (r *JobPostingRepository) RecordPublication(ctx context.Context, employerID uint64, title, key, requestHash string, publication *entities.JobPostingPublication) error {
 	var idempotencyKey *string
 	if key != "" {
 		idempotencyKey = &key
 	}
-	return r.db.WithContext(ctx).Create(&models.JobPostingPublicationModel{
-		JobPostingID: publication.ID, EmployerID: employerID, FeeToman: publication.FeeToman,
+	db := r.db.WithContext(ctx)
+	if err := db.Create(&models.JobPostingPublicationModel{
+		JobPostingID: publication.ID, EmployerID: employerID, FeeToman: publication.FeeToman, Title: title,
 		IdempotencyKey: idempotencyKey, RequestHash: requestHash,
 		BalanceAfterToman: publication.BalanceAfterToman, PublishedAt: publication.PublishedAt,
-	}).Error
+	}).Error; err != nil {
+		return err
+	}
+	owner := entities.FinanceOwner{Side: entities.FinanceEmployer, ID: employerID}
+	return financeEvent(db, owner, contractFinanceID("publication", publication.ID), models.FinanceLedgerRow{
+		Kind: "publication_fee", Status: "completed", AmountToman: publication.FeeToman,
+		BalanceAfterToman: &publication.BalanceAfterToman, CreatedAt: publication.PublishedAt,
+	})
 }
 
 func (r *JobPostingRepository) PublicationTime(ctx context.Context, deadline string) (time.Time, error) {

@@ -30,6 +30,7 @@ func SetUpRoutes(ginEngine *gin.Engine, app *wire.Application) {
 	httpv1.SetUpJobSeekerRoutes(v1, app)
 	httpv1.SetUpParentRoutes(v1, app)
 	httpv1.SetUpEmployerRoutes(v1, app)
+	httpv1.SetUpFinanceRoutes(v1, app.Controllers.GeneralControllers.FinanceController)
 	httpv1.SetUpAdminRoutes(v1, app)
 	httpv1.SetUpTicketRoutes(v1, app)
 }

@@ -84,7 +84,7 @@ func workActionAllowed(row entities.WorkAgreement, actor entities.AgreementActor
 			((employer && flow.EmployerApprovedAt == nil) || (seeker && flow.JobSeekerApprovedAt == nil))
 	case entities.DecideWorkParent:
 		return actor.Role == enums.RoleParent && row.Status == entities.AwaitingParentApproval
-	case entities.TopUpWorkWallet:
+	case entities.FundWorkContract:
 		return employer && row.Status == entities.AwaitingWorkFunding
 	case entities.SubmitWorkVersion, entities.ReviewWorkVersion:
 		if row.Status != entities.AgreementInProgress {
@@ -154,7 +154,7 @@ func loadWorkDetails(tx *gorm.DB, actor entities.AgreementActor, row *models.Wor
 	for _, action := range []entities.WorkAction{
 		entities.SubmitWorkTerms, entities.ApproveWorkTerms, entities.CancelWorkTerms,
 		entities.SubmitWorkPlan, entities.EditWorkPosting, entities.ReviewWorkPlan, entities.ApproveWorkFinal, entities.DecideWorkParent,
-		entities.TopUpWorkWallet, entities.SubmitWorkVersion, entities.ReviewWorkVersion, entities.RateWork,
+		entities.FundWorkContract, entities.SubmitWorkVersion, entities.ReviewWorkVersion, entities.RateWork,
 	} {
 		if workActionAllowed(*view, actor, &flow.State, action) {
 			view.AllowedActions = append(view.AllowedActions, string(action))
@@ -170,7 +170,7 @@ func scopedVersionedWork(tx *gorm.DB, actor entities.AgreementActor) *gorm.DB {
 
 func workRoleAllowed(actor entities.AgreementActor, action entities.WorkAction) bool {
 	switch action {
-	case entities.SubmitWorkTerms, entities.CancelWorkTerms, entities.SubmitWorkPlan, entities.TopUpWorkWallet, entities.ReviewWorkVersion:
+	case entities.SubmitWorkTerms, entities.CancelWorkTerms, entities.SubmitWorkPlan, entities.ReviewWorkVersion:
 		return employerActor(actor)
 	case entities.ApproveWorkTerms, entities.ReviewWorkPlan, entities.SubmitWorkVersion:
 		return actor.Role == enums.RoleJobSeeker
@@ -208,31 +208,17 @@ func (r *WorkAgreementRepository) ApplyWorkAction(ctx context.Context, actor ent
 		if err := tx.Take(&flow, "contract_id = ?", id).Error; err != nil {
 			return err
 		}
-		replay := false
-		if action == entities.TopUpWorkWallet {
-			if input.TopUp.AmountToman == nil || *input.TopUp.AmountToman < 0 {
-				return domainerrors.ErrInvalidJobApplication
-			}
-			if amount, ok := flow.TopUps[input.IdempotencyKey]; ok {
-				if amount != *input.TopUp.AmountToman {
-					return domainerrors.ErrAgreementConflict
-				}
-				replay = true
-			}
+		if !workActionAllowed(row.Entity().At(tx.NowFunc()), actor, &flow.State, action) {
+			return domainerrors.ErrAgreementConflict
 		}
-		if !replay {
-			if !workActionAllowed(row.Entity().At(tx.NowFunc()), actor, &flow.State, action) {
-				return domainerrors.ErrAgreementConflict
-			}
-			if err := applyWorkAction(tx, actor, row, &flow, action, input); err != nil {
-				return err
-			}
-			if err := tx.Save(&flow).Error; err != nil {
-				return err
-			}
-			if err := tx.Save(row).Error; err != nil {
-				return err
-			}
+		if err := applyWorkAction(tx, actor, row, &flow, action, input); err != nil {
+			return err
+		}
+		if err := tx.Save(&flow).Error; err != nil {
+			return err
+		}
+		if err := tx.Save(row).Error; err != nil {
+			return err
 		}
 		view = row.Entity().At(tx.NowFunc())
 		switch {
@@ -281,8 +267,6 @@ func applyWorkAction(tx *gorm.DB, actor entities.AgreementActor, row *models.Wor
 		default:
 			return domainerrors.ErrInvalidJobApplication
 		}
-	case entities.TopUpWorkWallet:
-		return topUpWorkWallet(tx, row, flow, *input.TopUp.AmountToman, input.IdempotencyKey)
 	case entities.SubmitWorkVersion:
 		return submitWorkVersion(flow, input.Version, input.Attempt, input.Attachments, now)
 	case entities.ReviewWorkVersion:
@@ -309,7 +293,7 @@ func submitWorkTerms(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.
 	end, endErr := agreementDate(terms.DeliveryDeadline)
 	today := tx.NowFunc().In(agreementTimeZone).Format(time.DateOnly)
 	if startErr != nil || endErr != nil || terms.StartDate < today || end.Before(start) || terms.AmountToman <= 0 ||
-		(terms.ReleaseMode != "" && terms.ReleaseMode != entities.WorkReleasePerVersion) {
+		!terms.ReleaseMode.Valid() {
 		return domainerrors.ErrInvalidJobApplication
 	}
 	seeker, err := NewJobSeekerRepository(tx).FindByID(tx.Statement.Context, row.JobSeekerID)
@@ -324,7 +308,7 @@ func submitWorkTerms(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.
 		return err
 	}
 	terms.RequiresParentApproval = terms.RequiresParentApproval || approval.ParentApprovalRequired
-	terms.ReleaseMode = entities.WorkReleasePerVersion
+	terms.ReleaseMode = terms.ReleaseMode.OrDefault()
 	state.Terms = &terms
 	row.StartsAt, row.EndsAt = start, &end
 	row.AmountToman, row.RequiresParentApproval = terms.AmountToman, terms.RequiresParentApproval
@@ -335,6 +319,7 @@ func submitWorkTerms(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.
 	if details == nil {
 		return domainerrors.ErrAgreementConflict
 	}
+	details["release_mode"] = json.RawMessage(strconv.Quote(string(terms.ReleaseMode)))
 	details["budget_toman"] = json.RawMessage(strconv.FormatInt(terms.AmountToman, 10))
 	details["start_date"] = json.RawMessage(strconv.Quote(terms.StartDate))
 	details["delivery_deadline"] = json.RawMessage(strconv.Quote(terms.DeliveryDeadline))

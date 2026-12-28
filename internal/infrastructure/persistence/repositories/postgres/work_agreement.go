@@ -32,10 +32,15 @@ const agreementActivationCutoffSQL = `CASE
 		THEN (date_trunc('day', ` + agreementLocalStartSQL + `) + interval '1 day') AT TIME ZONE 'Asia/Tehran'
 	ELSE work_agreements.starts_at END`
 
+const internshipDecisionExpiredSQL = `work_agreements.opportunity_type = 'internship' AND (
+	(work_agreements.status = 'awaiting_job_seeker_approval' AND work_agreements.seeker_decision_deadline <= clock_timestamp()) OR
+	(work_agreements.status = 'awaiting_parent_approval' AND work_agreements.parent_decision_deadline <= clock_timestamp()))`
+
 const agreementStatusSQL = `CASE
 	WHEN work_agreements.starts_at <= clock_timestamp() AND work_agreements.status = 'scheduled' THEN 'in_progress'
-	WHEN NOT work_agreements.versioned_work AND (` + agreementActivationCutoffSQL + `) <= clock_timestamp() AND work_agreements.status IN
-		('awaiting_job_seeker_approval', 'awaiting_parent_approval', 'awaiting_revisions', 'awaiting_signatures', 'awaiting_employer_payment') THEN 'expired'
+	WHEN NOT work_agreements.versioned_work AND ((` + internshipDecisionExpiredSQL + `) OR
+		((` + agreementActivationCutoffSQL + `) <= clock_timestamp() AND work_agreements.status IN
+		('awaiting_job_seeker_approval', 'awaiting_parent_approval', 'awaiting_revisions', 'awaiting_signatures', 'awaiting_employer_payment'))) THEN 'expired'
 	ELSE work_agreements.status END`
 
 const agreementReadColumns = `work_agreements.*, CASE

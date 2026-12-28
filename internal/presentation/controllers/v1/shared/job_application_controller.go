@@ -34,7 +34,7 @@ type decideJobApplicationRequest struct {
 // @Summary Submit an application for an opportunity
 // @ID submitJobApplication
 // @Description The authenticated job seeker can apply once per published work or internship opportunity while applications are open and age requirements are met. The message is optional.
-// @Tags Job seekers
+// @Tags Job seekers,Job applications
 // @Security BearerAuth
 // @Accept json
 // @Produce json

@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"zedlancer/backend/internal/domain/entities"
 	"zedlancer/backend/internal/domain/enums"
 	domainerrors "zedlancer/backend/internal/domain/errors"
 	"zedlancer/backend/internal/domain/ports"
@@ -82,6 +83,9 @@ func (r *AccountDeletionRepository) LockAccount(ctx context.Context, role enums.
 func (r *AccountDeletionRepository) DeleteAccount(ctx context.Context, role enums.AccountRole, id uint64, phone string) ([]string, error) {
 	var keys []string
 	if role == enums.RoleJobSeeker {
+		if err := r.clearSeekerWallet(ctx, id); err != nil {
+			return nil, err
+		}
 		if err := NewPasswordResetRepository(r.db).Delete(ctx, role, phone); err != nil {
 			return nil, err
 		}
@@ -132,6 +136,9 @@ func (r *AccountDeletionRepository) clearEmployerWallet(ctx context.Context, id 
 	if err := db.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Take(&account, id).Error; err != nil {
 		return err
 	}
+	if err := ensureNoOutstandingFinance(db, entities.FinanceOwner{Side: entities.FinanceEmployer, ID: id}); err != nil {
+		return err
+	}
 	balance, err := NewJobPostingRepository(r.db).WalletBalance(ctx, id, true)
 	if err != nil {
 		return err
@@ -140,6 +147,46 @@ func (r *AccountDeletionRepository) clearEmployerWallet(ctx context.Context, id 
 		return domainerrors.ErrEmployerWalletNotEmpty
 	}
 	return db.Delete(&models.EmployerWalletModel{}, "employer_id = ?", id).Error
+}
+
+func (r *AccountDeletionRepository) clearSeekerWallet(ctx context.Context, id uint64) error {
+	db := r.db.WithContext(ctx)
+	owner := entities.FinanceOwner{Side: entities.FinanceSeeker, ID: id}
+	var seeker models.JobSeekerModel
+	if err := db.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Take(&seeker, id).Error; err != nil {
+		return err
+	}
+	if err := ensureNoOutstandingFinance(db, owner); err != nil {
+		return err
+	}
+	balance, err := financeBalance(db, owner)
+	if err != nil {
+		return err
+	}
+	if balance > 0 {
+		return domainerrors.ErrFinanceAccountNotEmpty
+	}
+	return db.Delete(&models.JobSeekerWalletModel{}, "job_seeker_id = ?", id).Error
+}
+
+func ensureNoOutstandingFinance(db *gorm.DB, owner entities.FinanceOwner) error {
+	var pending int64
+	if err := financeOwnerScope(db.Model(&models.FinanceWithdrawalRow{}), owner).
+		Where("status IN ('requested', 'processing')").Count(&pending).Error; err != nil {
+		return err
+	}
+	if pending != 0 {
+		return domainerrors.ErrFinanceAccountNotEmpty
+	}
+	if owner.Side == entities.FinanceEmployer {
+		if err := db.Model(&models.FinanceTopUpRow{}).Where("employer_id = ? AND status IN ('pending', 'requires_reconciliation')", owner.ID).Count(&pending).Error; err != nil {
+			return err
+		}
+		if pending != 0 {
+			return domainerrors.ErrFinanceAccountNotEmpty
+		}
+	}
+	return nil
 }
 
 func (r *AccountDeletionRepository) deleteAccount(ctx context.Context, role enums.AccountRole, id uint64, phone string) error {

@@ -94,7 +94,7 @@ func (c *WorkAgreementController) DecideChange(ctx *gin.Context) {
 }
 
 // @Summary Submit the current internship deliverable
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -109,7 +109,7 @@ func (c *WorkAgreementController) SubmitDelivery(ctx *gin.Context) {
 }
 
 // @Summary Record an onsite or external delivery
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -124,7 +124,7 @@ func (c *WorkAgreementController) RecordReceipt(ctx *gin.Context) {
 }
 
 // @Summary Approve, request revisions, or reject a delivery
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -140,7 +140,7 @@ func (c *WorkAgreementController) DecideDelivery(ctx *gin.Context) {
 }
 
 // @Summary Cancel the agreement as the job seeker after the payment deadline
-// @Tags Internship agreements
+// @Tags Internship funding
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -159,7 +159,7 @@ func (c *WorkAgreementController) CancelBySeeker(ctx *gin.Context) {
 }
 
 // @Summary Report an agreement problem
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -174,7 +174,7 @@ func (c *WorkAgreementController) ReportProblem(ctx *gin.Context) {
 }
 
 // @Summary Open a dispute
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -203,14 +203,16 @@ func (c *WorkAgreementController) DecideDispute(ctx *gin.Context) {
 	c.workflowMutation(ctx, entities.DecideAgreementDispute, entities.AgreementCommand{Decision: &input}, &input, "", http.StatusOK)
 }
 
-// @Summary Record an externally verified settlement, payout, or refund
-// @Tags Internship agreements
+// @Summary Settle an approved contract to wallets or record an external payout
+// @Description Use destination wallet to credit the approved funds to the owners' finance balances. Use external to record a verified transfer already made outside the platform. Returns AgreementInstallment for installment_id, AgreementChangeRequest for change_request_id, or AgreementSettlement when neither ID is supplied.
+// @x-response-variants {"installment_id":{"$ref":"#/definitions/entities.AgreementInstallment"},"change_request_id":{"$ref":"#/definitions/entities.AgreementChangeRequest"},"default":{"$ref":"#/definitions/entities.AgreementSettlement"}}
+// @Tags Internship completion
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
 // @Accept json
 // @Param request body entities.AgreementSettlementInput true "Request"
-// @Success 200 {object} entities.AgreementSettlement
+// @Success 200 {object} object "Installment, change request, or settlement"
 // @Failure 400,401,404,409,500,503 {object} controllers.ErrorResponse
 // @Router /admin/contracts/{id}/settlement [post]
 func (c *WorkAgreementController) RecordSettlement(ctx *gin.Context) {
@@ -219,7 +221,7 @@ func (c *WorkAgreementController) RecordSettlement(ctx *gin.Context) {
 }
 
 // @Summary Rate the other party after completion
-// @Tags Internship agreements
+// @Tags Internship completion
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -258,7 +260,7 @@ func (c *WorkAgreementController) Versions(ctx *gin.Context) {
 }
 
 // @Summary List agreement delivery versions
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -270,7 +272,7 @@ func (c *WorkAgreementController) Deliveries(ctx *gin.Context) {
 }
 
 // @Summary List reports for an agreement
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -282,7 +284,7 @@ func (c *WorkAgreementController) Reports(ctx *gin.Context) {
 }
 
 // @Summary Get the current settlement
-// @Tags Internship agreements
+// @Tags Internship completion
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -294,7 +296,7 @@ func (c *WorkAgreementController) Settlement(ctx *gin.Context) {
 }
 
 // @Summary List agreement ratings
-// @Tags Internship agreements
+// @Tags Internship completion
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -306,7 +308,7 @@ func (c *WorkAgreementController) Ratings(ctx *gin.Context) {
 }
 
 // @Summary Get the current dispute
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -318,7 +320,7 @@ func (c *WorkAgreementController) Disputes(ctx *gin.Context) {
 }
 
 // @Summary Get an internship payment schedule
-// @Tags Internship agreements
+// @Tags Internship funding
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -335,7 +337,7 @@ func (c *WorkAgreementController) PaymentSchedule(ctx *gin.Context) {
 }
 
 // @Summary Create checkout for an internship installment
-// @Tags Internship agreements
+// @Tags Internship funding
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -358,7 +360,7 @@ func (c *WorkAgreementController) PayInstallment(ctx *gin.Context) {
 }
 
 // @Summary Create checkout for the difference on an approved internship agreement change
-// @Tags Internship agreements
+// @Tags Internship funding
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -430,7 +432,7 @@ func (c *WorkAgreementController) submitDelivery(ctx *gin.Context, op entities.A
 }
 
 // @Summary Get a private internship or historical work attachment download URL
-// @Tags Internship agreements
+// @Tags Internship execution
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -458,7 +460,7 @@ func (c *WorkAgreementController) AttachmentURL(ctx *gin.Context) {
 
 // @Summary Sign the approved internship contract
 // @Description The employer and intern each sign the approved revision. Parent approval is required first for minors. The second signature finalizes the contract and opens funding for paid internships.
-// @Tags Internship contracts
+// @Tags Internship agreements
 // @Security BearerAuth
 // @Produce json
 // @Accept json

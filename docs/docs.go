@@ -100,6 +100,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Use destination wallet to credit the approved funds to the owners' finance balances. Use external to record a verified transfer already made outside the platform. Returns AgreementInstallment for installment_id, AgreementChangeRequest for change_request_id, or AgreementSettlement when neither ID is supplied.",
                 "consumes": [
                     "application/json"
                 ],
@@ -107,9 +108,9 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship completion"
                 ],
-                "summary": "Record an externally verified settlement, payout, or refund",
+                "summary": "Settle an approved contract to wallets or record an external payout",
                 "parameters": [
                     {
                         "minimum": 1,
@@ -131,9 +132,9 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Installment, change request, or settlement",
                         "schema": {
-                            "$ref": "#/definitions/entities.AgreementSettlement"
+                            "type": "object"
                         }
                     },
                     "400": {
@@ -171,6 +172,17 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
+                    }
+                },
+                "x-response-variants": {
+                    "change_request_id": {
+                        "$ref": "#/definitions/entities.AgreementChangeRequest"
+                    },
+                    "default": {
+                        "$ref": "#/definitions/entities.AgreementSettlement"
+                    },
+                    "installment_id": {
+                        "$ref": "#/definitions/entities.AgreementInstallment"
                     }
                 }
             }
@@ -518,6 +530,667 @@ const docTemplate = `{
                         "description": "Review saved with message and data, or final rejection with status only",
                         "schema": {
                             "$ref": "#/definitions/general.AdminEmployerReviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/contracts/{id}/partial-settlement": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Credits the signed shares of approved versions minus amounts already released. Returns the rest of the escrow to the employer. A submission still awaiting review blocks partial settlement. The reason is required and must be repeated on retries.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "Close and settle a funded work contract after the delivery deadline",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Work contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Recorded reason for partial settlement",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinancePartialSettlementInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceContractStatement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/destinations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "List bank destinations for administrative review",
+                "parameters": [
+                    {
+                        "enum": [
+                            "employer",
+                            "job_seeker"
+                        ],
+                        "type": "string",
+                        "description": "Owner role",
+                        "name": "side",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Owner ID",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "pending",
+                            "verified",
+                            "rejected"
+                        ],
+                        "type": "string",
+                        "description": "Verification status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceAdminDestination"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/destinations/{id}/review": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Supply an opaque verification_reference from the external identity and bank check when marking a destination verified.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "Record verification of a destination after checking its owner externally",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision and audit reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestinationDecision"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceAdminDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/ledger": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "List recorded wallet ledger events",
+                "parameters": [
+                    {
+                        "enum": [
+                            "employer",
+                            "job_seeker"
+                        ],
+                        "type": "string",
+                        "description": "Owner role",
+                        "name": "side",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Owner ID",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceAuditEvent"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/top-ups": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "List employer checkout attempts for reconciliation",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Employer ID",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "pending",
+                            "paid",
+                            "failed",
+                            "requires_reconciliation",
+                            "refunded"
+                        ],
+                        "type": "string",
+                        "description": "Checkout status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceAdminTopUp"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/top-ups/{id}/reconciliation": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Verification can credit only the exact payment amount confirmed by the gateway. A refund requires an external reference and records the outcome without crediting the wallet.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "Reverify a flagged checkout or record an external refund",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Action, reason and optional refund reference",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUpDecision"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUp"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/withdrawals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "List withdrawal requests for payout operations",
+                "parameters": [
+                    {
+                        "enum": [
+                            "employer",
+                            "job_seeker"
+                        ],
+                        "type": "string",
+                        "description": "Owner role",
+                        "name": "side",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Owner ID",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Withdrawal status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceAdminWithdrawal"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/withdrawals/{id}/decision": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Move requested to processing or rejected. Move processing to paid or failed. Reversal of paid requires a new bank reference. Only record failure after confirming the bank did not pay.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "Record an externally verified bank payout result",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Withdrawal status, bank reference and reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawalDecision"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceAdminWithdrawal"
                         }
                     },
                     "400": {
@@ -2040,7 +2713,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "List agreement delivery versions",
                 "parameters": [
@@ -2113,7 +2786,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Get a private internship or historical work attachment download URL",
                 "parameters": [
@@ -2193,7 +2866,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Get the current dispute",
                 "parameters": [
@@ -2264,7 +2937,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Open a dispute",
                 "parameters": [
@@ -2347,7 +3020,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship courses"
+                    "Internship execution"
                 ],
                 "summary": "Add a periodic internship activity report",
                 "parameters": [
@@ -2421,7 +3094,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship contracts"
+                    "Internship agreements"
                 ],
                 "summary": "Download the signed internship agreement",
                 "parameters": [
@@ -2480,7 +3153,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship courses"
+                    "Internship completion"
                 ],
                 "summary": "Download the completed internship certificate",
                 "parameters": [
@@ -2542,7 +3215,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship contracts"
+                    "Internship agreements"
                 ],
                 "summary": "Request a change to an internship contract field",
                 "parameters": [
@@ -2781,7 +3454,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship execution"
+                    "Internship completion"
                 ],
                 "summary": "Close an incomplete internship after its deadline",
                 "parameters": [
@@ -2858,7 +3531,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship contracts"
+                    "Internship agreements"
                 ],
                 "summary": "Return a revised internship contract to the intern",
                 "parameters": [
@@ -2941,7 +3614,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship contracts"
+                    "Internship agreements"
                 ],
                 "summary": "Sign the approved internship contract",
                 "parameters": [
@@ -3024,7 +3697,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship contracts"
+                    "Internship agreements"
                 ],
                 "summary": "Withdraw from internship contract negotiations",
                 "parameters": [
@@ -3097,7 +3770,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Get an internship payment schedule",
                 "parameters": [
@@ -3167,7 +3840,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship completion"
                 ],
                 "summary": "List agreement ratings",
                 "parameters": [
@@ -3241,7 +3914,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship completion"
                 ],
                 "summary": "Rate the other party after completion",
                 "parameters": [
@@ -3320,7 +3993,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "List reports for an agreement",
                 "parameters": [
@@ -3394,7 +4067,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Report an agreement problem",
                 "parameters": [
@@ -3473,7 +4146,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship completion"
                 ],
                 "summary": "Get the current settlement",
                 "parameters": [
@@ -4107,7 +4780,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Create checkout for the difference on an approved internship agreement change",
                 "parameters": [
@@ -4196,7 +4869,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Approve, request revisions, or reject a delivery",
                 "parameters": [
@@ -4287,7 +4960,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Record an onsite or external delivery",
                 "parameters": [
@@ -4366,7 +5039,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Create checkout for an internship installment",
                 "parameters": [
@@ -4453,7 +5126,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Fund the internship stipend",
                 "parameters": [
@@ -4515,6 +5188,1267 @@ const docTemplate = `{
                         "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/contracts/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Read the finance statement for an employer's contract",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceContractStatement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/contracts/{id}/fund": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Safe to retry. An unfunded result includes the exact shortfall. Start a top-up with purpose contract and the same contract ID if necessary.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Reserve the full signed work contract amount from the employer wallet",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Work contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceFunding"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/destinations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "List saved masked bank destinations",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceDestination"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only the last four digits are retained. The Iranian Sheba starts with IR. New destinations require verification before withdrawal.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Save a bank card or Sheba destination for verification",
+                "parameters": [
+                    {
+                        "description": "Destination details",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestinationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/destinations/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Remove a saved withdrawal destination",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/destinations/{id}/default": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Set the default withdrawal destination",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/invoices": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "List printable publication and escrow invoices",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "contract_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransactionPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/invoices/{id}/print": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Print an employer invoice or save it as a PDF in the browser",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invoice ID from the invoice list",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/summary": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Get the employer wallet overview",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.EmployerFinanceSummary"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/top-ups": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Use purpose wallet with amount_toman, publication to calculate the shortfall for one posting, or contract with contract_id to calculate the signed work contract shortfall. After checkout, confirm status and retry the original publication or funding action if needed. Retry with the same Idempotency-Key.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Start an employer wallet top-up",
+                "parameters": [
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Stable request key",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Top-up purpose and amount or contract",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUpInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUp"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/top-ups/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Get the status of an employer top-up",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUp"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/top-ups/{id}/verify": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Refresh the top-up status directly from the gateway",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUp"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/transactions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "List wallet transactions",
+                "parameters": [
+                    {
+                        "enum": [
+                            "wallet",
+                            "publication_fee",
+                            "escrow",
+                            "release",
+                            "refund",
+                            "top_up",
+                            "withdrawal"
+                        ],
+                        "type": "string",
+                        "description": "Transaction category",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by transaction status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "contract_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive UTC start day (YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive UTC end day (YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransactionPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/transactions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Read a transaction and its timeline",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transaction ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransaction"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/transactions/{id}/report": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Get the print-ready transaction report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transaction ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/withdrawals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "List withdrawal requests",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceWithdrawal"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Withdrawals use whole toman and require a verified destination. A request reserves available wallet funds until the payout outcome is recorded.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Reserve wallet balance and request a withdrawal",
+                "parameters": [
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Stable request key",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Amount and destination",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawalInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/withdrawals/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Read a withdrawal request",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/withdrawals/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Cancel a withdrawal before processing begins",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
                         }
                     }
                 }
@@ -5899,7 +7833,8 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Work postings"
+                    "Work postings",
+                    "Internship postings"
                 ],
                 "summary": "Preview the publication fee and employer wallet balance",
                 "responses": {
@@ -5990,49 +7925,6 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/employer/wallet/top-up": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Credits the shortfall for one work or internship posting. An adequate balance stays at its current amount. Requires an approved employer. This temporary endpoint credits the wallet directly without processing a payment.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Employer postings"
-                ],
-                "summary": "Temporarily top up the employer wallet to the posting fee",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/entities.JobPostingPublicationQuote"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -6980,91 +8872,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/entities.WorkSubmissionReview"
                         }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/employer/work-collaborations/{id}/wallet/top-up": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Credits the requested amount while the wallet is short and attempts to reserve the full agreed price. Send amount_toman of 0 to retry with the existing balance. Reuse the same key and amount when retrying.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Employer work collaborations"
-                ],
-                "summary": "Add test credit to the employer wallet for an agreement awaiting funds",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Contract ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Request",
-                        "name": "input",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/entities.WorkTopUpInput"
-                        }
-                    },
-                    {
-                        "maxLength": 128,
-                        "type": "string",
-                        "description": "Stable top-up attempt key",
-                        "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": true
                     }
                 ],
                 "responses": {
@@ -8186,7 +9993,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship courses"
+                    "Internship completion"
                 ],
                 "summary": "Verify an internship certificate code",
                 "parameters": [
@@ -8523,7 +10330,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Cancel the agreement as the job seeker after the payment deadline",
                 "parameters": [
@@ -8682,7 +10489,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Submit the current internship deliverable",
                 "parameters": [
@@ -8793,6 +10600,784 @@ const docTemplate = `{
                         "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/contracts/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Read the finance statement for a job seeker's contract",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceContractStatement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/destinations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "List saved masked bank destinations",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceDestination"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only the last four digits are retained. The Iranian Sheba starts with IR. New destinations require verification before withdrawal.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Save a bank card or Sheba destination for verification",
+                "parameters": [
+                    {
+                        "description": "Destination details",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestinationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/destinations/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Remove a saved withdrawal destination",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/destinations/{id}/default": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Set the default withdrawal destination",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/summary": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Get withdrawable earnings, escrow and pending payouts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.SeekerFinanceSummary"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/transactions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "List wallet transactions",
+                "parameters": [
+                    {
+                        "enum": [
+                            "deposits",
+                            "withdrawals",
+                            "in_progress",
+                            "release",
+                            "withdrawal"
+                        ],
+                        "type": "string",
+                        "description": "Transaction category",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by transaction status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "contract_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive UTC start day (YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive UTC end day (YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransactionPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/transactions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Read a transaction and its timeline",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transaction ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransaction"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/transactions/{id}/report": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Get the print-ready transaction report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transaction ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/withdrawals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "List withdrawal requests",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceWithdrawal"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Withdrawals use whole toman and require a verified destination. A request reserves available wallet funds until the payout outcome is recorded.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Reserve wallet balance and request a withdrawal",
+                "parameters": [
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Stable request key",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Amount and destination",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawalInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/withdrawals/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Read a withdrawal request",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/withdrawals/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Cancel a withdrawal before processing begins",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
                         }
                     }
                 }
@@ -10345,7 +12930,8 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Job seekers"
+                    "Job seekers",
+                    "Job applications"
                 ],
                 "summary": "Submit an application for an opportunity",
                 "operationId": "submitJobApplication",
@@ -15096,7 +17682,7 @@ const docTemplate = `{
         },
         "/payments/callback/gateway": {
             "post": {
-                "description": "The gateway verifies each attempt. A timely verified internship payment is applied to the installment. Newly verified work checkouts are marked for reconciliation.",
+                "description": "The callback takes a payment ID. The server independently checks status, amount and reference with its configured provider.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15104,13 +17690,14 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Employer finance",
+                    "Internship funding"
                 ],
-                "summary": "Reconcile an internship payment or historical work checkout",
+                "summary": "Verify a finance or contract checkout with the payment gateway",
                 "parameters": [
                     {
                         "description": "Payment attempt identifier",
-                        "name": "request",
+                        "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
@@ -15122,7 +17709,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/shared.paymentCallbackResponse"
+                            "$ref": "#/definitions/shared.financeCallbackResponse"
                         }
                     },
                     "400": {
@@ -15830,6 +18417,17 @@ const docTemplate = `{
                     "maximum": 100,
                     "minimum": 14
                 },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
                 "skills": {
                     "description": "Select distinct skill names exactly as returned by GET /v1/skills. Up to 30 selections.",
                     "type": "array",
@@ -16380,6 +18978,13 @@ const docTemplate = `{
                 "change_request_id": {
                     "type": "integer"
                 },
+                "destination": {
+                    "type": "string",
+                    "enum": [
+                        "external",
+                        "wallet"
+                    ]
+                },
                 "employer_amount_toman": {
                     "type": "integer",
                     "minimum": 0
@@ -16683,6 +19288,51 @@ const docTemplate = `{
                 }
             }
         },
+        "entities.EmployerFinanceSummary": {
+            "type": "object",
+            "properties": {
+                "available_toman": {
+                    "type": "integer"
+                },
+                "held_contract_count": {
+                    "type": "integer"
+                },
+                "held_toman": {
+                    "type": "integer"
+                },
+                "pending_topup_toman": {
+                    "type": "integer"
+                },
+                "pending_withdrawal_toman": {
+                    "type": "integer"
+                },
+                "publication_fee_toman": {
+                    "type": "integer",
+                    "example": 150000
+                },
+                "refund_count": {
+                    "type": "integer"
+                },
+                "refunded_toman": {
+                    "type": "integer"
+                },
+                "released_contract_count": {
+                    "type": "integer"
+                },
+                "released_toman": {
+                    "type": "integer"
+                },
+                "top_up_presets_toman": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "total_funded_toman": {
+                    "type": "integer"
+                }
+            }
+        },
         "entities.EmployerJobApplication": {
             "type": "object",
             "properties": {
@@ -16783,6 +19433,695 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "entities.FinanceAdminDestination": {
+            "type": "object",
+            "properties": {
+                "bank_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "holder_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "is_default": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "iban"
+                    ]
+                },
+                "last_four": {
+                    "type": "string"
+                },
+                "masked_number": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "integer"
+                },
+                "side": {
+                    "type": "string"
+                },
+                "verification_reference": {
+                    "type": "string"
+                },
+                "verification_status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "verified",
+                        "rejected"
+                    ]
+                }
+            }
+        },
+        "entities.FinanceAdminTopUp": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "employer_id": {
+                    "type": "integer"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "payment_id": {
+                    "type": "string"
+                },
+                "payment_url": {
+                    "type": "string"
+                },
+                "purpose": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "failed",
+                        "requires_reconciliation",
+                        "refunded"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "verified_amount_toman": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinanceAdminWithdrawal": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "bank_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "destination_id": {
+                    "type": "integer"
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "masked_destination": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "integer"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "settled_at": {
+                    "type": "string"
+                },
+                "side": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "requested",
+                        "processing",
+                        "paid",
+                        "rejected",
+                        "failed",
+                        "reversed",
+                        "cancelled"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceAuditEvent": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "recorded_by": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "side": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "transaction_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceContractStatement": {
+            "type": "object",
+            "properties": {
+                "agreed_total_toman": {
+                    "type": "integer"
+                },
+                "approved_amount_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "contract_status": {
+                    "$ref": "#/definitions/entities.WorkAgreementStatus"
+                },
+                "disputed_toman": {
+                    "type": "integer"
+                },
+                "funded_toman": {
+                    "type": "integer"
+                },
+                "funding_status": {
+                    "type": "string"
+                },
+                "held_toman": {
+                    "type": "integer"
+                },
+                "opportunity_type": {
+                    "$ref": "#/definitions/entities.JobPostingType"
+                },
+                "payment_mode": {
+                    "type": "string"
+                },
+                "refunded_toman": {
+                    "type": "integer"
+                },
+                "released_toman": {
+                    "type": "integer"
+                },
+                "remaining_to_fund_toman": {
+                    "type": "integer"
+                },
+                "settlement_status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "versions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.FinanceVersionShare"
+                    }
+                }
+            }
+        },
+        "entities.FinanceDestination": {
+            "type": "object",
+            "properties": {
+                "bank_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "holder_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "is_default": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "iban"
+                    ]
+                },
+                "last_four": {
+                    "type": "string"
+                },
+                "masked_number": {
+                    "type": "string"
+                },
+                "verification_status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "verified",
+                        "rejected"
+                    ]
+                }
+            }
+        },
+        "entities.FinanceDestinationDecision": {
+            "type": "object",
+            "required": [
+                "reason",
+                "status"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "verified",
+                        "rejected"
+                    ]
+                },
+                "verification_reference": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "entities.FinanceDestinationInput": {
+            "type": "object",
+            "required": [
+                "holder_name",
+                "number"
+            ],
+            "properties": {
+                "bank_name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "holder_name": {
+                    "type": "string",
+                    "maxLength": 120
+                },
+                "is_default": {
+                    "type": "boolean"
+                },
+                "number": {
+                    "type": "string",
+                    "format": "password",
+                    "maxLength": 48,
+                    "x-writeonly": true
+                }
+            }
+        },
+        "entities.FinanceEvent": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceFunding": {
+            "type": "object",
+            "properties": {
+                "agreed_total_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "shortfall_toman": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "top_up_path": {
+                    "type": "string"
+                },
+                "wallet_balance_toman": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinancePartialSettlementInput": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                }
+            }
+        },
+        "entities.FinanceTopUp": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "payment_id": {
+                    "type": "string"
+                },
+                "payment_url": {
+                    "type": "string"
+                },
+                "purpose": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "paid",
+                        "failed",
+                        "requires_reconciliation",
+                        "refunded"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceTopUpDecision": {
+            "type": "object",
+            "required": [
+                "action",
+                "reason"
+            ],
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "verify",
+                        "refunded"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "reference": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "entities.FinanceTopUpInput": {
+            "type": "object",
+            "required": [
+                "purpose"
+            ],
+            "properties": {
+                "amount_toman": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 500000
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "purpose": {
+                    "type": "string",
+                    "enum": [
+                        "wallet",
+                        "publication",
+                        "contract"
+                    ]
+                }
+            }
+        },
+        "entities.FinanceTransaction": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "counterparty": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "direction": {
+                    "type": "string",
+                    "enum": [
+                        "credit",
+                        "debit"
+                    ]
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "masked_destination": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "settled_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "timeline": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.FinanceEvent"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "top_up",
+                        "withdrawal",
+                        "publication_fee",
+                        "escrow",
+                        "release",
+                        "refund"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinanceTransactionPage": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.FinanceTransaction"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinanceVersionShare": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "approved": {
+                    "type": "boolean"
+                },
+                "share_percent": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinanceWithdrawal": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "bank_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "destination_id": {
+                    "type": "integer"
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "masked_destination": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "settled_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "requested",
+                        "processing",
+                        "paid",
+                        "rejected",
+                        "failed",
+                        "reversed",
+                        "cancelled"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceWithdrawalDecision": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "reference": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "processing",
+                        "paid",
+                        "rejected",
+                        "failed",
+                        "reversed"
+                    ]
+                }
+            }
+        },
+        "entities.FinanceWithdrawalInput": {
+            "type": "object",
+            "required": [
+                "amount_toman",
+                "destination_id"
+            ],
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "destination_id": {
+                    "type": "integer"
                 }
             }
         },
@@ -17880,6 +21219,17 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
                 "requires_parent_approval": {
                     "type": "boolean"
                 },
@@ -17954,6 +21304,10 @@ const docTemplate = `{
                 "shortfall_toman": {
                     "type": "integer",
                     "example": 0
+                },
+                "top_up_path": {
+                    "type": "string",
+                    "example": "/v1/employer/finance/top-ups"
                 },
                 "wallet_balance_toman": {
                     "type": "integer",
@@ -18521,6 +21875,29 @@ const docTemplate = `{
                 "PostingSkillAdvanced"
             ]
         },
+        "entities.SeekerFinanceSummary": {
+            "type": "object",
+            "properties": {
+                "available_to_withdraw_toman": {
+                    "type": "integer"
+                },
+                "earned_total_toman": {
+                    "type": "integer"
+                },
+                "held_for_active_contracts_toman": {
+                    "type": "integer"
+                },
+                "pending_settlement_toman": {
+                    "type": "integer"
+                },
+                "pending_withdrawal_toman": {
+                    "type": "integer"
+                },
+                "withdrawn_total_toman": {
+                    "type": "integer"
+                }
+            }
+        },
         "entities.Ticket": {
             "type": "object",
             "properties": {
@@ -18714,7 +22091,7 @@ const docTemplate = `{
                 "review_delivery_plan",
                 "approve_final",
                 "decide_parent_approval",
-                "top_up_wallet",
+                "fund_contract",
                 "submit_version",
                 "review_version",
                 "rate_work"
@@ -18728,7 +22105,7 @@ const docTemplate = `{
                 "ReviewWorkPlan",
                 "ApproveWorkFinal",
                 "DecideWorkParent",
-                "TopUpWorkWallet",
+                "FundWorkContract",
                 "SubmitWorkVersion",
                 "ReviewWorkVersion",
                 "RateWork"
@@ -19259,10 +22636,12 @@ const docTemplate = `{
         "entities.WorkReleaseMode": {
             "type": "string",
             "enum": [
-                "per_version"
+                "per_version",
+                "end"
             ],
             "x-enum-varnames": [
-                "WorkReleasePerVersion"
+                "WorkReleasePerVersion",
+                "WorkReleaseAtEnd"
             ]
         },
         "entities.WorkSubmission": {
@@ -19327,7 +22706,8 @@ const docTemplate = `{
                 },
                 "release_mode": {
                     "enum": [
-                        "per_version"
+                        "per_version",
+                        "end"
                     ],
                     "allOf": [
                         {
@@ -19341,18 +22721,6 @@ const docTemplate = `{
                 "start_date": {
                     "type": "string",
                     "format": "date"
-                }
-            }
-        },
-        "entities.WorkTopUpInput": {
-            "type": "object",
-            "required": [
-                "amount_toman"
-            ],
-            "properties": {
-                "amount_toman": {
-                    "type": "integer",
-                    "minimum": 0
                 }
             }
         },
@@ -21072,6 +24440,17 @@ const docTemplate = `{
                     "maximum": 100,
                     "minimum": 14
                 },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
                 "skills": {
                     "description": "Select distinct skill names exactly as returned by GET /v1/skills. Up to 30 selections.",
                     "type": "array",
@@ -21353,6 +24732,9 @@ const docTemplate = `{
                 "shortfall_toman": {
                     "type": "integer"
                 },
+                "top_up_path": {
+                    "type": "string"
+                },
                 "wallet_balance_toman": {
                     "type": "integer"
                 }
@@ -21474,6 +24856,54 @@ const docTemplate = `{
                 }
             }
         },
+        "shared.financeCallbackResponse": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "shared.financeErrorResponse": {
+            "type": "object",
+            "properties": {
+                "data": {},
+                "message": {
+                    "type": "string",
+                    "example": "فرمت ورودی نادرست است."
+                },
+                "messages": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "statusCode": {
+                    "type": "integer",
+                    "example": 400
+                }
+            }
+        },
+        "shared.financeReconciliationError": {
+            "type": "object",
+            "properties": {
+                "data": {},
+                "message": {
+                    "type": "string",
+                    "example": "فرمت ورودی نادرست است."
+                },
+                "messages": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "statusCode": {
+                    "type": "integer",
+                    "example": 400
+                }
+            }
+        },
         "shared.internshipDownload": {
             "type": "object",
             "properties": {
@@ -21490,14 +24920,6 @@ const docTemplate = `{
             "properties": {
                 "payment_id": {
                     "type": "string"
-                }
-            }
-        },
-        "shared.paymentCallbackResponse": {
-            "type": "object",
-            "properties": {
-                "status": {
-                    "$ref": "#/definitions/entities.WorkPaymentStatus"
                 }
             }
         },

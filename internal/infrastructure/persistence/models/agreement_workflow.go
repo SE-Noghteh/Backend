@@ -32,8 +32,10 @@ func (AgreementDisputeIndex) TableName() string { return "agreement_disputes" }
 
 type AgreementTransferRow struct {
 	Reference           string `gorm:"primaryKey;size:255"`
+	Destination         string `gorm:"not null;default:external"`
 	ContractID          uint64 `gorm:"not null;index"`
 	RecordedBy          string
+	Reason              string
 	SeekerAmountToman   int64
 	EmployerAmountToman int64
 	CreatedAt           time.Time

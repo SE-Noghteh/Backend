@@ -15,6 +15,7 @@ func SetUpAdminRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	admin.POST("/login", controller.Login)
 	auth := middleware.NewAdminAuth(app.AdminService)
 	admin.Use(auth.Require)
+	setUpFinanceAdminRoutes(admin, app.Controllers.GeneralControllers.FinanceController)
 	admin.GET("/signup-correction-fields", controller.SignupCorrectionFields)
 	admin.GET("/job-seekers", controller.JobSeekers)
 	admin.GET("/job-seekers/:id", controller.JobSeeker)

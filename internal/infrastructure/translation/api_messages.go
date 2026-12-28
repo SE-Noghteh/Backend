@@ -155,4 +155,12 @@ var apiMessages = map[string]string{
 	"successMessage.jobSeekerRejected": "حساب کارجو تأیید نشد.",
 	"successMessage.parentApproved":    "حساب والد تأیید شد.",
 	"successMessage.parentRejected":    "حساب والد تأیید نشد.",
+
+	"errors.postingReleaseMode":           "زمان آزادسازی باید مرحله‌ای یا در پایان کار باشد.",
+	"errors.invalidFinanceInput":          "اطلاعات درخواست مالی معتبر نیست.",
+	"errors.financeNotFound":              "رکورد مالی پیدا نشد.",
+	"errors.financeAccountNotEmpty":       "پیش از حذف حساب، موجودی و عملیات مالی در جریان باید تعیین تکلیف شوند.",
+	"errors.financeConflict":              "این عملیات با وضعیت فعلی رکورد مالی سازگار نیست.",
+	"errors.financeIdentityRequired":      "هویت صاحب حساب باید تأیید شده باشد.",
+	"errors.financeDestinationUnverified": "برای برداشت، ابتدا مقصد بانکی باید تأیید شود.",
 }

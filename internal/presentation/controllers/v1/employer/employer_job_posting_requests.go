@@ -43,15 +43,16 @@ func (r postingTermsRequest) details(kind entities.JobPostingType) *entities.Job
 type workPostingDetails struct {
 	Category string `json:"category" binding:"required" maxLength:"200"`
 	// Select distinct skill names exactly as returned by GET /v1/skills. Up to 30 selections.
-	Skills           []string `json:"skills,omitempty" example:"طراحی پست و استوری,طراحی رابط کاربری"`
-	ExpectedOutput   string   `json:"expected_output" binding:"required" maxLength:"5000"`
-	DeliveryFormat   string   `json:"delivery_format,omitempty" maxLength:"1000"`
-	ApplyDeadline    string   `json:"apply_deadline" binding:"required" format:"date"`
-	StartDate        string   `json:"start_date" binding:"required" format:"date"`
-	DeliveryDeadline string   `json:"delivery_deadline" binding:"required" format:"date"`
-	BudgetToman      int64    `json:"budget_toman" binding:"required" minimum:"1"`
-	MinimumAge       int      `json:"minimum_age,omitempty" minimum:"14" maximum:"100"`
-	MaximumAge       int      `json:"maximum_age,omitempty" minimum:"14" maximum:"100"`
+	Skills           []string                 `json:"skills,omitempty" example:"طراحی پست و استوری,طراحی رابط کاربری"`
+	ExpectedOutput   string                   `json:"expected_output" binding:"required" maxLength:"5000"`
+	DeliveryFormat   string                   `json:"delivery_format,omitempty" maxLength:"1000"`
+	ApplyDeadline    string                   `json:"apply_deadline" binding:"required" format:"date"`
+	StartDate        string                   `json:"start_date" binding:"required" format:"date"`
+	DeliveryDeadline string                   `json:"delivery_deadline" binding:"required" format:"date"`
+	ReleaseMode      entities.WorkReleaseMode `json:"release_mode,omitempty" enums:"per_version,end"`
+	BudgetToman      int64                    `json:"budget_toman" binding:"required" minimum:"1"`
+	MinimumAge       int                      `json:"minimum_age,omitempty" minimum:"14" maximum:"100"`
+	MaximumAge       int                      `json:"maximum_age,omitempty" minimum:"14" maximum:"100"`
 }
 
 type workPostingVersionRequest struct {
@@ -122,7 +123,7 @@ func decodePostingInput(decoder *json.Decoder, kind entities.JobPostingType) (us
 			SkillLevel: d.SkillLevel, AgreedHours: d.AgreedHours, MinimumAge: d.MinimumAge,
 			MaximumAge: d.MaximumAge, AcceptUnder18: d.AcceptUnder18, RequiresParentApproval: d.RequiresParentApproval,
 			ApplyDeadline: d.ApplyDeadline, StartDate: d.StartDate, DeliveryDeadline: d.DeliveryDeadline,
-			BudgetToman: d.BudgetToman, DurationDays: d.DurationDays, Deliverables: d.Deliverables, DeliveryFormats: d.DeliveryFormats,
+			BudgetToman: d.BudgetToman, ReleaseMode: d.ReleaseMode, DurationDays: d.DurationDays, Deliverables: d.Deliverables, DeliveryFormats: d.DeliveryFormats,
 			ExpectedOutput: d.ExpectedOutput, DeliveryFormat: d.DeliveryFormat,
 		}
 		issues := &domainerrors.JobPostingValidationError{}

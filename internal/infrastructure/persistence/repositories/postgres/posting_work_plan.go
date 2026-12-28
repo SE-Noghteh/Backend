@@ -49,7 +49,7 @@ func setPostingWorkPlan(tx *gorm.DB, row *models.WorkAgreementRow, state *entiti
 	state.PostingPlan, state.ExpectedOutput, state.DeliveryFormat = true, details.ExpectedOutput, details.DeliveryFormat
 	state.Terms = &entities.WorkTerms{
 		AmountToman: details.BudgetToman, StartDate: details.StartDate, DeliveryDeadline: details.DeliveryDeadline,
-		RequiresParentApproval: age < 18, ReleaseMode: entities.WorkReleasePerVersion,
+		RequiresParentApproval: age < 18, ReleaseMode: details.ReleaseMode.OrDefault(),
 	}
 	state.DeliveryPlans = append(state.DeliveryPlans, entities.WorkDeliveryPlan{
 		Revision: len(state.DeliveryPlans) + 1, Versions: versions, SubmittedAt: tx.NowFunc(),

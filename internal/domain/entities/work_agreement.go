@@ -99,14 +99,32 @@ func (a WorkAgreement) ActivationCutoff() time.Time {
 }
 
 func (a WorkAgreement) At(now time.Time) WorkAgreement {
-	if now.Before(a.StartsAt) {
+	if a.VersionedWork {
+		if a.Status == AgreementScheduled && !now.Before(a.StartsAt) {
+			a.Status = AgreementInProgress
+		}
 		return a
 	}
 	switch a.Status {
 	case AgreementScheduled:
-		a.Status = AgreementInProgress
+		if !now.Before(a.StartsAt) {
+			a.Status = AgreementInProgress
+		}
 	case AwaitingSeekerApproval, AwaitingParentApproval, AwaitingInternshipRevisions, AwaitingInternshipSignatures, AwaitingEmployerPayment:
-		if !a.VersionedWork && !now.Before(a.ActivationCutoff()) {
+		cutoff := a.ActivationCutoff()
+		if a.OpportunityType == InternshipPosting {
+			var decisionDeadline *time.Time
+			switch a.Status {
+			case AwaitingSeekerApproval:
+				decisionDeadline = a.SeekerDecisionDeadline
+			case AwaitingParentApproval:
+				decisionDeadline = a.ParentDecisionDeadline
+			}
+			if decisionDeadline != nil && decisionDeadline.Before(cutoff) {
+				cutoff = *decisionDeadline
+			}
+		}
+		if !now.Before(cutoff) {
 			a.Status = AgreementExpired
 		}
 	}

@@ -9,10 +9,9 @@ import (
 
 type JobPostingRepository interface {
 	WalletBalance(ctx context.Context, employerID uint64, lock bool) (int64, error)
-	TopUpWalletToPublicationFee(context.Context, uint64) (int64, error)
 	DebitWallet(context.Context, uint64, int64) (int64, error)
 	FindPublication(context.Context, uint64, string, string) (*entities.JobPostingPublication, error)
-	RecordPublication(context.Context, uint64, string, string, *entities.JobPostingPublication) error
+	RecordPublication(context.Context, uint64, string, string, string, *entities.JobPostingPublication) error
 	PublicationTime(context.Context, string) (time.Time, error)
 	ListPublished(context.Context, entities.OpportunityFilters) (*entities.OpportunityPage, error)
 	ListPublishedForJobSeeker(context.Context, entities.OpportunityFilters, entities.OpportunityDashboard) (*entities.OpportunityPage, error)

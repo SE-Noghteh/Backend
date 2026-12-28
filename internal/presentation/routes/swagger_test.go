@@ -75,6 +75,24 @@ func TestSwaggerV1Contract(t *testing.T) {
 		}
 	})
 
+	t.Run("finance routes", func(t *testing.T) {
+		for _, path := range []string{
+			"/employer/wallet/top-up", "/employer/work-collaborations/{id}/wallet/top-up",
+		} {
+			if _, found := spec.Paths[path]; found {
+				t.Fatalf("legacy top-up route is still documented: %s", path)
+			}
+		}
+		for _, path := range []string{
+			"/employer/finance/summary", "/job-seekers/finance/summary", "/employer/finance/top-ups",
+			"/job-seekers/finance/withdrawals", "/admin/finance/ledger",
+		} {
+			if len(spec.Paths[path]) == 0 {
+				t.Fatalf("missing finance route: %s", path)
+			}
+		}
+	})
+
 	t.Run("operation tags", func(t *testing.T) {
 		for path, methods := range spec.Paths {
 			var expected string
@@ -101,6 +119,12 @@ func TestSwaggerV1Contract(t *testing.T) {
 				expected = "Parent work agreements"
 			case strings.HasPrefix(path, "/admin/work-agreements"):
 				expected = "Admin work agreements"
+			case strings.HasPrefix(path, "/employer/finance/"):
+				expected = "Employer finance"
+			case strings.HasPrefix(path, "/job-seekers/finance/"):
+				expected = "Job seeker finance"
+			case strings.HasPrefix(path, "/admin/finance/"):
+				expected = "Admin finance"
 			case strings.HasPrefix(path, "/admin/"):
 				expected = "Admin"
 			case strings.HasPrefix(path, "/job-seekers/internships") && strings.Contains(path, "/learning"):
@@ -120,8 +144,17 @@ func TestSwaggerV1Contract(t *testing.T) {
 			}
 			for method, raw := range methods {
 				expectedTag := expected
-				if strings.Contains(path, "/contracts/") || strings.Contains(path, "/contract-approvals/") {
-					expectedTag = "Internship agreements"
+				switch path {
+				case "/job-seekers/contracts/{id}/cancellation":
+					expectedTag = "Internship funding"
+				case "/job-seekers/contracts/{id}/deliveries":
+					expectedTag = "Internship execution"
+				case "/admin/contracts/{id}/settlement":
+					expectedTag = "Internship completion"
+				default:
+					if !strings.Contains(path, "/finance/") && (strings.Contains(path, "/contracts/") || strings.Contains(path, "/contract-approvals/")) {
+						expectedTag = "Internship agreements"
+					}
 				}
 				if strings.HasSuffix(path, "/signup/status") || (strings.HasSuffix(path, "/signup") && (method == "get" || method == "put")) {
 					expectedTag = "Signup review"
@@ -132,7 +165,11 @@ func TestSwaggerV1Contract(t *testing.T) {
 				if err := json.Unmarshal(raw, &operation); err != nil {
 					t.Fatal(err)
 				}
-				if len(operation.Tags) != 1 || operation.Tags[0] != expectedTag {
+				expectedTags := []string{expectedTag}
+				if path == "/job-seekers/opportunities/{id}/applications" && method == "post" {
+					expectedTags = append(expectedTags, "Job applications")
+				}
+				if !slices.Equal(operation.Tags, expectedTags) {
 					t.Fatalf("incorrect Swagger group for %s: %v", path, operation.Tags)
 				}
 			}
@@ -144,10 +181,10 @@ func TestSwaggerV1Contract(t *testing.T) {
 			{"/employer/internship-postings/preview", "post", "Internship postings"},
 			{"/employer/internship-postings", "post", "Internship postings"},
 			{"/employer/internship-postings/{id}/enrollments", "get", "Internship courses"},
-			{"/contracts/{id}/internship-signature", "put", "Internship contracts"},
-			{"/contracts/{id}/internship-partial-completion", "put", "Internship execution"},
+			{"/contracts/{id}/internship-signature", "put", "Internship agreements"},
+			{"/contracts/{id}/internship-partial-completion", "put", "Internship completion"},
 			{"/job-seekers/internships/{id}/learning", "get", "Internship learning"},
-			{"/contracts/{id}/internship-certificate", "get", "Internship courses"},
+			{"/contracts/{id}/internship-certificate", "get", "Internship completion"},
 		} {
 			var entry struct {
 				Tags     []string              `json:"tags"`
@@ -158,6 +195,24 @@ func TestSwaggerV1Contract(t *testing.T) {
 			}
 			if !slices.Contains(entry.Tags, operation.tag) || len(entry.Security) != 1 || entry.Security[0]["BearerAuth"] == nil {
 				t.Fatalf("incomplete internship contract for %s %s: %+v", operation.method, operation.path, entry)
+			}
+		}
+	})
+
+	t.Run("internship settlement response variants", func(t *testing.T) {
+		var operation struct {
+			Variants map[string]struct {
+				Ref string `json:"$ref"`
+			} `json:"x-response-variants"`
+		}
+		if err := json.Unmarshal(spec.Paths["/admin/contracts/{id}/settlement"]["post"], &operation); err != nil {
+			t.Fatal(err)
+		}
+		for field, name := range map[string]string{
+			"installment_id": "AgreementInstallment", "change_request_id": "AgreementChangeRequest", "default": "AgreementSettlement",
+		} {
+			if operation.Variants[field].Ref != "#/definitions/entities."+name {
+				t.Fatalf("incorrect response schema for %s: %+v", field, operation.Variants)
 			}
 		}
 	})

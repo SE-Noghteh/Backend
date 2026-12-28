@@ -24,6 +24,7 @@ import (
 	"zedlancer/backend/internal/application/usecase"
 	"zedlancer/backend/internal/domain/entities"
 	"zedlancer/backend/internal/domain/enums"
+	"zedlancer/backend/internal/domain/ports"
 	"zedlancer/backend/internal/domain/valueobjects"
 	"zedlancer/backend/internal/infrastructure/media"
 	"zedlancer/backend/internal/infrastructure/persistence"
@@ -119,6 +120,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 		})
 		routes.SetUpRoutes(router, &wire.Application{AdminService: admin, JobSeekerAuthService: seekerAuth, Controllers: &wire.Controllers{GeneralControllers: &wire.GeneralControllers{
 			AdminController:                adminapi.NewAdminController(admin),
+			FinanceController:              shared.NewFinanceController(service.NewFinanceService(postgres.NewFinanceRepository(tx), postingService, agreements, gateway)),
 			JobApplicationController:       shared.NewJobApplicationController(postingService),
 			WorkAgreementController:        shared.NewWorkAgreementController(chatFixture),
 			TicketController:               shared.NewTicketController(service.NewTicketService(postgres.NewTicketRepository(tx), agreements, storage, media.NewValidator())),
@@ -223,7 +225,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 			checkPostingAccess := func(authorization string, status int) {
 				t.Helper()
 				for _, posting := range []struct{ path, body string }{
-					{postingPath, postingBody}, {internshipPath, internshipPostingBody}, {"/v1/employer/wallet/top-up", ""},
+					{postingPath, postingBody}, {internshipPath, internshipPostingBody}, {"/v1/employer/finance/top-ups", `{"purpose":"wallet","amount_toman":100}`},
 				} {
 					if r := callAPI(router, "POST", posting.path, posting.body, authorization); r.Code != status {
 						t.Fatalf("POST %s returned %d, want %d: %s", posting.path, r.Code, status, r.Body.String())
@@ -248,7 +250,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 				UpdateColumn("phone_verified_at", now).Error; err != nil {
 				return err
 			}
-			workID, internshipID := checkPaidPublication(t, tx, router, storage, fixture.id, employerBearer, postingBody)
+			workID, internshipID := checkPaidPublication(t, tx, router, storage, gateway, fixture.id, employerBearer, postingBody)
 			checkJobPostingReview(t, router, storage, workID, internshipID, postingBody, employerBearer)
 			if r := callAPI(router, "POST", reviewPath, `{"status":"rejected","message":"Replace the uploaded identity image"}`, adminBearer); r.Code != 200 || !strings.Contains(r.Body.String(), `"review_status":"rejected"`) {
 				t.Fatalf("rejection failed: %d %s", r.Code, r.Body.String())
@@ -276,7 +278,7 @@ func TestPostgresAdminEmployerReview(t *testing.T) {
 	}
 }
 
-func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storage *employerTestStorage, employerID uint64, authorization, workBody string) (uint64, uint64) {
+func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storage *employerTestStorage, gateway *testWorkGateway, employerID uint64, authorization, workBody string) (uint64, uint64) {
 	t.Helper()
 	const workRoute = "/v1/employer/job-postings"
 	const internshipRoute = "/v1/employer/internship-postings"
@@ -296,10 +298,6 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 		t.Helper()
 		checkBalance(http.MethodGet, "/v1/employer/posting-publication", balance)
 	}
-	topUp := func(balance int64) {
-		t.Helper()
-		checkBalance(http.MethodPost, "/v1/employer/wallet/top-up", balance)
-	}
 	countPostings := func() int64 {
 		t.Helper()
 		var count int64
@@ -314,19 +312,25 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	if r := callAPI(router, "POST", workRoute, workBody, authorization); r.Code != http.StatusNotFound || countPostings() != before {
 		t.Fatalf("direct work publication route is still available: %d %s", r.Code, r.Body.String())
 	}
-	topUp(fee)
-	topUp(fee)
 	setBalance := func(balance int64) {
 		t.Helper()
-		if err := tx.Model(&models.EmployerWalletModel{}).Where("employer_id = ?", employerID).
-			Update("balance_toman", balance).Error; err != nil {
-			t.Fatal(err)
-		}
+		seedFinanceEmployerBalance(t, tx, employerID, balance)
 	}
 	setBalance(2 * fee)
-	topUp(2 * fee)
+	quote(2 * fee)
 	setBalance(fee - 1)
-	topUp(fee)
+	quote(fee - 1)
+	var charge entities.FinanceTopUp
+	financeRequest(t, router, http.MethodPost, entities.FinanceTopUpPath, `{"purpose":"publication"}`, authorization, "publication-finance",
+		http.StatusOK, &charge)
+	if charge.AmountToman != 1 || charge.PaymentURL == "" {
+		t.Fatalf("publication top-up did not use the wallet shortfall: %+v", charge)
+	}
+	gateway.result = ports.VerifiedWorkPayment{Status: "paid", AmountToman: 1,
+		Reference: fmt.Sprintf("publication-finance-%d", employerID), PaidAt: time.Now().Add(-time.Second)}
+	financeRequest(t, router, http.MethodPost, "/v1/payments/callback/gateway", fmt.Sprintf(`{"payment_id":%q}`, charge.ID), "", "",
+		http.StatusOK, nil)
+	quote(fee)
 	expired := strings.Replace(workBody, "2028-02-01", "2000-01-01", 1)
 	draftID := func(r *httptest.ResponseRecorder) uint64 {
 		t.Helper()
@@ -379,7 +383,7 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 	if r := callAPI(router, "POST", publishPath, "", authorization); r.Code != http.StatusPaymentRequired || countPostings() != before+1 {
 		t.Fatalf("unfunded draft publication: %d %s", r.Code, r.Body.String())
 	}
-	topUp(fee)
+	setBalance(fee)
 	// Force the receipt write to fail after the wallet debit and draft update.
 	const receiptConstraint = "publication_test_reject_employer"
 	if err := tx.Exec(fmt.Sprintf("ALTER TABLE job_posting_publications ADD CONSTRAINT %s CHECK (employer_id <> %d) NOT VALID", receiptConstraint, employerID)).Error; err != nil {
@@ -416,7 +420,7 @@ func checkPaidPublication(t *testing.T, tx *gorm.DB, router http.Handler, storag
 		t.Fatalf("initial attachment missing: %s", workPublic.Body.String())
 	}
 	quote(0)
-	topUp(fee)
+	setBalance(fee)
 	internshipID := checkReceipt(callAPI(router, "POST", internshipRoute, internshipPostingBody, authorization), http.StatusCreated, 0)
 	if retry := callAPI(router, "POST", publishPath, "", authorization); retry.Code != http.StatusOK || retry.Body.String() != work.Body.String() ||
 		countPostings() != before+2 || len(storage.objects) != initialObjects+1 {

@@ -291,16 +291,15 @@ The paths below are relative to the appropriate `/v1/{role}/work-collaborations/
 
 | Actor | Method and path | Request or result |
 | --- | --- | --- |
-| Employer | `POST /wallet/top-up` | Send `amount_toman` and an `Idempotency-Key`. A positive amount adds test credit while funding is short. Use `0` to retry funding with the existing balance. |
 | Job seeker | `PUT /versions/{version}/submissions/{attempt}` | Upload multipart evidence in one or more `attachments` fields. The `submit_version` action path supplies the version and attempt. |
 | Employer, job seeker, admin | `GET /versions/{version}/submissions/{attempt}/attachments/{attachmentId}` | Call the attachment's `download_path` to get a five-minute download URL. |
-| Employer | `PUT /versions/{version}/submissions/{attempt}/review` | Send `decision` of `approve` or `request_correction`. Corrections require a `comment` and open another attempt. Approval releases the version's share. |
+| Employer | `PUT /versions/{version}/submissions/{attempt}/review` | Send `decision` of `approve` or `request_correction`. Corrections require a `comment` and open another attempt. Approval records the version's share for release. |
 | Employer or job seeker | `POST /ratings` | After completion, send a `score` from 1 to 5 and an optional `comment`. |
 | Employer, job seeker, admin | `GET /ratings` | Read the recorded scores and comments. |
 
 An attachment's `id` is assigned by the backend and starts at 1 for each submission attempt. It identifies the file within that attempt. The latest submission for each version includes `attachments` with `id`, `name`, and `download_path`. Call that path with the same bearer token to receive the temporary download URL.
 
-After all required approvals, the backend attempts to reserve the entire price from the employer wallet and closes the posting when that succeeds. If the balance is short, the employer sees `funding.wallet_balance_toman` and `funding.shortfall_toman` in the collaboration detail. The wallet flow uses internal test credits and makes no external payment calls. Each approved delivery credits the job seeker's wallet and unlocks the next version. The last approval releases any rounding remainder and completes the collaboration. Evidence uses the existing private storage policy of up to five PDF, PNG, or JPEG files of up to 10 MiB each under `contracts/*`.
+After all required approvals, the backend attempts to reserve the entire price from the employer wallet and closes the posting when that succeeds. If the balance is short, the employer sees `funding.wallet_balance_toman` and `funding.shortfall_toman` in the collaboration detail. Use the [Employer finance flow](#finance-and-wallets) for any shortfall. In `per_version` mode, each approval releases the version share and unlocks the next version. With `release_mode: end`, approvals record each share and the last approval releases the full amount. Amounts are deposited into the job seeker's wallet. Evidence uses the existing private storage policy of up to five PDF, PNG, or JPEG files of up to 10 MiB each under `contracts/*`.
 
 Startup moves eligible unfunded legacy work negotiations back to the terms stage for fresh approvals. It retains the old records. Existing work that already has an outstanding checkout, delivery or case history, or a previous funding or settlement record remains available as historical contract detail. Review open legacy agreements and reconcile any external payments before retiring the legacy operational process. The former change-request, receipt, dispute, settlement and checkout mutations accept internship agreements only.
 
@@ -347,9 +346,9 @@ Use `GET /v1/tickets/{id}/messages/{messageId}/attachments/{attachmentId}` to ob
 
 ## Internship agreements and stipend payments
 
-For an internship, create checkout with `POST /v1/employer/contracts/{id}/payments` and an `Idempotency-Key`. A terminally failed attempt can be retried with a new key. Late or mismatched verified payments are marked `requires_reconciliation`. A verified initial payment closes the posting atomically. Unpaid and end-paid internships close after the last required approval. Supported internship payment modes are `unpaid`, `monthly`, `funded_monthly`, `upfront` and `end`. The last four use the internship payment gateway and callback. Check `GET /v1/contracts/{id}/payment-schedule` for amounts, installment IDs, and funding and payout status.
+For an internship, create checkout with `POST /v1/employer/contracts/{id}/payments` and an `Idempotency-Key`. A terminally failed attempt can be retried with a new key. Late or mismatched verified payments are marked `requires_reconciliation`. A verified initial payment closes the posting atomically. Unpaid and end-paid internships close after the last required approval. Current internship payment modes are `unpaid`, `end`, and `per_stage`. Paid internships use the payment gateway and callback. Historical contracts retain their original payment modes. Check `GET /v1/contracts/{id}/payment-schedule` for amounts, installment IDs, and funding and payout status.
 
-The admin settlement API records transfers confirmed by an external financial workflow. Supply the actual transfer reference for a successful payout or refund. A failed transfer can be recorded and retried. The gateway adapter processes incoming payments only.
+Use `POST /v1/admin/contracts/{id}/settlement` with `destination: wallet` to credit an approved stipend or refund to the finance wallet. Use a unique settlement reference. Historical integrations may omit `destination` or send `external` to record a transfer made outside the platform with its bank reference. The gateway adapter processes incoming payments.
 
 For local tests, set `WORK_PAYMENT_SIMULATION=true` with both gateway credentials empty. On an agreement awaiting employer payment, the same checkout endpoint returns `status: simulated` and schedules the internship without contacting a gateway. No actual payment or held amount is recorded. Retrying for the same agreement returns the existing simulation. Use this mode only with test data.
 
@@ -363,9 +362,31 @@ The payment adapter requires `WORK_PAYMENT_GATEWAY_URL` (an HTTPS service base U
 
 `GET /v1/employer/postings` lists the signed-in individual or legal employer’s own work and internship postings, newest first, in all statuses. Send the employer bearer token. You can filter with `opportunity_type=work` or `opportunity_type=internship` and paginate with `limit` (default 20, maximum 100) and `offset`. The response includes `data`, `total`, `limit`, and `offset`.
 
-### Temporary wallet top-up
+## Finance and wallets
 
-Call `POST /v1/employer/wallet/top-up` with the approved individual or legal employer’s bearer token and an empty body. This temporary endpoint credits the difference between the current balance and the fee for one posting. It returns the updated publication quote, including `wallet_balance_toman` and `can_pay`. Repeating the request while the balance covers the fee leaves the balance unchanged. This endpoint does not process a payment.
+Swagger groups these routes under **Employer finance**, **Job seeker finance**, and **Admin finance**. Amounts are integer toman. The employer prefix is `/v1/employer/finance` and the job seeker prefix is `/v1/job-seekers/finance`. Send the matching role's bearer token.
+
+| Available to | Method and path relative to the role prefix | Purpose |
+| --- | --- | --- |
+| Both | `GET /summary` | Available balance, escrow, and role-specific financial totals |
+| Both | `GET /transactions`, `GET /transactions/{id}` | Filtered history and a single transaction with its timeline |
+| Both | `GET /transactions/{id}/report` | Print-ready HTML for printing or saving as PDF |
+| Both | `GET /contracts/{id}` | Contract statement with funding, escrow, approved shares and settlement |
+| Both | `GET /destinations`, `POST /destinations` | List or save masked bank cards and Iranian Sheba numbers |
+| Both | `PUT /destinations/{id}/default`, `DELETE /destinations/{id}` | Set a default or remove a destination |
+| Both | `GET /withdrawals`, `POST /withdrawals` | List requests or reserve spendable balance for a withdrawal |
+| Both | `GET /withdrawals/{id}`, `POST /withdrawals/{id}/cancel` | Read a request or cancel it before processing |
+| Employer | `POST /top-ups`, `GET /top-ups/{id}`, `POST /top-ups/{id}/verify` | Open checkout, read payment status, or refresh it from the gateway |
+| Employer | `POST /contracts/{id}/fund` | Reserve the fully approved work contract amount from the wallet |
+| Employer | `GET /invoices`, `GET /invoices/{id}/print` | List and print publication and escrow invoices |
+
+1. For an employer top-up, send an `Idempotency-Key` and one of `{"purpose":"wallet","amount_toman":500000}`, `{"purpose":"publication"}`, or `{"purpose":"contract","contract_id":42}`. The server calculates publication and work contract shortfalls from current balances. Open the returned `payment_url` and poll the stored status or call `/verify`. The shared callback at `POST /v1/payments/callback/gateway` independently verifies the attempt before crediting funds. It also handles direct internship funding.
+2. After a publication top-up is paid, retry the same draft's publish action or retry the internship posting with the same publication key. For work escrow, call `POST /contracts/{id}/fund` after approval. An `unfunded` response includes the shortfall. A verified contract top-up attempts to reserve the full agreed amount. If the wallet still falls short, the verified top-up remains in the wallet.
+3. Save a destination using `number`, `holder_name`, optional `bank_name` and `is_default`. The server retains only the last four digits. A new destination starts as `pending`. After external identity and bank verification, an admin records the result and an opaque `verification_reference` at `PUT /v1/admin/finance/destinations/{id}/review`.
+4. Request withdrawal using `{"amount_toman":100000,"destination_id":42}` with an `Idempotency-Key`. The request reserves the money immediately. The admin decision endpoint at `PUT /v1/admin/finance/withdrawals/{id}/decision` records processing and the external outcome. Confirmed failure, rejection, cancellation, or reversal restores the reserve once. A paid or reversed withdrawal needs its external bank reference.
+5. Admins can read the wallet audit events at `GET /v1/admin/finance/ledger`, review checkout amounts at `GET /v1/admin/finance/top-ups`, and reconcile a flagged checkout at `PUT /v1/admin/finance/top-ups/{id}/reconciliation`. For paid work with a missed deadline and no submission awaiting review, `POST /v1/admin/finance/contracts/{id}/partial-settlement` records a reason, credits approved shares not already released, and returns the remaining escrow to the employer.
+
+History supports `type`, `status`, `contract_id`, `from`, `to`, `limit`, and `offset`. Pass UTC dates as `YYYY-MM-DD`. The employer's `type=wallet` includes top-ups and withdrawals. Job seekers can use `type=deposits`, `type=withdrawals`, or `type=in_progress`. Reports require the owner's token. Production top-ups use the configured payment gateway. Withdrawal requests and audit trails are persisted, with identity verification and bank payouts performed externally.
 
 ### Pay and publish an internship posting
 
@@ -376,7 +397,7 @@ The optional `GET /v1/employer/posting-publication` returns the fee and wallet b
 Dates use Gregorian `YYYY-MM-DD`. Monetary amounts use whole toman. The route sets `details.opportunity_type`. If supplied, it must match the route.
 
 - See [Create and review a work posting](#create-and-review-a-work-posting) for the required and optional work posting fields.
-- Internship postings require `details.internship` with learning outcomes, responsibilities, and scheduling fields. The description defaults to the responsibilities. Set `has_monthly_stipend=true` with a positive `monthly_stipend_toman` for paid internships. For unpaid internships, set the flag to false and omit the amount.
+- Internship postings require `details.internship` with learning outcomes, responsibilities, and scheduling fields. The description defaults to the responsibilities. Use `payment_mode: end` or `per_stage` with a positive `total_stipend_toman` for paid internships. Use `unpaid` for unpaid internships.
 - To save a work draft with attachments, send its JSON in the `posting` text field of a `multipart/form-data` request. Repeat the `attachments` file field for up to five PDF, PNG, or JPEG files of up to 10 MiB each. The initial files are included in the published posting.
 - Use `GET`, `PUT`, or `DELETE` on `/{id}` in either group to manage an owned posting. For work postings, `PUT /v1/employer/job-postings/{id}/attachments` replaces the attachment set. An empty multipart form clears the set. The review response includes five-minute download links. Grant the backend PutObject, GetObject, and DeleteObject on the private S3 `job-postings/*` prefix.
 

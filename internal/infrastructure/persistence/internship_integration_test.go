@@ -37,15 +37,23 @@ import (
 
 func TestPostgresInternshipCapacityAndDelivery(t *testing.T) {
 	for _, scenario := range []struct {
-		name    string
-		mode    entities.InternshipPaymentMode
-		partial bool
-	}{{"per_stage", entities.InternshipPerStage, false}, {"end", entities.InternshipEnd, false}, {"end_partial", entities.InternshipEnd, true}} {
-		t.Run(scenario.name, func(t *testing.T) { checkInternshipCapacityAndDelivery(t, scenario.mode, scenario.partial) })
+		name       string
+		mode       entities.InternshipPaymentMode
+		partial    bool
+		seatReused bool
+	}{
+		{"per_stage", entities.InternshipPerStage, false, false},
+		{"end", entities.InternshipEnd, false, false},
+		{"end_partial", entities.InternshipEnd, true, false},
+		{"late_payment_with_no_seat", entities.InternshipEnd, false, true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			checkInternshipCapacityAndDelivery(t, scenario.mode, scenario.partial, scenario.seatReused)
+		})
 	}
 }
 
-func checkInternshipCapacityAndDelivery(t *testing.T, mode entities.InternshipPaymentMode, partial bool) {
+func checkInternshipCapacityAndDelivery(t *testing.T, mode entities.InternshipPaymentMode, partial, seatReused bool) {
 	t.Helper()
 	if os.Getenv("RUN_POSTGRES_INTEGRATION") != "1" {
 		t.Skip("set RUN_POSTGRES_INTEGRATION=1")
@@ -161,6 +169,35 @@ func checkInternshipCapacityAndDelivery(t *testing.T, mode entities.InternshipPa
 		t.Fatal(err)
 	}
 
+	expiring := accepted[2]
+	for _, decision := range []struct {
+		status entities.WorkAgreementStatus
+		field  string
+	}{
+		{entities.AwaitingParentApproval, "parent_decision_deadline"},
+		{entities.AwaitingSeekerApproval, "seeker_decision_deadline"},
+	} {
+		if err := db.Model(&models.WorkAgreementRow{}).Where("id = ?", expiring.ContractID).
+			Updates(map[string]any{"status": decision.status, decision.field: now.Add(-time.Hour)}).Error; err != nil {
+			t.Fatal(err)
+		}
+		view, err := contracts.Agreement(ctx, owner, expiring.ContractID)
+		if err != nil || view.Status != entities.AgreementExpired {
+			t.Fatalf("contract did not expire after %s: %+v, %v", decision.field, view, err)
+		}
+		opportunity, err := public.FindPublishedOpportunity(ctx, posting.ID)
+		if err != nil || !opportunity.AcceptingApplications || *opportunity.RemainingCapacity != 1 {
+			t.Fatalf("seat not released after %s: %+v, %v", decision.field, opportunity, err)
+		}
+	}
+	var pending models.JobApplicationModel
+	if err := db.Where("job_posting_id = ? AND status = ?", posting.ID, entities.JobApplicationPending).Take(&pending).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applications.Decide(ctx, employer.ID, pending.ID, entities.JobApplicationNegotiating); err != nil {
+		t.Fatalf("acceptance into released seat: %v", err)
+	}
+
 	selected := accepted[0]
 	intern := entities.AgreementActor{ID: selected.JobSeekerID, Role: enums.RoleJobSeeker}
 	other := entities.AgreementActor{ID: accepted[1].JobSeekerID, Role: enums.RoleJobSeeker}
@@ -237,11 +274,48 @@ func checkInternshipCapacityAndDelivery(t *testing.T, mode entities.InternshipPa
 	if err != nil || payment.AmountToman != 101 {
 		t.Fatalf("full funding: %+v, %v", payment, err)
 	}
-	_, err = contracts.ConfirmPayment(ctx, payment.ID, ports.VerifiedWorkPayment{
-		Status: "paid", AmountToman: 101, PaidAt: now, Reference: fmt.Sprint("internship-funding-", agreement.ID),
+	paidAt := payment.ExpiresAt.Add(-time.Minute)
+	if seatReused {
+		paidAt = now.AddDate(0, 0, -2)
+		// The course start passes before the callback arrives, then the employer
+		// reduces capacity to the remaining occupied seats.
+		if err := db.Model(&models.WorkAgreementRow{}).Where("id = ?", agreement.ID).
+			Update("starts_at", now.AddDate(0, 0, -1)).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			repo := postgres.NewJobPostingRepository(tx)
+			ad, err := repo.FindOwned(ctx, posting.ID, employer.ID, entities.InternshipPosting, true)
+			if err != nil {
+				return err
+			}
+			ad.Details, err = json.Marshal(entities.JobPostingDetails{
+				OpportunityType: entities.InternshipPosting, ApplyDeadline: start,
+				Internship: &entities.InternshipTerms{Capacity: 2},
+			})
+			if err != nil {
+				return err
+			}
+			return repo.UpdateOwned(ctx, ad)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	callback := postgres.NewWorkAgreementRepository(db.Session(&gorm.Session{NowFunc: func() time.Time {
+		return payment.ExpiresAt.Add(time.Minute)
+	}}))
+	confirmed, err := callback.ConfirmPayment(ctx, payment.ID, ports.VerifiedWorkPayment{
+		Status: "paid", AmountToman: 101, PaidAt: paidAt, Reference: fmt.Sprint("internship-funding-", agreement.ID),
 	})
-	if err != nil {
-		t.Fatal(err)
+	want := entities.PaymentHeld
+	if seatReused {
+		want = entities.PaymentReconciliation
+	}
+	if err != nil || confirmed.Status != want {
+		t.Fatalf("late callback: %+v, %v, want %s", confirmed, err, want)
+	}
+	if seatReused {
+		return
 	}
 	if err := db.Model(&models.WorkAgreementRow{}).Where("id = ?", agreement.ID).Update("starts_at", now.Add(-time.Hour)).Error; err != nil {
 		t.Fatal(err)
@@ -469,7 +543,7 @@ func TestPostgresInternshipPostingWizard(t *testing.T) {
 			t.Fatalf("unexpected review: %+v", preview)
 		}
 		call(http.MethodPost, path, body, "internship-1", http.StatusPaymentRequired, nil)
-		call(http.MethodPost, "/employer/wallet/top-up", "", "", http.StatusOK, nil)
+		seedFinanceEmployerBalance(t, tx, employer.ID, entities.JobPostingPublicationFeeToman)
 		call(http.MethodPost, path, body, "", http.StatusBadRequest, nil)
 		var first, second entities.JobPostingPublication
 		call(http.MethodPost, path, body, "internship-1", http.StatusCreated, &first)

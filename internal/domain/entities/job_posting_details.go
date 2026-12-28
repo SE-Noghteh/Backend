@@ -38,6 +38,7 @@ type JobPostingDetails struct {
 	DurationDays           int                `json:"duration_days,omitempty"`
 	Deliverables           []string           `json:"deliverables,omitempty"`
 	DeliveryFormats        []string           `json:"delivery_formats,omitempty"`
+	ReleaseMode            WorkReleaseMode    `json:"release_mode,omitempty" enums:"per_version,end"`
 	BudgetToman            int64              `json:"budget_toman,omitempty"`
 	ExpectedOutput         string             `json:"expected_output,omitempty"`
 	DeliveryFormat         string             `json:"delivery_format,omitempty"`

@@ -3,6 +3,7 @@ package shared
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -75,8 +76,9 @@ type WorkApprovalsResponse struct {
 }
 
 type WorkFundingResponse struct {
-	WalletBalanceToman int64 `json:"wallet_balance_toman"`
-	ShortfallToman     int64 `json:"shortfall_toman"`
+	TopUpPath          string `json:"top_up_path"`
+	WalletBalanceToman int64  `json:"wallet_balance_toman"`
+	ShortfallToman     int64  `json:"shortfall_toman"`
 }
 
 type WorkDeliveryResponse struct {
@@ -147,8 +149,9 @@ func workActionResponse(name entities.WorkAction, base string, work *entities.Wo
 		action.Path = base + "/final-approval"
 	case entities.DecideWorkParent:
 		action.Path = base + "/parent-decision"
-	case entities.TopUpWorkWallet:
-		action.Method, action.Path = http.MethodPost, base+"/wallet/top-up"
+	case entities.FundWorkContract:
+		id := base[strings.LastIndex(base, "/")+1:]
+		action.Method, action.Path = http.MethodPost, "/v1/employer/finance/contracts/"+id+"/fund"
 	case entities.SubmitWorkVersion:
 		action.Path = workSubmissionPath(base, work.CurrentVersion, work.NextAttempt)
 	case entities.ReviewWorkVersion:
@@ -246,7 +249,7 @@ func respondWorkCollaboration(ctx *gin.Context, status int, agreement *entities.
 	}
 	if work.FundingShortfallToman != nil {
 		response.Funding = &WorkFundingResponse{
-			WalletBalanceToman: *work.WalletBalanceToman, ShortfallToman: *work.FundingShortfallToman,
+			WalletBalanceToman: *work.WalletBalanceToman, ShortfallToman: *work.FundingShortfallToman, TopUpPath: entities.FinanceTopUpPath,
 		}
 	}
 

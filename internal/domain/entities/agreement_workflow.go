@@ -218,6 +218,7 @@ type AgreementRatingInput struct {
 }
 
 type AgreementSettlementInput struct {
+	Destination         string `json:"destination,omitempty" binding:"omitempty,oneof=external wallet" enums:"external,wallet"`
 	Status              string `json:"status" binding:"required,oneof=completed failed"`
 	Reference           string `json:"reference,omitempty" binding:"max=255"`
 	InstallmentID       uint64 `json:"installment_id,omitempty"`

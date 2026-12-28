@@ -47,7 +47,6 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 
 	postingController := controllers.EmployerJobPostingController
 	v1.GET("/employer/posting-publication", postingController.QuotePublication)
-	v1.POST("/employer/wallet/top-up", postingController.TopUpWalletForPublication)
 	v1.GET("/employer/postings", postingController.ListOwnedPostings)
 	workPostings := v1.Group("/employer/job-postings")
 	workPostings.POST("/drafts", postingController.CreateWorkDraft)
@@ -84,7 +83,6 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	collaborations := v1.Group("/employer/work-collaborations", shared.WorkAgreementRole(enums.RoleIndividualEmployer))
 	collaborations.GET("", agreements.EmployerWorkCollaborationList)
 	collaborations.GET("/:id", agreements.EmployerWorkCollaborationDetail)
-	collaborations.POST("/:id/wallet/top-up", agreements.TopUpWorkWallet)
 	collaborations.GET("/:id/versions/:version/submissions/:attempt/attachments/:attachmentId", agreements.EmployerWorkAttachment)
 	collaborations.PUT("/:id/versions/:version/submissions/:attempt/review", agreements.ReviewWorkVersion)
 	collaborations.POST("/:id/ratings", agreements.EmployerWorkRate)

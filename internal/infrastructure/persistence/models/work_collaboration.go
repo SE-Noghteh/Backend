@@ -7,7 +7,6 @@ type WorkCollaborationRow struct {
 	Agreement  WorkAgreementModel                         `gorm:"foreignKey:ContractID;constraint:OnDelete:RESTRICT"`
 	State      entities.WorkCollaboration                 `gorm:"serializer:json;type:jsonb;not null"`
 	Files      map[string][]entities.JobPostingAttachment `gorm:"serializer:json;type:jsonb"`
-	TopUps     map[string]int64                           `gorm:"serializer:json;type:jsonb"`
 }
 
 func (WorkCollaborationRow) TableName() string { return "work_collaborations" }

@@ -65,10 +65,9 @@ func (c *WorkAgreementController) mutateWork(ctx *gin.Context, action entities.W
 			return
 		}
 	}
-	input.IdempotencyKey = ctx.GetHeader("Idempotency-Key")
 	agreement, err := c.service.ApplyWorkAction(ctx.Request.Context(), token, workAgreementRole(ctx), id, action, input)
 	switch action {
-	case entities.TopUpWorkWallet, entities.RateWork:
+	case entities.RateWork:
 		respondWorkCollaboration(ctx, http.StatusOK, agreement, err)
 	default:
 		respondWorkAgreement(ctx, http.StatusOK, agreement, err)
@@ -208,22 +207,6 @@ func (c *WorkAgreementController) approveWorkFinal(ctx *gin.Context) {
 // @Router /parents/work-agreements/{id}/parent-decision [put]
 func (c *WorkAgreementController) DecideWorkParent(ctx *gin.Context) {
 	c.mutateWork(ctx, entities.DecideWorkParent, func(input *entities.WorkActionInput) any { return &input.ParentDecision })
-}
-
-// @Summary Add test credit to the employer wallet for an agreement awaiting funds
-// @Description Credits the requested amount while the wallet is short and attempts to reserve the full agreed price. Send amount_toman of 0 to retry with the existing balance. Reuse the same key and amount when retrying.
-// @Tags Employer work collaborations
-// @Security BearerAuth
-// @Accept json
-// @Produce json
-// @Param id path int true "Contract ID" minimum(1)
-// @Param input body entities.WorkTopUpInput true "Request"
-// @Param Idempotency-Key header string true "Stable top-up attempt key" maxlength(128)
-// @Success 200 {object} WorkCollaborationResponse
-// @Failure 400,401,404,409,500 {object} controllers.ErrorResponse
-// @Router /employer/work-collaborations/{id}/wallet/top-up [post]
-func (c *WorkAgreementController) TopUpWorkWallet(ctx *gin.Context) {
-	c.mutateWork(ctx, entities.TopUpWorkWallet, func(input *entities.WorkActionInput) any { return &input.TopUp })
 }
 
 // @Summary Rate a completed work collaboration once per party
