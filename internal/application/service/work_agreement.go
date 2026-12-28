@@ -24,10 +24,10 @@ type WorkAgreementService struct {
 	admin       usecase.AdminService
 	gateway     ports.WorkPaymentGateway
 	storage     ports.Storage
-	attachments ports.JobPostingAttachmentValidator
+	attachments ports.AgreementMediaValidator
 }
 
-func NewWorkAgreementService(uow ports.UnitOfWork, individual usecase.IndividualEmployerService, legal usecase.LegalEmployerService, seeker usecase.JobSeekerAuthService, parent usecase.ParentAccountService, admin usecase.AdminService, gateway ports.WorkPaymentGateway, storage ports.Storage, attachments ports.JobPostingAttachmentValidator) *WorkAgreementService {
+func NewWorkAgreementService(uow ports.UnitOfWork, individual usecase.IndividualEmployerService, legal usecase.LegalEmployerService, seeker usecase.JobSeekerAuthService, parent usecase.ParentAccountService, admin usecase.AdminService, gateway ports.WorkPaymentGateway, storage ports.Storage, attachments ports.AgreementMediaValidator) *WorkAgreementService {
 	return &WorkAgreementService{uow: uow, individual: individual, legal: legal, seeker: seeker, parent: parent, admin: admin, gateway: gateway, storage: storage, attachments: attachments}
 }
 
@@ -145,6 +145,18 @@ func (s *WorkAgreementService) ApplyWorkflow(ctx context.Context, token string, 
 	if err != nil {
 		return nil, err
 	}
+	if op == entities.ReviseInternshipAgreement {
+		revision := command.InternshipRevision
+		if revision.Details == nil || revision.Details.Internship == nil || !revision.Details.Internship.UsesDeliveryPlan() {
+			return nil, domainerrors.ErrInvalidJobPosting
+		}
+		revision.Details.OpportunityType = entities.InternshipPosting
+		input := usecase.SaveJobPosting{Title: revision.Title, Description: revision.Description, Details: revision.Details}
+		if err := validateJobPosting(input); err != nil {
+			return nil, err
+		}
+		revision.Title, revision.Description = strings.TrimSpace(input.Title), jobPostingDescription(input)
+	}
 	return s.repository().ApplyWorkflow(ctx, actor, id, op, command)
 }
 
@@ -155,7 +167,7 @@ func (s *WorkAgreementService) List(ctx context.Context, token string, role enum
 	}
 	switch status {
 	case "", entities.AwaitingWorkTerms, entities.AwaitingWorkTermsApproval, entities.AwaitingWorkPlan,
-		entities.AwaitingWorkPlanReview, entities.AwaitingWorkFinalApproval, entities.AwaitingWorkFunding, entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingEmployerPayment, entities.AgreementScheduled,
+		entities.AwaitingWorkPlanReview, entities.AwaitingWorkFinalApproval, entities.AwaitingWorkFunding, entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingInternshipRevisions, entities.AwaitingInternshipSignatures, entities.AwaitingEmployerPayment, entities.AgreementScheduled,
 		entities.AgreementInProgress, entities.AgreementSeekerRejected, entities.AgreementParentRejected, entities.AgreementCancelled, entities.AgreementExpired, entities.AgreementCompleted, entities.AgreementEndedCancelled, entities.AgreementSeekerCancelled:
 	default:
 		return nil, domainerrors.ErrInvalidJobApplication

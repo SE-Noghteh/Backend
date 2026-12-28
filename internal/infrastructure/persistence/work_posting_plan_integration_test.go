@@ -107,7 +107,7 @@ func checkPostingBasedWorkPlan(t *testing.T, tx *gorm.DB, call agreementTestCall
 	}
 	call("GET", fmt.Sprintf("/v1/opportunities/%d", draft.ID), "", "", http.StatusNotFound, nil)
 	call("POST", postingPath+"/publish", "", employer, http.StatusPaymentRequired, nil)
-	call("POST", "/v1/employer/wallet/top-up", "", employer, http.StatusOK, nil)
+	seedFinanceEmployerBalance(t, tx, employerID, entities.JobPostingPublicationFeeToman)
 	var receipt, retry entities.JobPostingPublication
 	call("POST", postingPath+"/publish", "", employer, http.StatusOK, &receipt)
 	call("POST", postingPath+"/publish", "", employer, http.StatusOK, &retry)
@@ -134,9 +134,7 @@ func checkPostingBasedWorkPlan(t *testing.T, tx *gorm.DB, call agreementTestCall
 		agreement.DeliveryPlan.Versions[1].AcceptanceCriteria != "Editable design" {
 		t.Fatalf("incorrect posting snapshot: %+v", agreement)
 	}
-	if !slices.ContainsFunc(agreement.Actions, func(action shared.WorkActionResponse) bool { return action.Path == postingPath }) {
-		t.Fatalf("employer cannot find the edit action: %+v", agreement.Actions)
-	}
+
 	review := seekerPath + "/delivery-plan/review"
 	call("PUT", review, `{"revision":1,"decision":"approve","version":1}`, seeker, http.StatusOK, &agreement)
 	if agreement.Status != entities.AwaitingWorkPlanReview || !slices.Equal(agreement.DeliveryPlan.ApprovedVersions, []int{1}) {
@@ -146,13 +144,41 @@ func checkPostingBasedWorkPlan(t *testing.T, tx *gorm.DB, call agreementTestCall
 	if agreement.Status != entities.AwaitingWorkPlan || len(agreement.DeliveryPlan.Comments) != 1 {
 		t.Fatalf("change request did not reach the employer: %+v", agreement)
 	}
-	versions[1].Description = "Editable Figma files"
-	details["budget_toman"] = 160_000
+	call("GET", employerPath, "", employer, http.StatusOK, &agreement)
+	if !slices.ContainsFunc(agreement.Actions, func(action shared.WorkActionResponse) bool { return action.Path == employerPath+"/delivery-plan" }) {
+		t.Fatalf("employer cannot find the contract plan action: %+v", agreement.Actions)
+	}
+	negotiated := slices.Clone(versions)
+	negotiated[1].Description = "Editable Figma files"
+	negotiatedAmount := int64(160_000)
+	revision, err := json.Marshal(entities.WorkPlanInput{
+		BaseRevision: 1, Versions: negotiated,
+		PostingTerms: &entities.WorkPlanPostingTerms{AmountToman: &negotiatedAmount},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("PUT", employerPath+"/delivery-plan", string(revision), employer, http.StatusOK, nil)
+	call("PUT", employerPath+"/delivery-plan", string(revision), employer, http.StatusConflict, nil)
+	publicPath := fmt.Sprintf("/v1/opportunities/%d", draft.ID)
+	var public struct {
+		Status  string                     `json:"status"`
+		Details entities.JobPostingDetails `json:"details"`
+	}
+	call("GET", publicPath, "", "", http.StatusOK, &public)
+	if public.Details.BudgetToman != 150_000 || public.Details.Versions[1].Description != "Design with source files" {
+		t.Fatalf("contract edit leaked to the public posting: %+v", public.Details)
+	}
+	versions[1].Description = "Public posting edit"
+	details["expected_output"] = "Independently edited public scope"
 	call("PUT", postingPath, encode(), employer, http.StatusNoContent, nil)
-	call("PUT", postingPath, encode(), employer, http.StatusNoContent, nil)
+	call("GET", publicPath, "", "", http.StatusOK, &public)
+	if public.Details.Versions[1].Description != "Public posting edit" {
+		t.Fatalf("public posting was not updated independently: %+v", public.Details)
+	}
 	agreement = shared.WorkAgreementResponse{}
 	call("GET", seekerPath, "", seeker, http.StatusOK, &agreement)
-	if agreement.DeliveryPlan.Revision != 2 || agreement.Terms.AmountToman != 160_000 ||
+	if agreement.DeliveryPlan.Revision != 2 || agreement.Terms.AmountToman != 160_000 || agreement.ExpectedOutput != "A complete design" ||
 		len(agreement.DeliveryPlan.ApprovedVersions) != 0 || agreement.DeliveryPlan.Versions[1].Description != "Editable Figma files" {
 		t.Fatalf("edit did not refresh the agreement revision: %+v", agreement)
 	}
@@ -162,17 +188,28 @@ func checkPostingBasedWorkPlan(t *testing.T, tx *gorm.DB, call agreementTestCall
 	if agreement.Status != entities.AwaitingWorkFinalApproval {
 		t.Fatalf("all versions approved without advancing to final approval: %+v", agreement)
 	}
-	details["expected_output"] = "A changed scope"
-	call("PUT", postingPath, encode(), employer, http.StatusConflict, nil)
+
 	call("PUT", seekerPath+"/final-approval", `{"revision":2,"accepted":true}`, seeker, http.StatusOK, nil)
 	call("PUT", employerPath+"/final-approval", `{"revision":2,"accepted":true}`, employer, http.StatusOK, &agreement)
 	if agreement.Status != entities.AwaitingWorkFunding || !strings.Contains(agreement.CollaborationPath, "/work-collaborations/") {
 		t.Fatalf("final approvals did not start collaboration: %+v", agreement)
 	}
 
+	call("GET", publicPath, "", "", http.StatusOK, &public)
+	if public.Status != "published" || public.Details.BudgetToman != 150_000 || public.Details.Versions[1].Description != "Public posting edit" {
+		t.Fatalf("approval published the contract revision before funding: %+v", public)
+	}
+	seedFinanceEmployerBalance(t, tx, employerID, 160_000)
+	call("POST", fmt.Sprintf("/v1/employer/finance/contracts/%d/fund", app.ContractID), "", employer, http.StatusOK, nil)
+	call("GET", publicPath, "", "", http.StatusOK, &public)
+	if public.Status != "closed" || public.Details.BudgetToman != 160_000 || public.Details.Versions[1].Description != "Editable Figma files" ||
+		public.Details.ExpectedOutput != "Independently edited public scope" {
+		t.Fatalf("funding did not merge only the agreed plan fields: %+v", public)
+	}
+
 	delete(details, "versions")
 	details["expected_output"] = "One final handoff"
-	call("POST", "/v1/employer/wallet/top-up", "", employer, http.StatusOK, nil)
+	seedFinanceEmployerBalance(t, tx, employerID, entities.JobPostingPublicationFeeToman)
 	call("POST", postings+"/drafts", encode(), employer, http.StatusCreated, &draft)
 	call("POST", fmt.Sprintf("%s/%d/publish", postings, draft.ID), "", employer, http.StatusOK, &receipt)
 	single := selectDraft(receipt.ID)

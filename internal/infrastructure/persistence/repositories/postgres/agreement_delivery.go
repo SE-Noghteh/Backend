@@ -36,7 +36,27 @@ func submitAgreementDelivery(row *models.WorkAgreementRow, flow *entities.Agreem
 	if !validAgreementLinks(input.Links) || !validAgreementLinks(input.Files) {
 		return nil, domainerrors.ErrInvalidJobApplication
 	}
+	var stageID string
+	var attempt int
+	if version := internshipAgreementVersion(flow); version != nil {
+		stage := currentInternshipStage(flow, version.Internship.Internship)
+		if stage == nil || stage.ID != input.StageID {
+			return nil, domainerrors.ErrAgreementConflict
+		}
+		if description == "" || (stage.RequiresFile && channel == "platform" && len(files) == 0) {
+			return nil, domainerrors.ErrInvalidJobApplication
+		}
+		stageID, attempt = stage.ID, 1
+		for _, previous := range flow.Deliveries {
+			if previous.StageID == stageID {
+				attempt++
+			}
+		}
+	} else if input.StageID != "" {
+		return nil, domainerrors.ErrInvalidJobApplication
+	}
 	delivery := entities.AgreementDelivery{
+		StageID: stageID, Attempt: attempt,
 		ID: uint64(len(flow.Deliveries) + 1), SubmittedBy: actor.Role, Channel: channel, Description: description,
 		Links: input.Links, Files: input.Files, ReceivedOn: input.ReceivedOn, CreatedAt: now,
 	}
@@ -71,6 +91,16 @@ func decideAgreementDelivery(tx *gorm.DB, actor entities.AgreementActor, row *mo
 				return nil, domainerrors.ErrAgreementConflict
 			}
 		}
+		if version := internshipAgreementVersion(flow); version != nil {
+			if pending := pendingInternshipDeadline(flow); pending != nil && (pending.StageID == "" || pending.StageID == delivery.StageID) {
+				return nil, domainerrors.ErrAgreementConflict
+			}
+			delivery.Decision, delivery.Comment, delivery.DecidedAt = input.Decision, comment, &now
+			if err := approveInternshipStage(tx, row, flow, version.Internship.Internship, delivery.StageID, now); err != nil {
+				return nil, err
+			}
+			return delivery, nil
+		}
 		if row.PaymentMode == entities.InternshipUnpaid {
 			if err := finishAgreement(tx, row, entities.AgreementCompleted); err != nil {
 				return nil, err
@@ -82,7 +112,8 @@ func decideAgreementDelivery(tx *gorm.DB, actor entities.AgreementActor, row *mo
 			}
 		}
 	case "request_revision":
-		if comment == "" || input.RevisionDeadline == nil || !input.RevisionDeadline.After(now) {
+		if comment == "" || (input.RevisionDeadline == nil && internshipAgreementVersion(flow) == nil) ||
+			(input.RevisionDeadline != nil && !input.RevisionDeadline.After(now)) {
 			return nil, domainerrors.ErrInvalidJobApplication
 		}
 		delivery.RevisionDeadline = input.RevisionDeadline
@@ -121,7 +152,7 @@ func rateAgreement(actor entities.AgreementActor, row *models.WorkAgreementRow, 
 	if !agreementParty(actor) {
 		return nil, domainerrors.ErrAgreementNotFound
 	}
-	if row.Status != entities.AgreementCompleted {
+	if row.Status != entities.AgreementCompleted && flow.InternshipPartialCompletion == nil {
 		return nil, domainerrors.ErrAgreementConflict
 	}
 	for _, rating := range flow.Ratings {

@@ -82,7 +82,7 @@ type Opportunity struct {
 	RequiresParentApproval bool              `json:"requires_parent_approval"`
 	StartDate              string            `json:"start_date,omitempty" format:"date"`
 	ApplyDeadline          string            `json:"apply_deadline" format:"date"`
-	// Project budget or monthly internship stipend, in whole toman.
+	// Project budget or total internship stipend, in whole toman. Legacy internships expose the monthly stipend.
 	AmountToman  int64     `json:"amount_toman"`
 	DurationDays int64     `json:"duration_days"`
 	CreatedAt    time.Time `json:"created_at"`
@@ -100,6 +100,9 @@ type OpportunityPage struct {
 
 type PublishedOpportunity struct {
 	Opportunity
+	Capacity              *int                   `json:"capacity,omitempty"`
+	ReservedCount         *int                   `json:"reserved_count,omitempty"`
+	RemainingCapacity     *int                   `json:"remaining_capacity,omitempty"`
 	Status                string                 `json:"status" enums:"published,expired,closed"`
 	Description           string                 `json:"description"`
 	Details               *JobPostingDetails     `json:"details"`

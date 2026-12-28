@@ -8,10 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
-	"zedlancer/backend/bootstrap"
 	"zedlancer/backend/internal/domain/ports"
 )
 
@@ -22,11 +20,8 @@ type WorkGateway struct {
 }
 
 func NewWorkGateway() *WorkGateway {
-	settings := bootstrap.Run().Env.WorkPayment
 	return &WorkGateway{
-		baseURL:    strings.TrimRight(settings.URL, "/"),
-		token:      settings.Token,
-		simulation: settings.Simulation && strings.TrimSpace(settings.URL) == "" && strings.TrimSpace(settings.Token) == "",
+		simulation: true,
 		client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
@@ -56,6 +51,9 @@ func (g *WorkGateway) Verify(ctx context.Context, id string) (ports.VerifiedWork
 }
 
 func (g *WorkGateway) request(ctx context.Context, method, path string, input, output any) error {
+	if g.simulation {
+		return errors.New("external payments are disabled in simulation")
+	}
 	base, err := url.Parse(g.baseURL)
 	if err != nil || base.Scheme != "https" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || g.token == "" {
 		return errors.New("work payment gateway is not configured")

@@ -22,7 +22,7 @@ func NewOpportunityController(service usecase.EmployerJobPostingService) *Opport
 // GetOpportunity godoc
 // @Summary Get a published work or internship opportunity
 // @ID getOpportunity
-// @Description Returns the public posting including description, skills, work or internship terms, and signed attachment links valid for five minutes. Employer verification reflects admin approval. An expired or filled posting remains readable with accepting_applications=false and status expired or closed. Published_at is included when recorded.
+// @Description Returns the public posting including description, skills, work or internship terms, and signed attachment links valid for five minutes. Employer verification reflects admin approval. Expired or full postings remain readable with accepting_applications=false. Internship details include capacity, occupied seats and the delivery plan. Published_at is included when recorded.
 // @Tags Opportunities
 // @Produce json
 // @Param id path int true "Opportunity ID from the public listing" minimum(1)
@@ -51,7 +51,7 @@ func (c *OpportunityController) GetOpportunity(ctx *gin.Context) {
 // ListOpportunities godoc
 // @Summary Search published work and internship opportunities
 // @ID listOpportunities
-// @Description Lists published postings with an application deadline of today or later in Iran. Search matches only the title. Multiple selections within a filter match any selected value. Different filters are combined. Work amounts use the project budget and internship amounts use the monthly stipend. Unpaid internships have zero amount.
+// @Description Lists published postings with an application deadline of today or later in Iran. Search matches only the title. Multiple selections within a filter match any selected value. Different filters are combined. Amounts use the work budget or the total internship stipend per intern. Older internship ads show a monthly amount. Unpaid internships have zero amount. Full internships are excluded from the list.
 // @Tags Opportunities
 // @Produce json
 // @Param q query string false "Literal title substring" maxlength(255)

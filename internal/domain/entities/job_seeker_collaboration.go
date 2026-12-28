@@ -50,9 +50,9 @@ func (a JobSeekerCollaboration) WithProgress() JobSeekerCollaboration {
 		a.Progress.CompletedSteps = 5
 	case AgreementScheduled, AgreementInProgress:
 		a.Progress.CompletedSteps = 3
-	case AwaitingEmployerPayment:
+	case AwaitingEmployerPayment, AwaitingInternshipSignatures:
 		a.Progress.CompletedSteps = 2
-	case AwaitingSeekerApproval, AwaitingParentApproval, AgreementSeekerRejected, AgreementParentRejected, AgreementCancelled:
+	case AwaitingSeekerApproval, AwaitingParentApproval, AwaitingInternshipRevisions, AgreementSeekerRejected, AgreementParentRejected, AgreementCancelled:
 		a.Progress.CompletedSteps = 1
 	}
 	return a

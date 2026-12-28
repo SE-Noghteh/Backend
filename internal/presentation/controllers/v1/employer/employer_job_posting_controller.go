@@ -49,7 +49,7 @@ func (c *EmployerJobPostingController) GetWork(ctx *gin.Context) {
 // UpdateWork godoc
 // @Summary Edit your work posting
 // @ID updateWorkPosting
-// @Description Replaces the work posting's title, description, and details. For the posting-based agreement, edits send the updated plan back for review until the job seeker approves all versions. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
+// @Description Replaces the work posting's title, description, and details. This edits the public posting independently of any existing contract and its delivery plan. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
 // @Tags Work postings
 // @Accept json
 // @Produce json
@@ -92,17 +92,18 @@ func (c *EmployerJobPostingController) DeleteWork(ctx *gin.Context) {
 // CreateInternship godoc
 // @Summary Pay and publish an internship posting
 // @ID createInternshipPosting
-// @Description Debits the publication fee in whole toman and creates a published internship posting in one transaction. Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities. For an unpaid internship, set has_monthly_stipend to false and omit monthly_stipend_toman or set it to zero.
+// @Description Steps 5 and 6. Review with POST /employer/internship-postings/preview, then pay the 150,000 toman ad fee and publish in one transaction. Supply an Idempotency-Key for safe retries. Dates are Gregorian YYYY-MM-DD. Capacity is the number of seats across independent contracts. The stipend is a total per intern and is funded separately after signing. For an unpaid internship, use payment_mode=unpaid and omit total_stipend_toman.
 // @Tags Internship postings
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param request body saveInternshipPostingRequest true "Internship posting"
-// @Param Idempotency-Key header string false "Reuse the same key to retry the same request" maxlength(128)
+// @Param Idempotency-Key header string true "Reuse the same key to retry the same request" maxlength(128)
 // @Success 201 {object} entities.JobPostingPublication "Posting published"
 // @Failure 402 {object} controllers.ErrorResponse "Insufficient wallet balance"
 // @Failure 409 {object} controllers.ErrorResponse "Expired application deadline or idempotency key reused with different data"
 // @Failure 400 {object} controllers.ErrorResponse "Invalid posting data"
+// @Failure 422 {object} controllers.ErrorResponse{data=exceptions.InternshipFieldError} "Invalid plan field or stage"
 // @Failure 401 {object} controllers.ErrorResponse "Valid employer token and verified phone required"
 // @Failure 403 {object} controllers.ErrorResponse "Employer review is pending or rejected"
 // @Failure 500 {object} controllers.ErrorResponse "Internal server error"
@@ -130,7 +131,7 @@ func (c *EmployerJobPostingController) CreateInternship(ctx *gin.Context) {
 // GetInternship godoc
 // @Summary Review your internship posting
 // @ID getInternshipPosting
-// @Description Returns your internship posting, including its scheduling and stipend terms. The attachments array is empty. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
+// @Description Returns your internship posting with details, capacity, learning objectives, attendance details, dates, stipend and delivery plan.
 // @Tags Internship postings
 // @Produce json
 // @Security BearerAuth
@@ -151,7 +152,7 @@ func (c *EmployerJobPostingController) GetInternship(ctx *gin.Context) {
 // UpdateInternship godoc
 // @Summary Edit your internship posting
 // @ID updateInternshipPosting
-// @Description Replaces the internship posting's title, description, and details. Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities. The example shows a paid internship. For an unpaid internship, set has_monthly_stipend to false and omit monthly_stipend_toman or set it to zero. Requires a valid token for a phone-verified individual or legal employer with current admin approval.
+// @Description Replaces the posting for future applicants. Previously accepted contracts keep their own terms. Capacity cannot be reduced below reserved seats. Keep each existing stage ID when editing the same stage.
 // @Tags Internship postings
 // @Accept json
 // @Produce json
@@ -163,6 +164,8 @@ func (c *EmployerJobPostingController) GetInternship(ctx *gin.Context) {
 // @Failure 401 {object} controllers.ErrorResponse "Valid employer token and verified phone required"
 // @Failure 403 {object} controllers.ErrorResponse "Employer review is pending or rejected"
 // @Failure 404 {object} controllers.ErrorResponse "Posting not found for this employer and posting type"
+// @Failure 409 {object} controllers.ErrorResponse "Capacity lower than reserved seats"
+// @Failure 422 {object} controllers.ErrorResponse{data=exceptions.InternshipFieldError} "Invalid plan field or stage"
 // @Failure 500 {object} controllers.ErrorResponse "Internal server error"
 // @Header 401 {string} WWW-Authenticate "Bearer"
 // @Router /employer/internship-postings/{id} [put]
@@ -389,4 +392,40 @@ func (c *EmployerJobPostingController) ListOwnedPostings(ctx *gin.Context) {
 		return
 	}
 	controllers.RespondJSON(ctx, http.StatusOK, page)
+}
+
+// @Summary Review an internship ad and check the publication fee
+// @Description Steps 2–5. Validate internship details, timing, eligibility, capacity and delivery plan. Returns the normalized ad and wallet quote for the review screen.
+// @Description Select Internship in step 1 and send the combined payload for review. Delivery plans use final_only or staged. Staged plans need at least two stable stage IDs. Use per_stage for installment release or end for release after final approval. If all shares are omitted in the end mode, the server divides them evenly. Explicit shares must total 100 percent.
+// @Description Duration months follow the Jalali calendar. API dates, including the computed end_date, are Gregorian YYYY-MM-DD. For age_range use 15_to_18, 18_plus, or all_eligible. The server derives the age limits and consent settings.
+// @Description Unpaid final-only example:
+// @Description ```json
+// @Description {"title":"کارآموزی تولید محتوا","description":"تمرین تولید محتوا","details":{"category":"تولید محتوا","skills":["نگارش"],"work_mode":"online","apply_deadline":"2027-01-15","internship":{"age_range":"all_eligible","learning_outcomes":"برنامه‌ریزی تقویم محتوا","start_date":"2027-02-01","duration_months":2,"hours_per_week":12,"capacity":3,"payment_mode":"unpaid","delivery_mode":"final_only"}}}
+// @Description ```
+// @Tags Internship postings
+// @Security BearerAuth
+// @Accept json
+// @Produce json
+// @Param request body saveInternshipPostingRequest true "Details, timing and delivery plan"
+// @Success 200 {object} usecase.InternshipPostingPreview
+// @Failure 400,401,403,409,500 {object} controllers.ErrorResponse
+// @Failure 422 {object} controllers.ErrorResponse{data=exceptions.InternshipFieldError} "Invalid plan field or stage"
+// @Router /employer/internship-postings/preview [post]
+func (c *EmployerJobPostingController) PreviewInternship(ctx *gin.Context) {
+	token, ok := jobPostingToken(ctx)
+	if !ok {
+		return
+	}
+	input, err := bindJobPosting(ctx, entities.InternshipPosting)
+	if err != nil {
+		controllers.RespondError(ctx, err)
+		return
+	}
+	preview, err := c.service.PreviewInternship(ctx.Request.Context(), token, input)
+	if err != nil {
+		controllers.RespondError(ctx, err)
+		return
+	}
+	ctx.Header("Cache-Control", "no-store")
+	ctx.JSON(http.StatusOK, preview)
 }

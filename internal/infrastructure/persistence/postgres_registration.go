@@ -59,11 +59,17 @@ func NewPostgresDatabase() *gorm.DB {
 			&models.LegalEmployerSignupOTPModel{},
 			&models.EmployerLoginAttemptModel{},
 			&models.JobPostingModel{},
+			&models.InternshipLearningRow{},
 			&models.EmployerWalletModel{},
+			&models.FinanceTopUpRow{},
+			&models.FinanceDestinationRow{},
+			&models.FinanceWithdrawalRow{},
+			&models.FinanceLedgerRow{},
 			&models.JobPostingPublicationModel{},
 			&models.SavedJobPostingModel{},
 			&models.JobApplicationModel{},
 			&models.WorkAgreementModel{},
+			&models.InternshipCertificateRow{},
 			&models.WorkPaymentModel{},
 			&models.WorkCollaborationRow{},
 			&models.WorkChatMessageRow{},
@@ -75,6 +81,10 @@ func NewPostgresDatabase() *gorm.DB {
 			&models.AgreementDisputeIndex{},
 			&models.AgreementTransferRow{},
 		); err != nil {
+			panic(err)
+		}
+		// The replacement work-only index is installed by AutoMigrate before removing the old index.
+		if err := db.Exec("DROP INDEX IF EXISTS one_active_work_agreement").Error; err != nil {
 			panic(err)
 		}
 		// Replace the original work-only constraint after the replacement constraint is installed.

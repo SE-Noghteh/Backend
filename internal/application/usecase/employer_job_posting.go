@@ -13,8 +13,15 @@ type SaveJobPosting struct {
 	Details     *entities.JobPostingDetails
 }
 
+type InternshipPostingPreview struct {
+	Title       string                               `json:"title"`
+	Description string                               `json:"description"`
+	Details     *entities.JobPostingDetails          `json:"details"`
+	Publication *entities.JobPostingPublicationQuote `json:"publication"`
+}
+
 type EmployerJobPostingService interface {
-	TopUpWalletForPublication(context.Context, string) (*entities.JobPostingPublicationQuote, error)
+	PreviewInternship(context.Context, string, SaveJobPosting) (*InternshipPostingPreview, error)
 	QuotePublication(context.Context, string) (*entities.JobPostingPublicationQuote, error)
 	ListOpportunities(context.Context, entities.OpportunityFilters) (*entities.OpportunityPage, error)
 	ListJobSeekerOpportunities(context.Context, *entities.JobSeeker, entities.OpportunityTab, entities.OpportunityFilters) (*entities.OpportunityPage, error)

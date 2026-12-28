@@ -108,7 +108,11 @@ func validateDocument(file ports.UploadFile, maxBytes int64) (*ports.ValidatedFi
 }
 
 func (v *Validator) Video(ctx context.Context, file ports.UploadFile) (*ports.ValidatedFile, error) {
-	size, header, err := inspect(file, MaxVideoBytes)
+	return v.validateVideo(ctx, file, MaxVideoBytes, true)
+}
+
+func (v *Validator) validateVideo(ctx context.Context, file ports.UploadFile, limit int64, verification bool) (*ports.ValidatedFile, error) {
+	size, header, err := inspect(file, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +131,7 @@ func (v *Validator) Video(ctx context.Context, file ports.UploadFile) (*ports.Va
 	default:
 		return nil, invalid("video must be MP4, MOV, or WebM")
 	}
-	temp, err := os.CreateTemp("", "employer-video-*"+ext)
+	temp, err := os.CreateTemp("", "noghteh-video-*"+ext)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +186,10 @@ func (v *Validator) Video(ctx context.Context, file ports.UploadFile) (*ports.Va
 		// MediaRecorder can omit the duration from an otherwise complete WebM.
 		duration, err = v.webmPacketDuration(probeCtx, temp.Name())
 	}
-	if err != nil || math.IsNaN(duration) || math.IsInf(duration, 0) || duration < 1 || duration > 20 {
+	if err != nil || math.IsNaN(duration) || math.IsInf(duration, 0) || duration <= 0 {
+		return nil, invalid("video duration must be readable")
+	}
+	if verification && (duration < 1 || duration > 20) {
 		return nil, invalid("video must have a duration of 1-20 seconds")
 	}
 	if _, err := file.Body.Seek(0, io.SeekStart); err != nil {

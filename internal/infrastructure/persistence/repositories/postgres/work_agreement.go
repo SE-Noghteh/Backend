@@ -32,10 +32,15 @@ const agreementActivationCutoffSQL = `CASE
 		THEN (date_trunc('day', ` + agreementLocalStartSQL + `) + interval '1 day') AT TIME ZONE 'Asia/Tehran'
 	ELSE work_agreements.starts_at END`
 
+const internshipDecisionExpiredSQL = `work_agreements.opportunity_type = 'internship' AND (
+	(work_agreements.status = 'awaiting_job_seeker_approval' AND work_agreements.seeker_decision_deadline <= clock_timestamp()) OR
+	(work_agreements.status = 'awaiting_parent_approval' AND work_agreements.parent_decision_deadline <= clock_timestamp()))`
+
 const agreementStatusSQL = `CASE
 	WHEN work_agreements.starts_at <= clock_timestamp() AND work_agreements.status = 'scheduled' THEN 'in_progress'
-	WHEN NOT work_agreements.versioned_work AND (` + agreementActivationCutoffSQL + `) <= clock_timestamp() AND work_agreements.status IN
-		('awaiting_job_seeker_approval', 'awaiting_parent_approval', 'awaiting_employer_payment') THEN 'expired'
+	WHEN NOT work_agreements.versioned_work AND ((` + internshipDecisionExpiredSQL + `) OR
+		((` + agreementActivationCutoffSQL + `) <= clock_timestamp() AND work_agreements.status IN
+		('awaiting_job_seeker_approval', 'awaiting_parent_approval', 'awaiting_revisions', 'awaiting_signatures', 'awaiting_employer_payment'))) THEN 'expired'
 	ELSE work_agreements.status END`
 
 const agreementReadColumns = `work_agreements.*, CASE
@@ -64,13 +69,26 @@ func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, applic
 	if err := json.Unmarshal(posting.Details, &details); err != nil {
 		return nil, err
 	}
-	var reserved bool
-	if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM job_applications
-		WHERE job_posting_id = ? AND id <> ? AND status IN ('negotiating', 'selected'))`, posting.ID, application.ID).Scan(&reserved).Error; err != nil {
-		return nil, err
-	}
-	if reserved {
-		return nil, domainerrors.ErrAgreementConflict
+	if details.OpportunityType == entities.InternshipPosting {
+		if details.Internship == nil {
+			return nil, domainerrors.ErrAgreementConflict
+		}
+		occupied, err := countInternshipSeats(tx, posting.ID)
+		if err != nil {
+			return nil, err
+		}
+		if occupied >= details.Internship.SeatLimit() {
+			return nil, domainerrors.ErrInternshipCapacity
+		}
+	} else {
+		var reserved bool
+		if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM job_applications
+			WHERE job_posting_id = ? AND id <> ? AND status IN ('negotiating', 'selected'))`, posting.ID, application.ID).Scan(&reserved).Error; err != nil {
+			return nil, err
+		}
+		if reserved {
+			return nil, domainerrors.ErrAgreementConflict
+		}
 	}
 	agreement = models.WorkAgreementRow{
 		JobPostingID: posting.ID, JobApplicationID: application.ID, EmployerID: posting.EmployerID,
@@ -95,13 +113,12 @@ func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, applic
 	}
 	startDate := details.StartDate
 	if details.OpportunityType == entities.InternshipPosting {
-		if details.Internship == nil {
-			return nil, domainerrors.ErrAgreementConflict
-		}
 		internship := details.Internship
 		startDate = internship.StartDate
 		agreement.PaymentMode = internship.PaymentMode
-		if !internship.HasMonthlyStipend {
+		if internship.UsesDeliveryPlan() {
+			agreement.AmountToman = internship.TotalStipendToman
+		} else if !internship.HasMonthlyStipend {
 			agreement.PaymentMode = entities.InternshipUnpaid
 		} else {
 			if internship.DurationMonths < 1 || internship.DurationMonths > 24 ||
@@ -126,6 +143,13 @@ func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, applic
 	}
 	if details.Internship != nil {
 		end := agreementMonth(start, details.Internship.DurationMonths)
+		if details.Internship.UsesDeliveryPlan() {
+			var err error
+			end, err = agreementDate(details.Internship.EndDate)
+			if err != nil || end.Before(start) {
+				return nil, domainerrors.ErrAgreementConflict
+			}
+		}
 		agreement.EndsAt = &end
 	}
 	agreement.SeekerDecisionDeadline = agreementDeadline(now, cutoff)
@@ -141,6 +165,16 @@ func agreementForApplication(tx *gorm.DB, posting models.JobPostingModel, applic
 		return nil, err
 	}
 	agreement.RequiresParentApproval = approval.ParentApprovalRequired
+	if details.OpportunityType == entities.InternshipPosting {
+		age, err := seeker.AgeAt(now)
+		if err != nil {
+			return nil, err
+		}
+		if age < details.MinimumAge || (details.MaximumAge > 0 && age > details.MaximumAge) ||
+			(age < 18 && (!details.AcceptUnder18 || !details.RequiresParentApproval)) {
+			return nil, domainerrors.ErrJobApplicationAgeIneligible
+		}
+	}
 
 	err = tx.Create(&agreement).Error
 	return agreement.Entity(), err
@@ -247,21 +281,53 @@ func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor
 		if versionID == 0 && agreement.ActiveVersionID > 1 && !employerActor(actor) {
 			return domainerrors.ErrAgreementConflict
 		}
-		expected, next := agreementDecision(*agreement.Entity(), actor.Role, decision)
-		if agreement.Status == next {
-			result = agreement.Entity()
-			return nil
-		}
 		now := tx.NowFunc()
-		if agreement.Status != expected || (actor.Role != enums.RoleIndividualEmployer && actor.Role != enums.RoleLegalEmployer &&
-			(!now.Before(agreement.Entity().ActivationCutoff()) || (actor.Role == enums.RoleJobSeeker && !now.Before(seekerCutoff(agreement))))) {
-			return domainerrors.ErrAgreementConflict
-		}
 		workflow, err := loadWorkflow(tx, agreement)
 		if err != nil {
 			return err
 		}
 		version := &workflow.State.Versions[len(workflow.State.Versions)-1]
+		expected, next := agreementDecision(*agreement.Entity(), actor.Role, decision)
+		if version.Internship != nil {
+			if employerActor(actor) || versionID == 0 {
+				return domainerrors.ErrAgreementConflict
+			}
+			if !employerActor(actor) {
+				for _, approval := range version.Approvals {
+					if approval.Role == actor.Role && approval.ActorID == actor.ID && approval.Decision == string(decision) && approval.Reason == reason {
+						result = agreement.Entity()
+						return nil
+					}
+				}
+			}
+			if next == entities.AwaitingEmployerPayment {
+				next = entities.AwaitingInternshipSignatures
+			}
+			if decision == entities.RejectJobApplication {
+				if reason == "" {
+					return domainerrors.ErrInvalidJobApplication
+				}
+				if actor.Role == enums.RoleParent {
+					next = entities.AwaitingInternshipRevisions
+				}
+			}
+		}
+		if agreement.Status == next {
+			result = agreement.Entity()
+			return nil
+		}
+		if agreement.Status != expected || (!employerActor(actor) &&
+			(!now.Before(agreement.Entity().ActivationCutoff()) ||
+				(actor.Role == enums.RoleJobSeeker && !now.Before(seekerCutoff(agreement))) ||
+				(actor.Role == enums.RoleParent && agreement.ParentDecisionDeadline != nil && !now.Before(*agreement.ParentDecisionDeadline)))) {
+			return domainerrors.ErrAgreementConflict
+		}
+		if next == entities.AwaitingInternshipRevisions {
+			input := entities.InternshipCommentInput{VersionID: versionID, FieldKey: "agreement", Reason: reason}
+			if _, err := appendInternshipComment(agreement, &workflow.State, actor, input, now); err != nil {
+				return err
+			}
+		}
 		version.Approvals = append(version.Approvals, entities.AgreementApproval{
 			Role: actor.Role, ActorID: actor.ID, Decision: string(decision), Reason: reason, CreatedAt: now,
 		})
@@ -272,7 +338,7 @@ func (r *WorkAgreementRepository) TransitionAgreement(ctx context.Context, actor
 		if actor.Role == enums.RoleParent {
 			agreement.ParentID = &actor.ID
 		}
-		agreement.Active = next == entities.AwaitingEmployerPayment || next == entities.AwaitingParentApproval
+		agreement.Active = next == entities.AwaitingEmployerPayment || next == entities.AwaitingParentApproval || next == entities.AwaitingInternshipSignatures || next == entities.AwaitingInternshipRevisions
 		if next == entities.AwaitingParentApproval {
 			agreement.ParentDecisionDeadline = agreementDeadline(now, agreement.Entity().ActivationCutoff())
 		}

@@ -47,7 +47,6 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 
 	postingController := controllers.EmployerJobPostingController
 	v1.GET("/employer/posting-publication", postingController.QuotePublication)
-	v1.POST("/employer/wallet/top-up", postingController.TopUpWalletForPublication)
 	v1.GET("/employer/postings", postingController.ListOwnedPostings)
 	workPostings := v1.Group("/employer/job-postings")
 	workPostings.POST("/drafts", postingController.CreateWorkDraft)
@@ -59,11 +58,18 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 
 	internshipPostings := v1.Group("/employer/internship-postings")
 	internshipPostings.POST("", postingController.CreateInternship)
+	internshipPostings.POST("/preview", postingController.PreviewInternship)
 	internshipPostings.GET("/:id", postingController.GetInternship)
 	internshipPostings.PUT("/:id", postingController.UpdateInternship)
 	internshipPostings.DELETE("/:id", postingController.DeleteInternship)
 
 	agreements := controllers.WorkAgreementController
+	internshipPostings.GET("/:id/enrollments", agreements.EmployerInternshipEnrollments)
+	internshipPostings.GET("/:id/learning", agreements.EmployerInternshipLearning)
+	internshipPostings.PUT("/:id/learning", agreements.SaveInternshipLearning)
+	internshipPostings.POST("/:id/learning/lessons/:lessonId/resources", agreements.UploadInternshipResource)
+	internshipPostings.GET("/:id/learning/resources/:resourceId", agreements.EmployerInternshipResource)
+	internshipPostings.DELETE("/:id/learning/resources/:resourceId", agreements.DeleteInternshipResource)
 	work := v1.Group("/employer/work-agreements", shared.WorkAgreementRole(enums.RoleIndividualEmployer))
 	work.GET("", agreements.EmployerWorkList)
 	work.GET("/:id", agreements.EmployerWorkDetail)
@@ -77,7 +83,6 @@ func SetUpEmployerRoutes(v1 *gin.RouterGroup, app *wire.Application) {
 	collaborations := v1.Group("/employer/work-collaborations", shared.WorkAgreementRole(enums.RoleIndividualEmployer))
 	collaborations.GET("", agreements.EmployerWorkCollaborationList)
 	collaborations.GET("/:id", agreements.EmployerWorkCollaborationDetail)
-	collaborations.POST("/:id/wallet/top-up", agreements.TopUpWorkWallet)
 	collaborations.GET("/:id/versions/:version/submissions/:attempt/attachments/:attachmentId", agreements.EmployerWorkAttachment)
 	collaborations.PUT("/:id/versions/:version/submissions/:attempt/review", agreements.ReviewWorkVersion)
 	collaborations.POST("/:id/ratings", agreements.EmployerWorkRate)

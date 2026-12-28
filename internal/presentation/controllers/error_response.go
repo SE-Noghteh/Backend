@@ -47,6 +47,12 @@ var domainErrorResponses = []struct {
 	{domainerrors.ErrEmployerNotApproved, http.StatusForbidden, "errors.employerNotApproved"},
 	{domainerrors.ErrInvalidJobPosting, http.StatusBadRequest, "errors.invalidJobPosting"},
 	{domainerrors.ErrJobPostingNotFound, http.StatusNotFound, "errors.jobPostingNotFound"},
+	{domainerrors.ErrInvalidFinanceInput, http.StatusBadRequest, "errors.invalidFinanceInput"},
+	{domainerrors.ErrFinanceNotFound, http.StatusNotFound, "errors.financeNotFound"},
+	{domainerrors.ErrFinanceAccountNotEmpty, http.StatusConflict, "errors.financeAccountNotEmpty"},
+	{domainerrors.ErrFinanceConflict, http.StatusConflict, "errors.financeConflict"},
+	{domainerrors.ErrFinanceIdentityRequired, http.StatusForbidden, "errors.financeIdentityRequired"},
+	{domainerrors.ErrFinanceDestinationUnverified, http.StatusForbidden, "errors.financeDestinationUnverified"},
 	{domainerrors.ErrEmployerWalletNotEmpty, http.StatusConflict, "errors.employerWalletNotEmpty"},
 	{domainerrors.ErrInsufficientWalletBalance, http.StatusPaymentRequired, "errors.insufficientWalletBalance"},
 	{domainerrors.ErrInvalidPublicationKey, http.StatusBadRequest, "errors.invalidPublicationKey"},
@@ -65,6 +71,7 @@ var domainErrorResponses = []struct {
 	{domainerrors.ErrPortfolioNotFound, http.StatusNotFound, "errors.portfolioNotFound"},
 	{domainerrors.ErrPortfolioProjectExists, http.StatusConflict, "errors.portfolioProjectExists"},
 	{domainerrors.ErrAgreementNotFound, http.StatusNotFound, "errors.agreementNotFound"},
+	{domainerrors.ErrInternshipCapacity, http.StatusConflict, "errors.internshipCapacity"},
 	{domainerrors.ErrAgreementConflict, http.StatusConflict, "errors.agreementConflict"},
 	{domainerrors.ErrAgreementStartDate, http.StatusConflict, "errors.agreementStartDate"},
 	{domainerrors.ErrWorkPaymentUnavailable, http.StatusServiceUnavailable, "errors.workPaymentUnavailable"},
@@ -83,6 +90,7 @@ func RespondError(ctx *gin.Context, err error) {
 	var posting *domainerrors.JobPostingValidationError
 	var binding *exceptions.BindingError
 	var validation *exceptions.ValidationErrors
+	var internship *exceptions.InternshipFieldError
 	var field *exceptions.FieldError
 	var conflict *exceptions.ConflictErrors
 	var auth *exceptions.AuthError
@@ -97,6 +105,8 @@ func RespondError(ctx *gin.Context, err error) {
 		RespondErrorMessage(ctx, http.StatusBadRequest, tags.Binding)
 	case errors.As(err, &validation) && validation != nil:
 		respondFieldErrors(ctx, http.StatusUnprocessableEntity, validation.FieldErrors)
+	case errors.As(err, &internship) && internship != nil:
+		Respond(ctx, http.StatusUnprocessableEntity, Message{Text: "errors.invalidJobPosting"}, internship)
 	case errors.As(err, &field) && field != nil:
 		respondFieldErrors(ctx, http.StatusBadRequest, []exceptions.FieldError{*field})
 	case errors.As(err, &conflict) && conflict != nil:

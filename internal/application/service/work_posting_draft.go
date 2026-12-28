@@ -82,7 +82,7 @@ func (s *EmployerJobPostingService) PublishWorkDraft(ctx context.Context, token 
 			ID: id, Status: "published", FeeToman: entities.JobPostingPublicationFeeToman,
 			BalanceAfterToman: balance, PublishedAt: publishedAt,
 		}
-		return repo.RecordPublication(ctx, employerID, "", "", receipt)
+		return repo.RecordPublication(ctx, employerID, posting.Title, "", "", receipt)
 	})
 	if err != nil {
 		return nil, err

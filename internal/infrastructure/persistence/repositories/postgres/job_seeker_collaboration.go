@@ -13,7 +13,8 @@ import (
 var activeCollaborationStatuses = []entities.WorkAgreementStatus{
 	entities.AwaitingWorkTerms, entities.AwaitingWorkTermsApproval, entities.AwaitingWorkPlan,
 	entities.AwaitingWorkPlanReview, entities.AwaitingWorkFinalApproval, entities.AwaitingWorkFunding,
-	entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingEmployerPayment,
+	entities.AwaitingSeekerApproval, entities.AwaitingParentApproval, entities.AwaitingInternshipRevisions,
+	entities.AwaitingInternshipSignatures, entities.AwaitingEmployerPayment,
 	entities.AgreementScheduled, entities.AgreementInProgress,
 }
 

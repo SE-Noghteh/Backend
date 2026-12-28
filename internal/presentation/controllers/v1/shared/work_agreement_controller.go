@@ -20,9 +20,10 @@ func NewWorkAgreementController(service usecase.WorkAgreementService) *WorkAgree
 }
 
 type agreementDecisionRequest struct {
-	Decision  entities.JobApplicationDecision `json:"decision" binding:"required,oneof=approve reject" swaggertype:"string" enums:"approve,reject"`
-	VersionID uint64                          `json:"version_id,omitempty"`
-	Reason    string                          `json:"reason,omitempty" maxLength:"1000"`
+	Decision entities.JobApplicationDecision `json:"decision" binding:"required,oneof=approve reject" swaggertype:"string" enums:"approve,reject"`
+	// Required for the current revision of a staged or final-only internship contract.
+	VersionID uint64 `json:"version_id,omitempty"`
+	Reason    string `json:"reason,omitempty" maxLength:"1000"`
 }
 
 type paymentCallbackRequest struct {
@@ -128,9 +129,9 @@ func (c *WorkAgreementController) Cancel(ctx *gin.Context) {
 }
 
 // Pay godoc
-// @Summary Create employer checkout for the first internship installment
-// @Description Retry the same request with the same idempotency key. Internship payment simulation returns simulated and schedules the agreement.
-// @Tags Internship agreements
+// @Summary Fund the internship stipend
+// @Description New internship plans require the full stipend before execution. Retry with the same idempotency key. Legacy installment plans retain their checkout behavior.
+// @Tags Internship funding
 // @Security BearerAuth
 // @Produce json
 // @Param id path int true "Contract ID" minimum(1)
@@ -147,16 +148,6 @@ func (c *WorkAgreementController) Pay(ctx *gin.Context) {
 	respondJobApplication(ctx, http.StatusOK, payment, err)
 }
 
-// Callback godoc
-// @Summary Reconcile an internship payment or historical work checkout
-// @Description The gateway verifies each attempt. A timely verified internship payment is applied to the installment. Newly verified work checkouts are marked for reconciliation.
-// @Tags Internship agreements
-// @Accept json
-// @Produce json
-// @Param request body paymentCallbackRequest true "Payment attempt identifier"
-// @Success 200 {object} paymentCallbackResponse
-// @Failure 400,404,500,503 {object} controllers.ErrorResponse
-// @Router /payments/callback/gateway [post]
 func (c *WorkAgreementController) Callback(ctx *gin.Context) {
 	var request paymentCallbackRequest
 	if !ReceiveAccountJSON(ctx, &request) {

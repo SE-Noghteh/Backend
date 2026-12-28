@@ -26,10 +26,13 @@ type AgreementApproval struct {
 }
 
 type AgreementVersion struct {
-	Approvals []AgreementApproval `json:"approvals,omitempty"`
-	ID        uint64              `json:"id"`
-	Terms     AgreementTerms      `json:"terms"`
-	CreatedAt time.Time           `json:"created_at"`
+	Title      string              `json:"title,omitempty"`
+	Internship *JobPostingDetails  `json:"internship_snapshot,omitempty"`
+	SignedAt   *time.Time          `json:"signed_at,omitempty"`
+	Approvals  []AgreementApproval `json:"approvals,omitempty"`
+	ID         uint64              `json:"id"`
+	Terms      AgreementTerms      `json:"terms"`
+	CreatedAt  time.Time           `json:"created_at"`
 }
 
 type AgreementChangeRequest struct {
@@ -55,6 +58,8 @@ type AgreementAttachment struct {
 }
 
 type AgreementDelivery struct {
+	StageID          string                `json:"stage_id,omitempty"`
+	Attempt          int                   `json:"attempt,omitempty"`
 	Attachments      []AgreementAttachment `json:"attachments,omitempty"`
 	ID               uint64                `json:"id"`
 	SubmittedBy      enums.AccountRole     `json:"submitted_by"`
@@ -112,14 +117,30 @@ type AgreementRating struct {
 }
 
 type AgreementWorkflow struct {
-	Versions   []AgreementVersion       `json:"versions"`
-	Changes    []AgreementChangeRequest `json:"change_requests"`
-	Deliveries []AgreementDelivery      `json:"deliveries"`
-	Reports    []AgreementReport        `json:"reports"`
-	Dispute    *AgreementDispute        `json:"dispute,omitempty"`
-	Disputes   []AgreementDispute       `json:"disputes,omitempty"`
-	Settlement *AgreementSettlement     `json:"settlement,omitempty"`
-	Ratings    []AgreementRating        `json:"ratings"`
+	InternshipDeadlineRequests  []InternshipDeadlineRequest  `json:"internship_deadline_requests,omitempty"`
+	InternshipPartialCompletion *InternshipPartialCompletion `json:"internship_partial_completion,omitempty"`
+	InternshipLessonsRead       map[string]time.Time         `json:"internship_lessons_read,omitempty"`
+	InternshipComments          []InternshipComment          `json:"internship_comments,omitempty"`
+	InternshipActivities        []InternshipActivity         `json:"internship_activities,omitempty"`
+	InternshipProgress          *InternshipProgress          `json:"internship_progress,omitempty"`
+	Versions                    []AgreementVersion           `json:"versions"`
+	Changes                     []AgreementChangeRequest     `json:"change_requests"`
+	Deliveries                  []AgreementDelivery          `json:"deliveries"`
+	Reports                     []AgreementReport            `json:"reports"`
+	Dispute                     *AgreementDispute            `json:"dispute,omitempty"`
+	Disputes                    []AgreementDispute           `json:"disputes,omitempty"`
+	Settlement                  *AgreementSettlement         `json:"settlement,omitempty"`
+	Ratings                     []AgreementRating            `json:"ratings"`
+}
+
+type InternshipProgress struct {
+	Stages           []InternshipStageProgress `json:"stages,omitempty"`
+	OriginalEndDate  string                    `json:"original_end_date,omitempty" format:"date"`
+	EffectiveEndDate string                    `json:"effective_end_date,omitempty" format:"date"`
+	CurrentStageID   string                    `json:"current_stage_id,omitempty"`
+	ApprovedStages   int                       `json:"approved_stages"`
+	TotalStages      int                       `json:"total_stages"`
+	Percent          int                       `json:"percent"`
 }
 
 type InternshipPaymentMode string
@@ -130,9 +151,13 @@ const (
 	InternshipFundedMonthly InternshipPaymentMode = "funded_monthly"
 	InternshipUpfront       InternshipPaymentMode = "upfront"
 	InternshipEnd           InternshipPaymentMode = "end"
+	InternshipPerStage      InternshipPaymentMode = "per_stage"
 )
 
 type AgreementInstallment struct {
+	// Present when only part of the funded installment was earned.
+	PayableToman    *int64     `json:"payable_toman,omitempty"`
+	StageID         string     `json:"stage_id,omitempty"`
 	ID              uint64     `json:"id"`
 	ContractID      uint64     `json:"contract_id"`
 	Number          int        `json:"number"`
@@ -169,6 +194,7 @@ type AgreementDecisionInput struct {
 }
 
 type AgreementDeliveryInput struct {
+	StageID     string   `json:"stage_id,omitempty" binding:"max=64"`
 	Channel     string   `json:"channel,omitempty" binding:"omitempty,oneof=platform onsite external"`
 	Description string   `json:"description,omitempty" binding:"max=5000"`
 	ReceivedOn  string   `json:"received_on,omitempty" binding:"omitempty,datetime=2006-01-02"`
@@ -192,6 +218,7 @@ type AgreementRatingInput struct {
 }
 
 type AgreementSettlementInput struct {
+	Destination         string `json:"destination,omitempty" binding:"omitempty,oneof=external wallet" enums:"external,wallet"`
 	Status              string `json:"status" binding:"required,oneof=completed failed"`
 	Reference           string `json:"reference,omitempty" binding:"max=255"`
 	InstallmentID       uint64 `json:"installment_id,omitempty"`
@@ -202,29 +229,47 @@ type AgreementSettlementInput struct {
 
 // AgreementCommand carries the validated body and target of a workflow mutation.
 type AgreementCommand struct {
-	TargetID    uint64
-	Attachments []JobPostingAttachment
-	Change      *AgreementChangeInput
-	Decision    *AgreementDecisionInput
-	Delivery    *AgreementDeliveryInput
-	Report      *AgreementReportInput
-	Reason      *AgreementReasonInput
-	Rating      *AgreementRatingInput
-	Settlement  *AgreementSettlementInput
+	InternshipDeadline         *InternshipDeadlineInput
+	InternshipDeadlineDecision *InternshipDeadlineDecision
+	InternshipComment          *InternshipCommentInput
+	InternshipRevision         *InternshipRevisionInput
+	InternshipActivity         *InternshipActivityInput
+	Signature                  *InternshipSignatureInput
+	TargetID                   uint64
+	Attachments                []JobPostingAttachment
+	Change                     *AgreementChangeInput
+	Decision                   *AgreementDecisionInput
+	Delivery                   *AgreementDeliveryInput
+	Report                     *AgreementReportInput
+	Reason                     *AgreementReasonInput
+	Rating                     *AgreementRatingInput
+	Settlement                 *AgreementSettlementInput
+}
+
+type InternshipSignatureInput struct {
+	VersionID uint64 `json:"version_id" binding:"required" example:"1"`
 }
 
 type AgreementOperation string
 
 const (
-	ProposeAgreementChange    AgreementOperation = "propose_change"
-	DecideAgreementChange     AgreementOperation = "decide_change"
-	SubmitAgreementDelivery   AgreementOperation = "submit_delivery"
-	RecordAgreementReceipt    AgreementOperation = "record_receipt"
-	DecideAgreementDelivery   AgreementOperation = "decide_delivery"
-	CancelAgreementBySeeker   AgreementOperation = "cancel_by_job_seeker"
-	ReportAgreementProblem    AgreementOperation = "report_problem"
-	OpenAgreementDispute      AgreementOperation = "open_dispute"
-	DecideAgreementDispute    AgreementOperation = "decide_dispute"
-	RecordAgreementSettlement AgreementOperation = "record_settlement"
-	RateAgreement             AgreementOperation = "rate"
+	RequestInternshipDeadline   AgreementOperation = "request_internship_deadline"
+	DecideInternshipDeadline    AgreementOperation = "decide_internship_deadline"
+	CloseInternshipPartially    AgreementOperation = "close_internship_partially"
+	CommentInternshipAgreement  AgreementOperation = "comment_internship"
+	ReviseInternshipAgreement   AgreementOperation = "revise_internship"
+	WithdrawInternshipAgreement AgreementOperation = "withdraw_internship"
+	RecordInternshipActivity    AgreementOperation = "record_internship_activity"
+	SignInternshipAgreement     AgreementOperation = "sign_internship"
+	ProposeAgreementChange      AgreementOperation = "propose_change"
+	DecideAgreementChange       AgreementOperation = "decide_change"
+	SubmitAgreementDelivery     AgreementOperation = "submit_delivery"
+	RecordAgreementReceipt      AgreementOperation = "record_receipt"
+	DecideAgreementDelivery     AgreementOperation = "decide_delivery"
+	CancelAgreementBySeeker     AgreementOperation = "cancel_by_job_seeker"
+	ReportAgreementProblem      AgreementOperation = "report_problem"
+	OpenAgreementDispute        AgreementOperation = "open_dispute"
+	DecideAgreementDispute      AgreementOperation = "decide_dispute"
+	RecordAgreementSettlement   AgreementOperation = "record_settlement"
+	RateAgreement               AgreementOperation = "rate"
 )

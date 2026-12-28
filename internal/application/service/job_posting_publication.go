@@ -15,18 +15,6 @@ import (
 	"zedlancer/backend/internal/domain/ports"
 )
 
-func (s *EmployerJobPostingService) TopUpWalletForPublication(ctx context.Context, token string) (*entities.JobPostingPublicationQuote, error) {
-	employerID, err := s.verifiedEmployerID(ctx, token)
-	if err != nil {
-		return nil, err
-	}
-	balance, err := s.uow.Factory().JobPostingRepository().TopUpWalletToPublicationFee(ctx, employerID)
-	if err != nil {
-		return nil, err
-	}
-	return publicationQuote(balance), nil
-}
-
 func (s *EmployerJobPostingService) QuotePublication(ctx context.Context, token string) (*entities.JobPostingPublicationQuote, error) {
 	employerID, err := s.verifiedEmployerID(ctx, token)
 	if err != nil {
@@ -41,8 +29,9 @@ func (s *EmployerJobPostingService) QuotePublication(ctx context.Context, token 
 
 func publicationQuote(balance int64) *entities.JobPostingPublicationQuote {
 	quote := &entities.JobPostingPublicationQuote{
-		FeeToman: entities.JobPostingPublicationFeeToman, WalletBalanceToman: balance,
-		CanPay: balance >= entities.JobPostingPublicationFeeToman,
+		FeeToman: entities.JobPostingPublicationFeeToman, WalletBalanceToman: balance, TopUpPath: entities.FinanceTopUpPath,
+		CanPay:         balance >= entities.JobPostingPublicationFeeToman,
+		ShortfallToman: max(entities.JobPostingPublicationFeeToman-balance, 0),
 	}
 	if quote.CanPay {
 		remaining := balance - quote.FeeToman
@@ -55,6 +44,9 @@ func (s *EmployerJobPostingService) Create(ctx context.Context, token, key strin
 	in.Details = normalizedPostingDetails(in.Details)
 	if err := validateJobPosting(in); err != nil {
 		return nil, err
+	}
+	if key == "" && in.Details.Internship != nil && in.Details.Internship.UsesDeliveryPlan() {
+		return nil, domainerrors.ErrInvalidPublicationKey
 	}
 	if len(key) > 128 || strings.IndexFunc(key, func(r rune) bool { return r < '!' || r > '~' }) >= 0 {
 		return nil, domainerrors.ErrInvalidPublicationKey
@@ -123,7 +115,7 @@ func (s *EmployerJobPostingService) Create(ctx context.Context, token, key strin
 			ID: posting.ID, Status: posting.Status, FeeToman: entities.JobPostingPublicationFeeToman,
 			BalanceAfterToman: balance, PublishedAt: publishedAt,
 		}
-		return repo.RecordPublication(ctx, employerID, key, requestHash, receipt)
+		return repo.RecordPublication(ctx, employerID, posting.Title, key, requestHash, receipt)
 	})
 	if err != nil {
 		cleanupEmployerUploads(ctx, s.storage, uploaded)

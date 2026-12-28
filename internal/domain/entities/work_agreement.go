@@ -10,18 +10,20 @@ import (
 type WorkAgreementStatus string
 
 const (
-	AwaitingSeekerApproval   WorkAgreementStatus = "awaiting_job_seeker_approval"
-	AwaitingParentApproval   WorkAgreementStatus = "awaiting_parent_approval"
-	AwaitingEmployerPayment  WorkAgreementStatus = "awaiting_employer_payment"
-	AgreementScheduled       WorkAgreementStatus = "scheduled"
-	AgreementInProgress      WorkAgreementStatus = "in_progress"
-	AgreementSeekerRejected  WorkAgreementStatus = "job_seeker_rejected"
-	AgreementParentRejected  WorkAgreementStatus = "parent_rejected"
-	AgreementCancelled       WorkAgreementStatus = "cancelled_by_employer"
-	AgreementExpired         WorkAgreementStatus = "expired"
-	AgreementCompleted       WorkAgreementStatus = "completed"
-	AgreementEndedCancelled  WorkAgreementStatus = "cancelled"
-	AgreementSeekerCancelled WorkAgreementStatus = "cancelled_by_job_seeker"
+	AwaitingSeekerApproval       WorkAgreementStatus = "awaiting_job_seeker_approval"
+	AwaitingParentApproval       WorkAgreementStatus = "awaiting_parent_approval"
+	AwaitingInternshipRevisions  WorkAgreementStatus = "awaiting_revisions"
+	AwaitingInternshipSignatures WorkAgreementStatus = "awaiting_signatures"
+	AwaitingEmployerPayment      WorkAgreementStatus = "awaiting_employer_payment"
+	AgreementScheduled           WorkAgreementStatus = "scheduled"
+	AgreementInProgress          WorkAgreementStatus = "in_progress"
+	AgreementSeekerRejected      WorkAgreementStatus = "job_seeker_rejected"
+	AgreementParentRejected      WorkAgreementStatus = "parent_rejected"
+	AgreementCancelled           WorkAgreementStatus = "cancelled_by_employer"
+	AgreementExpired             WorkAgreementStatus = "expired"
+	AgreementCompleted           WorkAgreementStatus = "completed"
+	AgreementEndedCancelled      WorkAgreementStatus = "cancelled"
+	AgreementSeekerCancelled     WorkAgreementStatus = "cancelled_by_job_seeker"
 )
 
 type AgreementActor struct {
@@ -43,7 +45,7 @@ type WorkAgreement struct {
 	Terms                  json.RawMessage           `json:"terms" swaggertype:"object"`
 	AmountToman            int64                     `json:"amount_toman"`
 	StartsAt               time.Time                 `json:"starts_at" format:"date-time"`
-	Status                 WorkAgreementStatus       `json:"status" enums:"awaiting_work_terms,awaiting_work_terms_approval,awaiting_work_delivery_plan,awaiting_work_delivery_plan_review,awaiting_work_final_approval,awaiting_work_funding,awaiting_job_seeker_approval,awaiting_parent_approval,awaiting_employer_payment,scheduled,in_progress,job_seeker_rejected,parent_rejected,cancelled_by_employer,expired,completed,cancelled,cancelled_by_job_seeker"`
+	Status                 WorkAgreementStatus       `json:"status" enums:"awaiting_work_terms,awaiting_work_terms_approval,awaiting_work_delivery_plan,awaiting_work_delivery_plan_review,awaiting_work_final_approval,awaiting_work_funding,awaiting_job_seeker_approval,awaiting_parent_approval,awaiting_revisions,awaiting_signatures,awaiting_employer_payment,scheduled,in_progress,job_seeker_rejected,parent_rejected,cancelled_by_employer,expired,completed,cancelled,cancelled_by_job_seeker"`
 	Active                 bool                      `json:"-"`
 	Reason                 string                    `json:"reason,omitempty"`
 	FundedAt               *time.Time                `json:"funded_at,omitempty" format:"date-time"`
@@ -97,14 +99,32 @@ func (a WorkAgreement) ActivationCutoff() time.Time {
 }
 
 func (a WorkAgreement) At(now time.Time) WorkAgreement {
-	if now.Before(a.StartsAt) {
+	if a.VersionedWork {
+		if a.Status == AgreementScheduled && !now.Before(a.StartsAt) {
+			a.Status = AgreementInProgress
+		}
 		return a
 	}
 	switch a.Status {
 	case AgreementScheduled:
-		a.Status = AgreementInProgress
-	case AwaitingSeekerApproval, AwaitingParentApproval, AwaitingEmployerPayment:
-		if !a.VersionedWork && !now.Before(a.ActivationCutoff()) {
+		if !now.Before(a.StartsAt) {
+			a.Status = AgreementInProgress
+		}
+	case AwaitingSeekerApproval, AwaitingParentApproval, AwaitingInternshipRevisions, AwaitingInternshipSignatures, AwaitingEmployerPayment:
+		cutoff := a.ActivationCutoff()
+		if a.OpportunityType == InternshipPosting {
+			var decisionDeadline *time.Time
+			switch a.Status {
+			case AwaitingSeekerApproval:
+				decisionDeadline = a.SeekerDecisionDeadline
+			case AwaitingParentApproval:
+				decisionDeadline = a.ParentDecisionDeadline
+			}
+			if decisionDeadline != nil && decisionDeadline.Before(cutoff) {
+				cutoff = *decisionDeadline
+			}
+		}
+		if !now.Before(cutoff) {
 			a.Status = AgreementExpired
 		}
 	}

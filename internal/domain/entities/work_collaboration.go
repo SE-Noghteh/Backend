@@ -34,13 +34,25 @@ type WorkReleaseMode string
 
 const (
 	WorkReleasePerVersion WorkReleaseMode = "per_version"
+	WorkReleaseAtEnd      WorkReleaseMode = "end"
 )
+
+func (mode WorkReleaseMode) Valid() bool {
+	return mode == "" || mode == WorkReleasePerVersion || mode == WorkReleaseAtEnd
+}
+
+func (mode WorkReleaseMode) OrDefault() WorkReleaseMode {
+	if mode == "" {
+		return WorkReleasePerVersion
+	}
+	return mode
+}
 
 type WorkTerms struct {
 	AmountToman            int64           `json:"amount_toman" binding:"required,gt=0"`
 	StartDate              string          `json:"start_date" binding:"required,datetime=2006-01-02" format:"date"`
 	DeliveryDeadline       string          `json:"delivery_deadline" binding:"required,datetime=2006-01-02" format:"date"`
-	ReleaseMode            WorkReleaseMode `json:"release_mode" binding:"omitempty,oneof=per_version" enums:"per_version"`
+	ReleaseMode            WorkReleaseMode `json:"release_mode" binding:"omitempty,oneof=per_version end" enums:"per_version,end"`
 	RequiresParentApproval bool            `json:"requires_parent_approval"`
 }
 
@@ -54,8 +66,18 @@ type WorkVersionInput struct {
 
 type WorkPlanInput struct {
 	// BaseRevision is zero when submitting the first plan.
-	BaseRevision int                `json:"base_revision" binding:"min=0"`
-	Versions     []WorkVersionInput `json:"versions" binding:"required,min=1,dive"`
+	BaseRevision int                   `json:"base_revision" binding:"min=0"`
+	Versions     []WorkVersionInput    `json:"versions" binding:"required,min=1,dive"`
+	PostingTerms *WorkPlanPostingTerms `json:"posting_terms,omitempty"`
+}
+
+type WorkPlanPostingTerms struct {
+	AmountToman      *int64           `json:"amount_toman,omitempty" binding:"omitempty,gt=0"`
+	StartDate        *string          `json:"start_date,omitempty" binding:"omitempty,datetime=2006-01-02" format:"date"`
+	DeliveryDeadline *string          `json:"delivery_deadline,omitempty" binding:"omitempty,datetime=2006-01-02" format:"date"`
+	ReleaseMode      *WorkReleaseMode `json:"release_mode,omitempty" binding:"omitempty,oneof=per_version end" enums:"per_version,end"`
+	ExpectedOutput   *string          `json:"expected_output,omitempty" binding:"omitempty,max=5000"`
+	DeliveryFormat   *string          `json:"delivery_format,omitempty" binding:"omitempty,max=1000"`
 }
 
 type WorkVersionComment struct {
@@ -116,10 +138,6 @@ type WorkRatingInput struct {
 	Comment string `json:"comment,omitempty" binding:"max=2000"`
 }
 
-type WorkTopUpInput struct {
-	AmountToman *int64 `json:"amount_toman" binding:"required,min=0"`
-}
-
 type WorkCollaboration struct {
 	PostingPlan         bool                  `json:"posting_plan,omitempty"`
 	ExpectedOutput      string                `json:"expected_output,omitempty"`
@@ -152,11 +170,10 @@ const (
 	ApproveWorkTerms  WorkAction = "approve_terms"
 	CancelWorkTerms   WorkAction = "cancel_terms"
 	SubmitWorkPlan    WorkAction = "submit_delivery_plan"
-	EditWorkPosting   WorkAction = "edit_posting"
 	ReviewWorkPlan    WorkAction = "review_delivery_plan"
 	ApproveWorkFinal  WorkAction = "approve_final"
 	DecideWorkParent  WorkAction = "decide_parent_approval"
-	TopUpWorkWallet   WorkAction = "top_up_wallet"
+	FundWorkContract  WorkAction = "fund_contract"
 	SubmitWorkVersion WorkAction = "submit_version"
 	ReviewWorkVersion WorkAction = "review_version"
 	RateWork          WorkAction = "rate_work"
@@ -168,8 +185,6 @@ type WorkActionInput struct {
 	PlanReview       WorkPlanReview
 	FinalApproval    WorkFinalApproval
 	ParentDecision   WorkParentDecision
-	TopUp            WorkTopUpInput
-	IdempotencyKey   string
 	Version          int
 	Attempt          int
 	Attachments      []JobPostingAttachment

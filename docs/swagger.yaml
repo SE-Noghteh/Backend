@@ -80,6 +80,12 @@ definitions:
         maximum: 100
         minimum: 14
         type: integer
+      release_mode:
+        allOf:
+        - $ref: '#/definitions/entities.WorkReleaseMode'
+        enum:
+        - per_version
+        - end
       skills:
         description: Select distinct skill names exactly as returned by GET /v1/skills.
           Up to 30 selections.
@@ -243,6 +249,8 @@ definitions:
         items:
           $ref: '#/definitions/entities.AgreementAttachment'
         type: array
+      attempt:
+        type: integer
       channel:
         type: string
       comment:
@@ -269,6 +277,8 @@ definitions:
         type: string
       revision_deadline:
         type: string
+      stage_id:
+        type: string
       submitted_by:
         $ref: '#/definitions/enums.AccountRole'
     type: object
@@ -294,6 +304,9 @@ definitions:
         maxItems: 20
         type: array
       received_on:
+        type: string
+      stage_id:
+        maxLength: 64
         type: string
     type: object
   entities.AgreementDispute:
@@ -341,11 +354,16 @@ definitions:
         type: integer
       paid_out_at:
         type: string
+      payable_toman:
+        description: Present when only part of the funded installment was earned.
+        type: integer
       payout_due_at:
         type: string
       payout_reference:
         type: string
       payout_status:
+        type: string
+      stage_id:
         type: string
     type: object
   entities.AgreementPaymentSchedule:
@@ -447,6 +465,11 @@ definitions:
     properties:
       change_request_id:
         type: integer
+      destination:
+        enum:
+        - external
+        - wallet
+        type: string
       employer_amount_toman:
         minimum: 0
         type: integer
@@ -514,8 +537,14 @@ definitions:
         type: string
       id:
         type: integer
+      internship_snapshot:
+        $ref: '#/definitions/entities.JobPostingDetails'
+      signed_at:
+        type: string
       terms:
         $ref: '#/definitions/entities.AgreementTerms'
+      title:
+        type: string
     type: object
   entities.AgreementWorkflow:
     properties:
@@ -533,6 +562,26 @@ definitions:
         items:
           $ref: '#/definitions/entities.AgreementDispute'
         type: array
+      internship_activities:
+        items:
+          $ref: '#/definitions/entities.InternshipActivity'
+        type: array
+      internship_comments:
+        items:
+          $ref: '#/definitions/entities.InternshipComment'
+        type: array
+      internship_deadline_requests:
+        items:
+          $ref: '#/definitions/entities.InternshipDeadlineRequest'
+        type: array
+      internship_lessons_read:
+        additionalProperties:
+          type: string
+        type: object
+      internship_partial_completion:
+        $ref: '#/definitions/entities.InternshipPartialCompletion'
+      internship_progress:
+        $ref: '#/definitions/entities.InternshipProgress'
       ratings:
         items:
           $ref: '#/definitions/entities.AgreementRating'
@@ -629,6 +678,36 @@ definitions:
           $ref: '#/definitions/entities.PassportSkill'
         type: array
     type: object
+  entities.EmployerFinanceSummary:
+    properties:
+      available_toman:
+        type: integer
+      held_contract_count:
+        type: integer
+      held_toman:
+        type: integer
+      pending_topup_toman:
+        type: integer
+      pending_withdrawal_toman:
+        type: integer
+      publication_fee_toman:
+        example: 150000
+        type: integer
+      refund_count:
+        type: integer
+      refunded_toman:
+        type: integer
+      released_contract_count:
+        type: integer
+      released_toman:
+        type: integer
+      top_up_presets_toman:
+        items:
+          type: integer
+        type: array
+      total_funded_toman:
+        type: integer
+    type: object
   entities.EmployerJobApplication:
     properties:
       closed_reason:
@@ -698,6 +777,905 @@ definitions:
       updated_at:
         type: string
     type: object
+  entities.FinanceAdminDestination:
+    properties:
+      bank_name:
+        type: string
+      created_at:
+        type: string
+      holder_name:
+        type: string
+      id:
+        type: integer
+      is_default:
+        type: boolean
+      kind:
+        enum:
+        - card
+        - iban
+        type: string
+      last_four:
+        type: string
+      masked_number:
+        type: string
+      owner_id:
+        type: integer
+      side:
+        type: string
+      verification_reference:
+        type: string
+      verification_status:
+        enum:
+        - pending
+        - verified
+        - rejected
+        type: string
+    type: object
+  entities.FinanceAdminTopUp:
+    properties:
+      amount_toman:
+        type: integer
+      balance_after_toman:
+        type: integer
+      contract_id:
+        type: integer
+      created_at:
+        type: string
+      employer_id:
+        type: integer
+      id:
+        type: string
+      paid_at:
+        type: string
+      purpose:
+        type: string
+      reference:
+        type: string
+      simulated:
+        type: boolean
+      status:
+        enum:
+        - completed
+        - pending
+        - paid
+        - failed
+        - requires_reconciliation
+        - refunded
+        type: string
+      updated_at:
+        type: string
+      verified_amount_toman:
+        type: integer
+    type: object
+  entities.FinanceAdminWithdrawal:
+    properties:
+      amount_toman:
+        type: integer
+      bank_name:
+        type: string
+      created_at:
+        type: string
+      destination_id:
+        type: integer
+      failure_reason:
+        type: string
+      id:
+        type: integer
+      masked_destination:
+        type: string
+      owner_id:
+        type: integer
+      reference:
+        type: string
+      settled_at:
+        type: string
+      side:
+        type: string
+      simulated:
+        type: boolean
+      status:
+        enum:
+        - processing
+        - completed
+        - cancelled
+        - requested
+        - paid
+        - rejected
+        - failed
+        - reversed
+        type: string
+      updated_at:
+        type: string
+    type: object
+  entities.FinanceAuditEvent:
+    properties:
+      amount_toman:
+        type: integer
+      balance_after_toman:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: integer
+      kind:
+        type: string
+      owner_id:
+        type: integer
+      reason:
+        type: string
+      recorded_by:
+        type: string
+      reference:
+        type: string
+      side:
+        type: string
+      status:
+        type: string
+      transaction_id:
+        type: string
+    type: object
+  entities.FinanceContractStatement:
+    properties:
+      agreed_total_toman:
+        type: integer
+      approved_amount_toman:
+        type: integer
+      contract_id:
+        type: integer
+      contract_status:
+        $ref: '#/definitions/entities.WorkAgreementStatus'
+      disputed_toman:
+        type: integer
+      funded_toman:
+        type: integer
+      funding_status:
+        type: string
+      held_toman:
+        type: integer
+      opportunity_type:
+        $ref: '#/definitions/entities.JobPostingType'
+      payment_mode:
+        type: string
+      refunded_toman:
+        type: integer
+      released_toman:
+        type: integer
+      remaining_to_fund_toman:
+        type: integer
+      settlement_status:
+        type: string
+      title:
+        type: string
+      versions:
+        items:
+          $ref: '#/definitions/entities.FinanceVersionShare'
+        type: array
+    type: object
+  entities.FinanceDestination:
+    properties:
+      bank_name:
+        type: string
+      created_at:
+        type: string
+      holder_name:
+        type: string
+      id:
+        type: integer
+      is_default:
+        type: boolean
+      kind:
+        enum:
+        - card
+        - iban
+        type: string
+      last_four:
+        type: string
+      masked_number:
+        type: string
+      verification_status:
+        enum:
+        - pending
+        - verified
+        - rejected
+        type: string
+    type: object
+  entities.FinanceDestinationDecision:
+    properties:
+      reason:
+        maxLength: 500
+        type: string
+      status:
+        enum:
+        - verified
+        - rejected
+        type: string
+      verification_reference:
+        maxLength: 255
+        type: string
+    required:
+    - reason
+    - status
+    type: object
+  entities.FinanceDestinationInput:
+    properties:
+      bank_name:
+        maxLength: 100
+        type: string
+      holder_name:
+        maxLength: 120
+        type: string
+      is_default:
+        type: boolean
+      number:
+        format: password
+        maxLength: 48
+        type: string
+        x-writeonly: true
+    required:
+    - holder_name
+    - number
+    type: object
+  entities.FinanceEvent:
+    properties:
+      amount_toman:
+        type: integer
+      balance_after_toman:
+        type: integer
+      created_at:
+        type: string
+      kind:
+        type: string
+      status:
+        type: string
+    type: object
+  entities.FinanceFunding:
+    properties:
+      agreed_total_toman:
+        type: integer
+      contract_id:
+        type: integer
+      shortfall_toman:
+        type: integer
+      status:
+        type: string
+      top_up_path:
+        type: string
+      wallet_balance_toman:
+        type: integer
+    type: object
+  entities.FinancePartialSettlementInput:
+    properties:
+      reason:
+        maxLength: 500
+        type: string
+    required:
+    - reason
+    type: object
+  entities.FinanceTopUp:
+    properties:
+      amount_toman:
+        type: integer
+      balance_after_toman:
+        type: integer
+      contract_id:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: string
+      paid_at:
+        type: string
+      purpose:
+        type: string
+      reference:
+        type: string
+      simulated:
+        type: boolean
+      status:
+        enum:
+        - completed
+        - pending
+        - paid
+        - failed
+        - requires_reconciliation
+        - refunded
+        type: string
+      updated_at:
+        type: string
+    type: object
+  entities.FinanceTopUpInput:
+    properties:
+      amount_toman:
+        example: 500000
+        type: integer
+    required:
+    - amount_toman
+    type: object
+  entities.FinanceTransaction:
+    properties:
+      amount_toman:
+        type: integer
+      balance_after_toman:
+        type: integer
+      contract_id:
+        type: integer
+      counterparty:
+        type: string
+      created_at:
+        type: string
+      direction:
+        enum:
+        - credit
+        - debit
+        type: string
+      failure_reason:
+        type: string
+      id:
+        type: string
+      masked_destination:
+        type: string
+      reference:
+        type: string
+      settled_at:
+        type: string
+      status:
+        type: string
+      timeline:
+        items:
+          $ref: '#/definitions/entities.FinanceEvent'
+        type: array
+      title:
+        type: string
+      type:
+        enum:
+        - top_up
+        - withdrawal
+        - publication_fee
+        - escrow
+        - release
+        - refund
+        type: string
+      updated_at:
+        type: string
+      version_id:
+        type: integer
+    type: object
+  entities.FinanceTransactionPage:
+    properties:
+      has_more:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/entities.FinanceTransaction'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+    type: object
+  entities.FinanceVersionShare:
+    properties:
+      amount_toman:
+        type: integer
+      approved:
+        type: boolean
+      share_percent:
+        type: integer
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
+  entities.FinanceWithdrawal:
+    properties:
+      amount_toman:
+        type: integer
+      bank_name:
+        type: string
+      created_at:
+        type: string
+      destination_id:
+        type: integer
+      failure_reason:
+        type: string
+      id:
+        type: integer
+      masked_destination:
+        type: string
+      reference:
+        type: string
+      settled_at:
+        type: string
+      simulated:
+        type: boolean
+      status:
+        enum:
+        - processing
+        - completed
+        - cancelled
+        - requested
+        - paid
+        - rejected
+        - failed
+        - reversed
+        type: string
+      updated_at:
+        type: string
+    type: object
+  entities.FinanceWithdrawalDecision:
+    properties:
+      reason:
+        maxLength: 500
+        type: string
+      status:
+        enum:
+        - completed
+        type: string
+    required:
+    - status
+    type: object
+  entities.FinanceWithdrawalInput:
+    properties:
+      amount_toman:
+        type: integer
+      destination_id:
+        type: integer
+    required:
+    - amount_toman
+    type: object
+  entities.InternshipActivity:
+    properties:
+      activities:
+        maxLength: 5000
+        type: string
+      author_id:
+        type: integer
+      author_role:
+        $ref: '#/definitions/enums.AccountRole'
+      created_at:
+        type: string
+      feedback:
+        maxLength: 5000
+        type: string
+      id:
+        type: integer
+      learnings:
+        maxLength: 5000
+        type: string
+      period_end:
+        format: date
+        type: string
+      period_start:
+        format: date
+        type: string
+      progress_percent:
+        maximum: 100
+        minimum: 0
+        type: integer
+    required:
+    - activities
+    - period_end
+    - period_start
+    - progress_percent
+    type: object
+  entities.InternshipActivityInput:
+    properties:
+      activities:
+        maxLength: 5000
+        type: string
+      feedback:
+        maxLength: 5000
+        type: string
+      learnings:
+        maxLength: 5000
+        type: string
+      period_end:
+        format: date
+        type: string
+      period_start:
+        format: date
+        type: string
+      progress_percent:
+        maximum: 100
+        minimum: 0
+        type: integer
+    required:
+    - activities
+    - period_end
+    - period_start
+    - progress_percent
+    type: object
+  entities.InternshipAnnouncement:
+    properties:
+      author_id:
+        type: integer
+      body:
+        maxLength: 10000
+        type: string
+      created_at:
+        type: string
+      id:
+        maxLength: 64
+        type: string
+      title:
+        maxLength: 255
+        type: string
+      updated_at:
+        type: string
+    required:
+    - body
+    - id
+    - title
+    type: object
+  entities.InternshipAnnouncementInput:
+    properties:
+      body:
+        maxLength: 10000
+        type: string
+      id:
+        maxLength: 64
+        type: string
+      title:
+        maxLength: 255
+        type: string
+    required:
+    - body
+    - id
+    - title
+    type: object
+  entities.InternshipCertificate:
+    properties:
+      code:
+        example: C2JBQ75J37LIRNF6K3MQSU3L2Q
+        type: string
+      contract_id:
+        type: integer
+      course_title:
+        type: string
+      duration_months:
+        type: integer
+      ends_at:
+        type: string
+      intern_name:
+        type: string
+      issued_at:
+        type: string
+      starts_at:
+        type: string
+      supervisor_name:
+        type: string
+    type: object
+  entities.InternshipCertificateVerification:
+    properties:
+      code:
+        type: string
+      course_title:
+        type: string
+      issued_at:
+        type: string
+      valid:
+        example: true
+        type: boolean
+    type: object
+  entities.InternshipChapter:
+    properties:
+      id:
+        maxLength: 64
+        type: string
+      title:
+        maxLength: 255
+        type: string
+    required:
+    - id
+    - title
+    type: object
+  entities.InternshipComment:
+    properties:
+      author_id:
+        type: integer
+      author_role:
+        $ref: '#/definitions/enums.AccountRole'
+      created_at:
+        type: string
+      field_key:
+        example: total_stipend_toman
+        maxLength: 100
+        type: string
+      id:
+        type: integer
+      previous_value:
+        type: object
+      proposal:
+        maxLength: 5000
+        type: string
+      reason:
+        maxLength: 2000
+        type: string
+      resolution:
+        $ref: '#/definitions/entities.InternshipCommentResolution'
+      resolved_at:
+        type: string
+      stage_id:
+        maxLength: 64
+        type: string
+      version_id:
+        example: 1
+        type: integer
+    required:
+    - field_key
+    - reason
+    - version_id
+    type: object
+  entities.InternshipCommentInput:
+    properties:
+      field_key:
+        example: total_stipend_toman
+        maxLength: 100
+        type: string
+      proposal:
+        maxLength: 5000
+        type: string
+      reason:
+        maxLength: 2000
+        type: string
+      stage_id:
+        maxLength: 64
+        type: string
+      version_id:
+        example: 1
+        type: integer
+    required:
+    - field_key
+    - reason
+    - version_id
+    type: object
+  entities.InternshipCommentResolution:
+    properties:
+      decision:
+        enum:
+        - amended
+        - rejected
+        type: string
+      id:
+        type: integer
+      reason:
+        maxLength: 2000
+        type: string
+    required:
+    - decision
+    - id
+    type: object
+  entities.InternshipDeadlineDecision:
+    properties:
+      decision:
+        enum:
+        - approve
+        - reject
+        type: string
+      reason:
+        maxLength: 2000
+        type: string
+    required:
+    - decision
+    type: object
+  entities.InternshipDeadlineInput:
+    properties:
+      proposed_deadline:
+        format: date
+        type: string
+      reason:
+        maxLength: 2000
+        type: string
+      stage_id:
+        description: Omit to extend the entire internship.
+        maxLength: 64
+        type: string
+    required:
+    - proposed_deadline
+    - reason
+    type: object
+  entities.InternshipDeadlineRequest:
+    properties:
+      created_at:
+        type: string
+      decided_at:
+        type: string
+      decision_reason:
+        type: string
+      id:
+        type: integer
+      old_deadline:
+        format: date
+        type: string
+      proposed_deadline:
+        format: date
+        type: string
+      reason:
+        maxLength: 2000
+        type: string
+      requested_by:
+        $ref: '#/definitions/enums.AccountRole'
+      stage_id:
+        description: Omit to extend the entire internship.
+        maxLength: 64
+        type: string
+      status:
+        enum:
+        - pending
+        - approved
+        - rejected
+        type: string
+    required:
+    - proposed_deadline
+    - reason
+    type: object
+  entities.InternshipEnrollment:
+    properties:
+      contract_id:
+        type: integer
+      ends_at:
+        type: string
+      first_name:
+        type: string
+      job_seeker_id:
+        type: integer
+      last_name:
+        type: string
+      posting_id:
+        type: integer
+      progress_percent:
+        type: integer
+      starts_at:
+        type: string
+      status:
+        $ref: '#/definitions/entities.WorkAgreementStatus'
+      title:
+        type: string
+    type: object
+  entities.InternshipEnrollmentPage:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/entities.InternshipEnrollment'
+        type: array
+      limit:
+        type: integer
+      offset:
+        type: integer
+      total:
+        type: integer
+    type: object
+  entities.InternshipLearning:
+    properties:
+      announcements:
+        items:
+          $ref: '#/definitions/entities.InternshipAnnouncement'
+        type: array
+      chapters:
+        items:
+          $ref: '#/definitions/entities.InternshipChapter'
+        type: array
+      lessons:
+        items:
+          $ref: '#/definitions/entities.InternshipLesson'
+        type: array
+      posting_id:
+        type: integer
+      revision:
+        type: integer
+    type: object
+  entities.InternshipLearningInput:
+    properties:
+      announcements:
+        items:
+          $ref: '#/definitions/entities.InternshipAnnouncementInput'
+        maxItems: 100
+        type: array
+      chapters:
+        items:
+          $ref: '#/definitions/entities.InternshipChapter'
+        maxItems: 50
+        type: array
+      lessons:
+        items:
+          $ref: '#/definitions/entities.InternshipLessonInput'
+        maxItems: 200
+        type: array
+      revision:
+        description: Use revision zero for a new course.
+        type: integer
+    type: object
+  entities.InternshipLesson:
+    properties:
+      body:
+        maxLength: 30000
+        type: string
+      caption:
+        maxLength: 5000
+        type: string
+      chapter_id:
+        maxLength: 64
+        type: string
+      id:
+        maxLength: 64
+        type: string
+      links:
+        items:
+          type: string
+        maxItems: 30
+        type: array
+      read_at:
+        description: Set only for the requesting intern.
+        type: string
+      resources:
+        items:
+          $ref: '#/definitions/entities.InternshipResource'
+        type: array
+      title:
+        maxLength: 255
+        type: string
+    required:
+    - id
+    - title
+    type: object
+  entities.InternshipLessonInput:
+    properties:
+      body:
+        maxLength: 30000
+        type: string
+      caption:
+        maxLength: 5000
+        type: string
+      chapter_id:
+        maxLength: 64
+        type: string
+      id:
+        maxLength: 64
+        type: string
+      links:
+        items:
+          type: string
+        maxItems: 30
+        type: array
+      title:
+        maxLength: 255
+        type: string
+    required:
+    - id
+    - title
+    type: object
+  entities.InternshipOnsiteTerms:
+    properties:
+      address:
+        type: string
+      attendance_days:
+        example:
+        - saturday
+        - monday
+        items:
+          type: string
+        type: array
+      attendance_hours:
+        example: 09:00–13:00
+        type: string
+      supervisor_name:
+        type: string
+      supervisor_work_phone:
+        type: string
+      training_plan:
+        type: string
+    type: object
+  entities.InternshipPartialCompletion:
+    properties:
+      closed_at:
+        type: string
+      earned_toman:
+        type: integer
+      reason:
+        type: string
+      remaining_held_toman:
+        type: integer
+    type: object
   entities.InternshipPaymentMode:
     enum:
     - unpaid
@@ -705,6 +1683,7 @@ definitions:
     - funded_monthly
     - upfront
     - end
+    - per_stage
     type: string
     x-enum-varnames:
     - InternshipUnpaid
@@ -712,19 +1691,171 @@ definitions:
     - InternshipFundedMonthly
     - InternshipUpfront
     - InternshipEnd
+    - InternshipPerStage
+  entities.InternshipProgress:
+    properties:
+      approved_stages:
+        type: integer
+      current_stage_id:
+        type: string
+      effective_end_date:
+        format: date
+        type: string
+      original_end_date:
+        format: date
+        type: string
+      percent:
+        type: integer
+      stages:
+        items:
+          $ref: '#/definitions/entities.InternshipStageProgress'
+        type: array
+      total_stages:
+        type: integer
+    type: object
+  entities.InternshipResource:
+    properties:
+      caption:
+        type: string
+      content_type:
+        type: string
+      id:
+        type: integer
+      kind:
+        enum:
+        - video
+        - pdf
+        - document
+        - image
+        - subtitle
+        type: string
+      name:
+        type: string
+      size:
+        type: integer
+    type: object
+  entities.InternshipRevisionInput:
+    properties:
+      description:
+        type: string
+      details:
+        $ref: '#/definitions/entities.JobPostingDetails'
+      resolutions:
+        items:
+          $ref: '#/definitions/entities.InternshipCommentResolution'
+        maxItems: 100
+        minItems: 1
+        type: array
+      title:
+        type: string
+      version_id:
+        type: integer
+    required:
+    - description
+    - details
+    - resolutions
+    - title
+    - version_id
+    type: object
+  entities.InternshipSignatureInput:
+    properties:
+      version_id:
+        example: 1
+        type: integer
+    required:
+    - version_id
+    type: object
+  entities.InternshipStage:
+    properties:
+      acceptance_criteria:
+        example: پوشش دو هفته
+        type: string
+      deadline:
+        example: "2027-02-15"
+        format: date
+        type: string
+      expected_output:
+        example: طرح اولیه تقویم محتوا
+        type: string
+      id:
+        description: Stable identifier supplied by the client when creating a stage.
+        example: first-draft
+        type: string
+      payment_percent:
+        example: 57
+        maximum: 100
+        minimum: 0
+        type: integer
+      requires_file:
+        example: false
+        type: boolean
+      title:
+        example: تقویم محتوا
+        type: string
+    type: object
+  entities.InternshipStageProgress:
+    properties:
+      deadline_delta_days:
+        type: integer
+      delay_attributed_to:
+        enum:
+        - intern
+        - employer
+        type: string
+      due_soon:
+        type: boolean
+      effective_deadline:
+        format: date
+        type: string
+      original_deadline:
+        format: date
+        type: string
+      stage_id:
+        type: string
+      status:
+        enum:
+        - locked
+        - ready
+        - awaiting_review
+        - revision_requested
+        - approved
+        type: string
+    type: object
   entities.InternshipTerms:
     properties:
-      duration_months:
+      age_range:
+        enum:
+        - 15_to_18
+        - 18_plus
+        - all_eligible
+        example: 18_plus
+        type: string
+      capacity:
         example: 3
+        minimum: 1
+        type: integer
+      delivery_format:
+        example: گزارش متنی و لینک نمونه‌کار
+        type: string
+      delivery_mode:
+        enum:
+        - final_only
+        - staged
+        example: staged
+        type: string
+      duration_months:
+        example: 2
         maximum: 24
         minimum: 1
         type: integer
-      has_monthly_stipend:
-        description: False for an unpaid internship.
-        example: true
-        type: boolean
+      end_date:
+        description: Gregorian date calculated by adding duration_months in the Jalali
+          calendar.
+        format: date
+        readOnly: true
+        type: string
       hours_per_week:
-        example: 6
+        example: 12
         maximum: 168
         minimum: 1
         type: integer
@@ -732,41 +1863,40 @@ definitions:
         example: true
         type: boolean
       learning_outcomes:
-        example: برنامه‌ریزی تقویم محتوا، نوشتن کپشن و کار با ابزارهای طراحی.
+        example: برنامه‌ریزی تقویم محتوا و نوشتن کپشن
         type: string
-      monthly_stipend_toman:
-        example: 500000
-        minimum: 0
-        type: integer
+      onsite:
+        $ref: '#/definitions/entities.InternshipOnsiteTerms'
       payment_mode:
         allOf:
         - $ref: '#/definitions/entities.InternshipPaymentMode'
-        description: Whole toman. Positive when has_monthly_stipend is true. Omit
-          or use zero when false.
         enum:
         - unpaid
-        - monthly
-        - funded_monthly
-        - upfront
         - end
+        - per_stage
+        example: end
       prerequisites:
         example: آشنایی مقدماتی با کانوا
         type: string
       responsibilities:
-        description: Intern duties. Maximum 50,000 bytes.
-        example: همکاری در تولید ۱۰ پست در ماه زیر نظر مربی.
+        example: همکاری در تولید محتوا زیر نظر مربی
         type: string
+      stages:
+        description: In order. Use at least two for staged delivery. A final_only
+          plan may omit stages.
+        items:
+          $ref: '#/definitions/entities.InternshipStage'
+        type: array
       start_date:
-        description: Gregorian start date. Must be on or after apply_deadline.
         example: "2027-02-01"
         format: date
         type: string
-    required:
-    - duration_months
-    - hours_per_week
-    - learning_outcomes
-    - responsibilities
-    - start_date
+      total_stipend_toman:
+        description: Total stipend per intern, in whole toman. Omit or send zero for
+          an unpaid internship.
+        example: 12000000
+        minimum: 0
+        type: integer
     type: object
   entities.JobApplication:
     properties:
@@ -871,6 +2001,12 @@ definitions:
         enum:
         - work
         - internship
+      release_mode:
+        allOf:
+        - $ref: '#/definitions/entities.WorkReleaseMode'
+        enum:
+        - per_version
+        - end
       requires_parent_approval:
         type: boolean
       skill_level:
@@ -921,6 +2057,12 @@ definitions:
       fee_toman:
         example: 150000
         type: integer
+      shortfall_toman:
+        example: 0
+        type: integer
+      top_up_path:
+        example: /v1/employer/finance/top-ups
+        type: string
       wallet_balance_toman:
         example: 4200000
         type: integer
@@ -1011,7 +2153,8 @@ definitions:
   entities.Opportunity:
     properties:
       amount_toman:
-        description: Project budget or monthly internship stipend, in whole toman.
+        description: Project budget or total internship stipend, in whole toman. Legacy
+          internships expose the monthly stipend.
         type: integer
       apply_deadline:
         format: date
@@ -1301,6 +2444,21 @@ definitions:
     - PostingSkillBeginner
     - PostingSkillIntermediate
     - PostingSkillAdvanced
+  entities.SeekerFinanceSummary:
+    properties:
+      available_to_withdraw_toman:
+        type: integer
+      earned_total_toman:
+        type: integer
+      held_for_active_contracts_toman:
+        type: integer
+      pending_settlement_toman:
+        type: integer
+      pending_withdrawal_toman:
+        type: integer
+      withdrawn_total_toman:
+        type: integer
+    type: object
   entities.Ticket:
     properties:
       category:
@@ -1433,11 +2591,10 @@ definitions:
     - approve_terms
     - cancel_terms
     - submit_delivery_plan
-    - edit_posting
     - review_delivery_plan
     - approve_final
     - decide_parent_approval
-    - top_up_wallet
+    - fund_contract
     - submit_version
     - review_version
     - rate_work
@@ -1447,11 +2604,10 @@ definitions:
     - ApproveWorkTerms
     - CancelWorkTerms
     - SubmitWorkPlan
-    - EditWorkPosting
     - ReviewWorkPlan
     - ApproveWorkFinal
     - DecideWorkParent
-    - TopUpWorkWallet
+    - FundWorkContract
     - SubmitWorkVersion
     - ReviewWorkVersion
     - RateWork
@@ -1533,6 +2689,8 @@ definitions:
         - awaiting_work_funding
         - awaiting_job_seeker_approval
         - awaiting_parent_approval
+        - awaiting_revisions
+        - awaiting_signatures
         - awaiting_employer_payment
         - scheduled
         - in_progress
@@ -1560,6 +2718,8 @@ definitions:
     enum:
     - awaiting_job_seeker_approval
     - awaiting_parent_approval
+    - awaiting_revisions
+    - awaiting_signatures
     - awaiting_employer_payment
     - scheduled
     - in_progress
@@ -1580,6 +2740,8 @@ definitions:
     x-enum-varnames:
     - AwaitingSeekerApproval
     - AwaitingParentApproval
+    - AwaitingInternshipRevisions
+    - AwaitingInternshipSignatures
     - AwaitingEmployerPayment
     - AgreementScheduled
     - AgreementInProgress
@@ -1781,6 +2943,8 @@ definitions:
         description: BaseRevision is zero when submitting the first plan.
         minimum: 0
         type: integer
+      posting_terms:
+        $ref: '#/definitions/entities.WorkPlanPostingTerms'
       versions:
         items:
           $ref: '#/definitions/entities.WorkVersionInput'
@@ -1788,6 +2952,29 @@ definitions:
         type: array
     required:
     - versions
+    type: object
+  entities.WorkPlanPostingTerms:
+    properties:
+      amount_toman:
+        type: integer
+      delivery_deadline:
+        format: date
+        type: string
+      delivery_format:
+        maxLength: 1000
+        type: string
+      expected_output:
+        maxLength: 5000
+        type: string
+      release_mode:
+        allOf:
+        - $ref: '#/definitions/entities.WorkReleaseMode'
+        enum:
+        - per_version
+        - end
+      start_date:
+        format: date
+        type: string
     type: object
   entities.WorkPlanReview:
     properties:
@@ -1825,9 +3012,11 @@ definitions:
   entities.WorkReleaseMode:
     enum:
     - per_version
+    - end
     type: string
     x-enum-varnames:
     - WorkReleasePerVersion
+    - WorkReleaseAtEnd
   entities.WorkSubmission:
     properties:
       attachments:
@@ -1870,6 +3059,7 @@ definitions:
         - $ref: '#/definitions/entities.WorkReleaseMode'
         enum:
         - per_version
+        - end
       requires_parent_approval:
         type: boolean
       start_date:
@@ -1879,14 +3069,6 @@ definitions:
     - amount_toman
     - delivery_deadline
     - start_date
-    type: object
-  entities.WorkTopUpInput:
-    properties:
-      amount_toman:
-        minimum: 0
-        type: integer
-    required:
-    - amount_toman
     type: object
   entities.WorkVersionComment:
     properties:
@@ -2036,6 +3218,18 @@ definitions:
     - RepresentativeCEO
     - RepresentativeAuthorizedSignatory
     - RepresentativeAttorney
+  exceptions.InternshipFieldError:
+    properties:
+      field_key:
+        example: payment_percent
+        type: string
+      reason:
+        example: stage percentages must sum to 100
+        type: string
+      stage_id:
+        example: first-draft
+        type: string
+    type: object
   general.AdminEmployerResponse:
     properties:
       available_documents:
@@ -3070,6 +4264,12 @@ definitions:
         maximum: 100
         minimum: 14
         type: integer
+      release_mode:
+        allOf:
+        - $ref: '#/definitions/entities.WorkReleaseMode'
+        enum:
+        - per_version
+        - end
       skills:
         description: Select distinct skill names exactly as returned by GET /v1/skills.
           Up to 30 selections.
@@ -3265,6 +4465,8 @@ definitions:
     properties:
       shortfall_toman:
         type: integer
+      top_up_path:
+        type: string
       wallet_balance_toman:
         type: integer
     type: object
@@ -3316,6 +4518,12 @@ definitions:
       delivery_deadline:
         format: date
         type: string
+      release_mode:
+        allOf:
+        - $ref: '#/definitions/entities.WorkReleaseMode'
+        enum:
+        - per_version
+        - end
       requires_parent_approval:
         type: boolean
       start_date:
@@ -3333,6 +4541,8 @@ definitions:
         maxLength: 1000
         type: string
       version_id:
+        description: Required for the current revision of a staged or final-only internship
+          contract.
         type: integer
     required:
     - decision
@@ -3344,17 +4554,38 @@ definitions:
     required:
     - decision
     type: object
-  shared.paymentCallbackRequest:
+  shared.financeErrorResponse:
     properties:
-      payment_id:
+      data: {}
+      message:
+        example: فرمت ورودی نادرست است.
         type: string
-    required:
-    - payment_id
+      messages:
+        additionalProperties:
+          type: string
+        type: object
+      statusCode:
+        example: 400
+        type: integer
     type: object
-  shared.paymentCallbackResponse:
+  shared.financeReconciliationError:
     properties:
-      status:
-        $ref: '#/definitions/entities.WorkPaymentStatus'
+      data: {}
+      message:
+        example: فرمت ورودی نادرست است.
+        type: string
+      messages:
+        additionalProperties:
+          type: string
+        type: object
+      statusCode:
+        example: 400
+        type: integer
+    type: object
+  shared.internshipDownload:
+    properties:
+      url:
+        type: string
     type: object
   shared.submitJobApplicationRequest:
     properties:
@@ -3383,6 +4614,17 @@ definitions:
         enum:
         - open
         - closed
+    type: object
+  usecase.InternshipPostingPreview:
+    properties:
+      description:
+        type: string
+      details:
+        $ref: '#/definitions/entities.JobPostingDetails'
+      publication:
+        $ref: '#/definitions/entities.JobPostingPublicationQuote'
+      title:
+        type: string
     type: object
   usecase.JobPostingAttachmentDownload:
     properties:
@@ -3428,7 +4670,8 @@ definitions:
       accepting_applications:
         type: boolean
       amount_toman:
-        description: Project budget or monthly internship stipend, in whole toman.
+        description: Project budget or total internship stipend, in whole toman. Legacy
+          internships expose the monthly stipend.
         type: integer
       apply_deadline:
         format: date
@@ -3437,6 +4680,8 @@ definitions:
         items:
           $ref: '#/definitions/usecase.JobPostingAttachmentDownload'
         type: array
+      capacity:
+        type: integer
       category:
         type: string
       city:
@@ -3472,8 +4717,12 @@ definitions:
         type: string
       published_at:
         type: string
+      remaining_capacity:
+        type: integer
       requires_parent_approval:
         type: boolean
+      reserved_count:
+        type: integer
       saved:
         type: boolean
       skill_level:
@@ -3720,6 +4969,10 @@ paths:
     post:
       consumes:
       - application/json
+      description: Use destination wallet to credit the approved funds to the owners'
+        finance balances. Use external to record a verified transfer already made
+        outside the platform. Returns AgreementInstallment for installment_id, AgreementChangeRequest
+        for change_request_id, or AgreementSettlement when neither ID is supplied.
       parameters:
       - description: Contract ID
         in: path
@@ -3737,9 +4990,9 @@ paths:
       - application/json
       responses:
         "200":
-          description: OK
+          description: Installment, change request, or settlement
           schema:
-            $ref: '#/definitions/entities.AgreementSettlement'
+            type: object
         "400":
           description: Bad Request
           schema:
@@ -3766,9 +5019,16 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Record an externally verified settlement, payout, or refund
+      summary: Settle an approved contract to wallets or record an external payout
       tags:
-      - Internship agreements
+      - Internship completion
+      x-response-variants:
+        change_request_id:
+          $ref: '#/definitions/entities.AgreementChangeRequest'
+        default:
+          $ref: '#/definitions/entities.AgreementSettlement'
+        installment_id:
+          $ref: '#/definitions/entities.AgreementInstallment'
   /admin/disputes/{id}/decision:
     put:
       consumes:
@@ -4024,6 +5284,393 @@ paths:
       summary: Approve or reject an individual or legal employer
       tags:
       - Admin
+  /admin/finance/contracts/{id}/partial-settlement:
+    post:
+      consumes:
+      - application/json
+      description: Credits the signed shares of approved versions minus amounts already
+        released. Returns the rest of the escrow to the employer. A submission still
+        awaiting review blocks partial settlement. The reason is required and must
+        be repeated on retries.
+      parameters:
+      - description: Work contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Recorded reason for partial settlement
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/entities.FinancePartialSettlementInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceContractStatement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+      security:
+      - BearerAuth: []
+      summary: Close and settle a funded work contract after the delivery deadline
+      tags:
+      - Admin finance
+  /admin/finance/destinations:
+    get:
+      parameters:
+      - description: Owner role
+        enum:
+        - employer
+        - job_seeker
+        in: query
+        name: side
+        type: string
+      - description: Owner ID
+        in: query
+        name: owner_id
+        type: integer
+      - description: Verification status
+        enum:
+        - pending
+        - verified
+        - rejected
+        in: query
+        name: status
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.FinanceAdminDestination'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List bank destinations for administrative review
+      tags:
+      - Admin finance
+  /admin/finance/destinations/{id}/review:
+    put:
+      consumes:
+      - application/json
+      description: Supply an opaque verification_reference from the external identity
+        and bank check when marking a destination verified.
+      parameters:
+      - description: Destination ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Decision and audit reason
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/entities.FinanceDestinationDecision'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceAdminDestination'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Record verification of a destination after checking its owner externally
+      tags:
+      - Admin finance
+  /admin/finance/ledger:
+    get:
+      parameters:
+      - description: Owner role
+        enum:
+        - employer
+        - job_seeker
+        in: query
+        name: side
+        type: string
+      - description: Owner ID
+        in: query
+        name: owner_id
+        type: integer
+      - description: Event status
+        in: query
+        name: status
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.FinanceAuditEvent'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+      security:
+      - BearerAuth: []
+      summary: List recorded wallet ledger events
+      tags:
+      - Admin finance
+  /admin/finance/top-ups:
+    get:
+      parameters:
+      - description: Employer ID
+        in: query
+        name: owner_id
+        type: integer
+      - description: Checkout status
+        enum:
+        - completed
+        - pending
+        - paid
+        - failed
+        - requires_reconciliation
+        - refunded
+        in: query
+        name: status
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.FinanceAdminTopUp'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeReconciliationError'
+      security:
+      - BearerAuth: []
+      summary: List employer wallet top-ups
+      tags:
+      - Admin finance
+  /admin/finance/withdrawals:
+    get:
+      parameters:
+      - description: Owner role
+        enum:
+        - employer
+        - job_seeker
+        in: query
+        name: side
+        type: string
+      - description: Owner ID
+        in: query
+        name: owner_id
+        type: integer
+      - description: Withdrawal status
+        in: query
+        name: status
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.FinanceAdminWithdrawal'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List withdrawal requests for payout operations
+      tags:
+      - Admin finance
+  /admin/finance/withdrawals/{id}/decision:
+    put:
+      consumes:
+      - application/json
+      description: Mark processing (در حال انجام) as completed (انجام شده). This records
+        the administrator's decision in the wallet ledger.
+      parameters:
+      - description: Withdrawal ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Completed status and optional note
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/entities.FinanceWithdrawalDecision'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceAdminWithdrawal'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Complete a simulated withdrawal
+      tags:
+      - Admin finance
   /admin/job-seekers:
     get:
       description: Lists minors with a connected parent and adults aged 18 or above,
@@ -5058,7 +6705,7 @@ paths:
       - BearerAuth: []
       summary: List agreement delivery versions
       tags:
-      - Internship agreements
+      - Internship execution
   /contracts/{id}/deliveries/{deliveryId}/attachments/{attachmentId}:
     get:
       parameters:
@@ -5111,7 +6758,7 @@ paths:
       - BearerAuth: []
       summary: Get a private internship or historical work attachment download URL
       tags:
-      - Internship agreements
+      - Internship execution
   /contracts/{id}/disputes:
     get:
       parameters:
@@ -5156,7 +6803,7 @@ paths:
       - BearerAuth: []
       summary: Get the current dispute
       tags:
-      - Internship agreements
+      - Internship execution
     post:
       consumes:
       - application/json
@@ -5208,6 +6855,514 @@ paths:
       - BearerAuth: []
       summary: Open a dispute
       tags:
+      - Internship execution
+  /contracts/{id}/internship-activities:
+    post:
+      consumes:
+      - application/json
+      description: The intern or employer records an activity period against one active
+        internship contract. The report is visible to the parties to this contract.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Period, activities, learning and feedback
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.InternshipActivityInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.InternshipActivity'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a periodic internship activity report
+      tags:
+      - Internship execution
+  /contracts/{id}/internship-agreement:
+    get:
+      description: Returns the signed revision with its original terms, delivery plan,
+        approval history, and both signatures. Available to authorized parties, linked
+        parents and administrators.
+      parameters:
+      - description: Internship contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.AgreementVersion'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Download the signed internship agreement
+      tags:
+      - Internship agreements
+  /contracts/{id}/internship-certificate:
+    get:
+      description: Available to the employer and intern when the contract promises
+        a certificate and all stages and payments have completed. Returns a downloadable
+        certificate record in JSON.
+      parameters:
+      - description: Internship contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipCertificate'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Download the completed internship certificate
+      tags:
+      - Internship completion
+  /contracts/{id}/internship-comments:
+    post:
+      consumes:
+      - application/json
+      description: The intern can comment on general terms or a specific stage before
+        signing. Send a stable stage_id for stage fields. Comments remain open until
+        the employer responds in a revised contract.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Revision, field, proposed change and reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.InternshipCommentInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.InternshipComment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Request a change to an internship contract field
+      tags:
+      - Internship agreements
+  /contracts/{id}/internship-deadlines:
+    post:
+      consumes:
+      - application/json
+      description: Either party can propose an extension. Omit stage_id to extend
+        the course. A stage extension must end within the course and preserve the
+        order of the stages.
+      parameters:
+      - description: Internship contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: New deadline and reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.InternshipDeadlineInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.InternshipDeadlineRequest'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Request a deadline extension for a stage or the whole internship
+      tags:
+      - Internship execution
+  /contracts/{id}/internship-deadlines/{requestId}/decision:
+    put:
+      consumes:
+      - application/json
+      description: Only the other party can decide a pending request. Rejecting requires
+        a reason. The original signed dates remain visible in the contract.
+      parameters:
+      - description: Internship contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Extension request ID
+        in: path
+        minimum: 1
+        name: requestId
+        required: true
+        type: integer
+      - description: Decision and reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.InternshipDeadlineDecision'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipDeadlineRequest'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve or reject an internship deadline extension
+      tags:
+      - Internship execution
+  /contracts/{id}/internship-partial-completion:
+    put:
+      consumes:
+      - application/json
+      description: The employer can close after the course deadline if there are no
+        pending reviews, extensions or disputes. Approved stages determine the earned
+        stipend. The remaining balance stays held until the admin records its transfer.
+      parameters:
+      - description: Internship contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Reason for closing
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementReasonInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipPartialCompletion'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Close an incomplete internship after its deadline
+      tags:
+      - Internship completion
+  /contracts/{id}/internship-revision:
+    put:
+      consumes:
+      - application/json
+      description: The employer supplies the full revised snapshot and a separate
+        resolution for every open comment on the current revision. An amended field
+        must change. A rejected request requires a reason. The revision is reviewed
+        and signed again.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Replacement terms and comment resolutions
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.InternshipRevisionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Return a revised internship contract to the intern
+      tags:
+      - Internship agreements
+  /contracts/{id}/internship-signature:
+    put:
+      consumes:
+      - application/json
+      description: The employer and intern each sign the approved revision. Parent
+        approval is required first for minors. The second signature finalizes the
+        contract and opens funding for paid internships.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Approved revision
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.InternshipSignatureInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Sign the approved internship contract
+      tags:
+      - Internship agreements
+  /contracts/{id}/internship-withdrawal:
+    put:
+      consumes:
+      - application/json
+      description: Either party can withdraw before final signature with a reason.
+        The place becomes available and the application closes.
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Withdrawal reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.AgreementReasonInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.WorkAgreement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Withdraw from internship contract negotiations
+      tags:
       - Internship agreements
   /contracts/{id}/payment-schedule:
     get:
@@ -5253,7 +7408,7 @@ paths:
       - BearerAuth: []
       summary: Get an internship payment schedule
       tags:
-      - Internship agreements
+      - Internship funding
   /contracts/{id}/ratings:
     get:
       parameters:
@@ -5300,7 +7455,7 @@ paths:
       - BearerAuth: []
       summary: List agreement ratings
       tags:
-      - Internship agreements
+      - Internship completion
     post:
       consumes:
       - application/json
@@ -5352,7 +7507,7 @@ paths:
       - BearerAuth: []
       summary: Rate the other party after completion
       tags:
-      - Internship agreements
+      - Internship completion
   /contracts/{id}/reports:
     get:
       parameters:
@@ -5399,7 +7554,7 @@ paths:
       - BearerAuth: []
       summary: List reports for an agreement
       tags:
-      - Internship agreements
+      - Internship execution
     post:
       consumes:
       - application/json
@@ -5451,7 +7606,7 @@ paths:
       - BearerAuth: []
       summary: Report an agreement problem
       tags:
-      - Internship agreements
+      - Internship execution
   /contracts/{id}/settlement:
     get:
       parameters:
@@ -5496,7 +7651,7 @@ paths:
       - BearerAuth: []
       summary: Get the current settlement
       tags:
-      - Internship agreements
+      - Internship completion
   /contracts/{id}/versions:
     get:
       parameters:
@@ -5655,10 +7810,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Only the posting owner can decide a pending application. Approving
-        an applicant reserves the posting and returns the pending agreement ID. A
-        posting can have only one active agreement. Reject moves it to rejected. Repeating
-        the same decision returns the saved state.
+      description: Approve to create the contract snapshot. Internship approval reserves
+        one seat, preserves the other applications, and returns the same contract
+        when retried. A full internship returns 409. Work ads still allow one selection.
       operationId: decideJobApplication
       parameters:
       - description: Application ID
@@ -5941,7 +8095,7 @@ paths:
       summary: Create checkout for the difference on an approved internship agreement
         change
       tags:
-      - Internship agreements
+      - Internship funding
   /employer/contracts/{id}/deliveries/{deliveryId}/decision:
     put:
       consumes:
@@ -6000,7 +8154,7 @@ paths:
       - BearerAuth: []
       summary: Approve, request revisions, or reject a delivery
       tags:
-      - Internship agreements
+      - Internship execution
   /employer/contracts/{id}/delivery-receipts:
     post:
       consumes:
@@ -6055,7 +8209,7 @@ paths:
       - BearerAuth: []
       summary: Record an onsite or external delivery
       tags:
-      - Internship agreements
+      - Internship execution
   /employer/contracts/{id}/installments/{installmentId}/payments:
     post:
       parameters:
@@ -6112,11 +8266,12 @@ paths:
       - BearerAuth: []
       summary: Create checkout for an internship installment
       tags:
-      - Internship agreements
+      - Internship funding
   /employer/contracts/{id}/payments:
     post:
-      description: Retry the same request with the same idempotency key. Internship
-        payment simulation returns simulated and schedules the agreement.
+      description: New internship plans require the full stipend before execution.
+        Retry with the same idempotency key. Legacy installment plans retain their
+        checkout behavior.
       parameters:
       - description: Contract ID
         in: path
@@ -6163,17 +8318,787 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Create employer checkout for the first internship installment
+      summary: Fund the internship stipend
       tags:
-      - Internship agreements
+      - Internship funding
+  /employer/finance/contracts/{id}:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceContractStatement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the finance statement for an employer's contract
+      tags:
+      - Employer finance
+  /employer/finance/contracts/{id}/fund:
+    post:
+      description: Safe to retry. An unfunded result includes the exact shortfall.
+        If needed, add the shortfall to the wallet and retry this endpoint.
+      parameters:
+      - description: Work contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceFunding'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Reserve the full signed work contract amount from the employer wallet
+      tags:
+      - Employer finance
+  /employer/finance/destinations:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.FinanceDestination'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List saved masked bank destinations
+      tags:
+      - Employer finance
+    post:
+      consumes:
+      - application/json
+      description: Only the last four digits are retained. The Iranian Sheba starts
+        with IR. New destinations require verification before withdrawal.
+      parameters:
+      - description: Destination details
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/entities.FinanceDestinationInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.FinanceDestination'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save a bank card or Sheba destination for verification
+      tags:
+      - Employer finance
+  /employer/finance/destinations/{id}:
+    delete:
+      parameters:
+      - description: Destination ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a saved withdrawal destination
+      tags:
+      - Employer finance
+  /employer/finance/destinations/{id}/default:
+    put:
+      parameters:
+      - description: Destination ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceDestination'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Set the default withdrawal destination
+      tags:
+      - Employer finance
+  /employer/finance/invoices:
+    get:
+      parameters:
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      - description: Contract ID
+        in: query
+        name: contract_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceTransactionPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List printable publication and escrow invoices
+      tags:
+      - Employer finance
+  /employer/finance/invoices/{id}/print:
+    get:
+      parameters:
+      - description: Invoice ID from the invoice list
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - text/html
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Print an employer invoice or save it as a PDF in the browser
+      tags:
+      - Employer finance
+  /employer/finance/summary:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.EmployerFinanceSummary'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the employer wallet overview
+      tags:
+      - Employer finance
+  /employer/finance/top-ups:
+    post:
+      consumes:
+      - application/json
+      description: Credits the exact positive amount in whole toman immediately. An
+        optional idempotency key makes retries safe.
+      parameters:
+      - description: Reuse the same key on retry
+        in: header
+        maxLength: 128
+        name: Idempotency-Key
+        type: string
+      - description: Amount in whole toman
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/entities.FinanceTopUpInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceTopUp'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a simulated amount to the employer wallet
+      tags:
+      - Employer finance
+  /employer/finance/top-ups/{id}:
+    get:
+      parameters:
+      - description: Payment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceTopUp'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the status of an employer top-up
+      tags:
+      - Employer finance
+  /employer/finance/transactions:
+    get:
+      parameters:
+      - description: Transaction category
+        enum:
+        - wallet
+        - publication_fee
+        - escrow
+        - release
+        - refund
+        - top_up
+        - withdrawal
+        in: query
+        name: type
+        type: string
+      - description: Filter by transaction status
+        in: query
+        name: status
+        type: string
+      - description: Contract ID
+        in: query
+        name: contract_id
+        type: integer
+      - description: Inclusive UTC start day (YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: Inclusive UTC end day (YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceTransactionPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List wallet transactions
+      tags:
+      - Employer finance
+  /employer/finance/transactions/{id}:
+    get:
+      parameters:
+      - description: Transaction ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceTransaction'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read a transaction and its timeline
+      tags:
+      - Employer finance
+  /employer/finance/transactions/{id}/report:
+    get:
+      parameters:
+      - description: Transaction ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - text/html
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the print-ready transaction report
+      tags:
+      - Employer finance
+  /employer/finance/withdrawals:
+    get:
+      parameters:
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.FinanceWithdrawal'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List withdrawal requests
+      tags:
+      - Employer finance
+    post:
+      consumes:
+      - application/json
+      description: Simulated withdrawals start as processing and reserve available
+        wallet funds. A saved destination is optional. Only an administrator can mark
+        the request completed.
+      parameters:
+      - description: Stable request key
+        in: header
+        maxLength: 128
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Amount and optional saved destination
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/entities.FinanceWithdrawalInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceWithdrawal'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Reserve wallet balance and request a withdrawal
+      tags:
+      - Employer finance
+  /employer/finance/withdrawals/{id}:
+    get:
+      parameters:
+      - description: Withdrawal ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceWithdrawal'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read a withdrawal request
+      tags:
+      - Employer finance
+  /employer/finance/withdrawals/{id}/cancel:
+    post:
+      parameters:
+      - description: Withdrawal ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceWithdrawal'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Cancel an outstanding simulated withdrawal
+      tags:
+      - Employer finance
   /employer/internship-postings:
     post:
       consumes:
       - application/json
-      description: Debits the publication fee in whole toman and creates a published
-        internship posting in one transaction. Dates are Gregorian YYYY-MM-DD. The
-        description defaults to responsibilities. For an unpaid internship, set has_monthly_stipend
-        to false and omit monthly_stipend_toman or set it to zero.
+      description: Steps 5 and 6. Review with POST /employer/internship-postings/preview,
+        then pay the 150,000 toman ad fee and publish in one transaction. Supply an
+        Idempotency-Key for safe retries. Dates are Gregorian YYYY-MM-DD. Capacity
+        is the number of seats across independent contracts. The stipend is a total
+        per intern and is funded separately after signing. For an unpaid internship,
+        use payment_mode=unpaid and omit total_stipend_toman.
       operationId: createInternshipPosting
       parameters:
       - description: Internship posting
@@ -6186,6 +9111,7 @@ paths:
         in: header
         maxLength: 128
         name: Idempotency-Key
+        required: true
         type: string
       produces:
       - application/json
@@ -6219,6 +9145,15 @@ paths:
             different data
           schema:
             $ref: '#/definitions/general.ErrorResponse'
+        "422":
+          description: Invalid plan field or stage
+          schema:
+            allOf:
+            - $ref: '#/definitions/general.ErrorResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/exceptions.InternshipFieldError'
+              type: object
         "500":
           description: Internal server error
           schema:
@@ -6275,9 +9210,8 @@ paths:
       tags:
       - Internship postings
     get:
-      description: Returns your internship posting, including its scheduling and stipend
-        terms. The attachments array is empty. Requires a valid token for a phone-verified
-        individual or legal employer with current admin approval.
+      description: Returns your internship posting with details, capacity, learning
+        objectives, attendance details, dates, stipend and delivery plan.
       operationId: getInternshipPosting
       parameters:
       - description: Posting ID
@@ -6334,12 +9268,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Replaces the internship posting's title, description, and details.
-        Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities.
-        The example shows a paid internship. For an unpaid internship, set has_monthly_stipend
-        to false and omit monthly_stipend_toman or set it to zero. Requires a valid
-        token for a phone-verified individual or legal employer with current admin
-        approval.
+      description: Replaces the posting for future applicants. Previously accepted
+        contracts keep their own terms. Capacity cannot be reduced below reserved
+        seats. Keep each existing stage ID when editing the same stage.
       operationId: updateInternshipPosting
       parameters:
       - description: Posting ID
@@ -6379,6 +9310,19 @@ paths:
           description: Posting not found for this employer and posting type
           schema:
             $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Capacity lower than reserved seats
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "422":
+          description: Invalid plan field or stage
+          schema:
+            allOf:
+            - $ref: '#/definitions/general.ErrorResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/exceptions.InternshipFieldError'
+              type: object
         "500":
           description: Internal server error
           schema:
@@ -6386,6 +9330,361 @@ paths:
       security:
       - BearerAuth: []
       summary: Edit your internship posting
+      tags:
+      - Internship postings
+  /employer/internship-postings/{id}/enrollments:
+    get:
+      description: The posting ID is the course ID. Each row represents an independent
+        contract, with its own status, dates and delivery progress. The employer can
+        list courses using GET /employer/postings?opportunity_type=internship.
+      parameters:
+      - description: Internship posting ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipEnrollmentPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List finalized interns in one of your internship courses
+      tags:
+      - Internship courses
+  /employer/internship-postings/{id}/learning:
+    get:
+      description: The employer can view the chapters, lessons, media metadata and
+        announcements immediately after posting.
+      parameters:
+      - description: Internship posting ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipLearning'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read your internship course content
+      tags:
+      - Internship learning
+    put:
+      consumes:
+      - application/json
+      description: Send the whole curriculum with its latest revision. Array order
+        controls display order. Move a lesson by changing chapter_id or clearing it
+        for the general section. Removing a lesson deletes its attachments and retires
+        its ID. To delete a chapter and keep its lessons, move those lessons in the
+        same request. Existing lesson IDs keep their attachments. Send resource files
+        separately.
+      parameters:
+      - description: Internship posting ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Chapters, lessons and announcements in display order
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/entities.InternshipLearningInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipLearning'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save chapters, lessons and announcements for an internship course
+      tags:
+      - Internship learning
+  /employer/internship-postings/{id}/learning/lessons/{lessonId}/resources:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Upload one file per request. A lesson can contain multiple MP4,
+        MOV, WebM, PDF, DOCX, PPTX, XLSX, PNG, JPEG or VTT files. Limits are 100 MiB
+        for video, 2 MiB for subtitles and 25 MiB for other files.
+      parameters:
+      - description: Internship posting ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Stable lesson ID
+        in: path
+        name: lessonId
+        required: true
+        type: string
+      - description: Course resource
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: Optional resource caption
+        in: formData
+        name: caption
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.InternshipResource'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Attach a learning resource to an internship lesson
+      tags:
+      - Internship learning
+  /employer/internship-postings/{id}/learning/resources/{resourceId}:
+    delete:
+      parameters:
+      - description: Internship posting ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Resource ID
+        in: path
+        minimum: 1
+        name: resourceId
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a learning resource from your course
+      tags:
+      - Internship learning
+    get:
+      parameters:
+      - description: Internship posting ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Resource ID
+        in: path
+        minimum: 1
+        name: resourceId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.internshipDownload'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a private download URL for your course resource
+      tags:
+      - Internship learning
+  /employer/internship-postings/preview:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Steps 2–5. Validate internship details, timing, eligibility, capacity and delivery plan. Returns the normalized ad and wallet quote for the review screen.
+        Select Internship in step 1 and send the combined payload for review. Delivery plans use final_only or staged. Staged plans need at least two stable stage IDs. Use per_stage for installment release or end for release after final approval. If all shares are omitted in the end mode, the server divides them evenly. Explicit shares must total 100 percent.
+        Duration months follow the Jalali calendar. API dates, including the computed end_date, are Gregorian YYYY-MM-DD. For age_range use 15_to_18, 18_plus, or all_eligible. The server derives the age limits and consent settings.
+        Unpaid final-only example:
+        ```json
+        {"title":"کارآموزی تولید محتوا","description":"تمرین تولید محتوا","details":{"category":"تولید محتوا","skills":["نگارش"],"work_mode":"online","apply_deadline":"2027-01-15","internship":{"age_range":"all_eligible","learning_outcomes":"برنامه‌ریزی تقویم محتوا","start_date":"2027-02-01","duration_months":2,"hours_per_week":12,"capacity":3,"payment_mode":"unpaid","delivery_mode":"final_only"}}}
+        ```
+      parameters:
+      - description: Details, timing and delivery plan
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/general.saveInternshipPostingRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/usecase.InternshipPostingPreview'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "422":
+          description: Invalid plan field or stage
+          schema:
+            allOf:
+            - $ref: '#/definitions/general.ErrorResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/exceptions.InternshipFieldError'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Review an internship ad and check the publication fee
       tags:
       - Internship postings
   /employer/job-postings/{id}:
@@ -6495,11 +9794,11 @@ paths:
     put:
       consumes:
       - application/json
-      description: Replaces the work posting's title, description, and details. For
-        the posting-based agreement, edits send the updated plan back for review until
-        the job seeker approves all versions. Existing attachments are updated through
-        the attachment endpoint. Requires a valid token for a phone-verified individual
-        or legal employer with current admin approval.
+      description: Replaces the work posting's title, description, and details. This
+        edits the public posting independently of any existing contract and its delivery
+        plan. Existing attachments are updated through the attachment endpoint. Requires
+        a valid token for a phone-verified individual or legal employer with current
+        admin approval.
       operationId: updateWorkPosting
       parameters:
       - description: Posting ID
@@ -6745,6 +10044,7 @@ paths:
       summary: Preview the publication fee and employer wallet balance
       tags:
       - Work postings
+      - Internship postings
   /employer/postings:
     get:
       description: Lists the employer's work and internship postings in all statuses,
@@ -6793,35 +10093,6 @@ paths:
       security:
       - BearerAuth: []
       summary: List the signed-in employer's postings
-      tags:
-      - Employer postings
-  /employer/wallet/top-up:
-    post:
-      description: Credits the shortfall for one work or internship posting. An adequate
-        balance stays at its current amount. Requires an approved employer. This temporary
-        endpoint credits the wallet directly without processing a payment.
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/entities.JobPostingPublicationQuote'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Temporarily top up the employer wallet to the posting fee
       tags:
       - Employer postings
   /employer/work-agreements:
@@ -6985,10 +10256,10 @@ paths:
     put:
       consumes:
       - application/json
-      description: This endpoint serves older agreements. Edit the work posting to
-        revise a plan supplied by the posting. For an older agreement, send the last
-        reviewed base_revision and versions with chronological dates and payment percentages
-        totaling 100.
+      description: Send the last reviewed base_revision and ordered versions with
+        payment percentages totaling 100. For a posting-based agreement, submit requested
+        changes here and optionally include posting_terms. The public posting receives
+        the agreed changes only when collaboration funding succeeds.
       parameters:
       - description: Contract ID
         in: path
@@ -7468,64 +10739,6 @@ paths:
       security:
       - BearerAuth: []
       summary: Approve the current submission or request a correction as the employer
-      tags:
-      - Employer work collaborations
-  /employer/work-collaborations/{id}/wallet/top-up:
-    post:
-      consumes:
-      - application/json
-      description: Credits the requested amount while the wallet is short and attempts
-        to reserve the full agreed price. Send amount_toman of 0 to retry with the
-        existing balance. Reuse the same key and amount when retrying.
-      parameters:
-      - description: Contract ID
-        in: path
-        minimum: 1
-        name: id
-        required: true
-        type: integer
-      - description: Request
-        in: body
-        name: input
-        required: true
-        schema:
-          $ref: '#/definitions/entities.WorkTopUpInput'
-      - description: Stable top-up attempt key
-        in: header
-        maxLength: 128
-        name: Idempotency-Key
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/shared.WorkCollaborationResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Add test credit to the employer wallet for an agreement awaiting funds
       tags:
       - Employer work collaborations
   /individual-employers/documents/{kind}:
@@ -8262,6 +11475,34 @@ paths:
       summary: Verify a password reset code before entering the new password
       tags:
       - Password reset
+  /internship-certificates/{code}:
+    get:
+      description: Returns verification status, course title and issue date for a
+        known code.
+      parameters:
+      - description: Certificate verification code
+        in: path
+        name: code
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipCertificateVerification'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      summary: Verify an internship certificate code
+      tags:
+      - Internship completion
   /job-seekers/applications:
     get:
       description: Returns the job seeker's applications newest first, with their
@@ -8513,7 +11754,7 @@ paths:
       - BearerAuth: []
       summary: Cancel the agreement as the job seeker after the payment deadline
       tags:
-      - Internship agreements
+      - Internship funding
   /job-seekers/contracts/{id}/decision:
     put:
       consumes:
@@ -8567,8 +11808,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Also accepts multipart/form-data with a delivery JSON text field
-        and up to five attachments fields (PDF, PNG or JPEG).
+      description: Internship submissions include the current stage_id and an activity
+        report. For stages that require a platform file, use multipart/form-data with
+        a delivery JSON text field and up to five attachments fields (PDF, PNG or
+        JPEG).
       parameters:
       - description: Contract ID
         in: path
@@ -8615,9 +11858,9 @@ paths:
             $ref: '#/definitions/general.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Submit a delivery version as the job seeker
+      summary: Submit the current internship deliverable
       tags:
-      - Internship agreements
+      - Internship execution
   /job-seekers/documents/video:
     get:
       produces:
@@ -8648,6 +11891,508 @@ paths:
       summary: Get a private download link for your own verification video
       tags:
       - Job seekers
+  /job-seekers/finance/contracts/{id}:
+    get:
+      parameters:
+      - description: Contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceContractStatement'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the finance statement for a job seeker's contract
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/destinations:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.FinanceDestination'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List saved masked bank destinations
+      tags:
+      - Job seeker finance
+    post:
+      consumes:
+      - application/json
+      description: Only the last four digits are retained. The Iranian Sheba starts
+        with IR. New destinations require verification before withdrawal.
+      parameters:
+      - description: Destination details
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/entities.FinanceDestinationInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entities.FinanceDestination'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save a bank card or Sheba destination for verification
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/destinations/{id}:
+    delete:
+      parameters:
+      - description: Destination ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a saved withdrawal destination
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/destinations/{id}/default:
+    put:
+      parameters:
+      - description: Destination ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceDestination'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Set the default withdrawal destination
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/summary:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.SeekerFinanceSummary'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get withdrawable earnings, escrow and pending payouts
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/transactions:
+    get:
+      parameters:
+      - description: Transaction category
+        enum:
+        - deposits
+        - withdrawals
+        - in_progress
+        - release
+        - withdrawal
+        in: query
+        name: type
+        type: string
+      - description: Filter by transaction status
+        in: query
+        name: status
+        type: string
+      - description: Contract ID
+        in: query
+        name: contract_id
+        type: integer
+      - description: Inclusive UTC start day (YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: Inclusive UTC end day (YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceTransactionPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List wallet transactions
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/transactions/{id}:
+    get:
+      parameters:
+      - description: Transaction ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceTransaction'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read a transaction and its timeline
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/transactions/{id}/report:
+    get:
+      parameters:
+      - description: Transaction ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - text/html
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the print-ready transaction report
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/withdrawals:
+    get:
+      parameters:
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Page offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entities.FinanceWithdrawal'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List withdrawal requests
+      tags:
+      - Job seeker finance
+    post:
+      consumes:
+      - application/json
+      description: Simulated withdrawals start as processing and reserve available
+        wallet funds. A saved destination is optional. Only an administrator can mark
+        the request completed.
+      parameters:
+      - description: Stable request key
+        in: header
+        maxLength: 128
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Amount and optional saved destination
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/entities.FinanceWithdrawalInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceWithdrawal'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Reserve wallet balance and request a withdrawal
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/withdrawals/{id}:
+    get:
+      parameters:
+      - description: Withdrawal ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceWithdrawal'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read a withdrawal request
+      tags:
+      - Job seeker finance
+  /job-seekers/finance/withdrawals/{id}/cancel:
+    post:
+      parameters:
+      - description: Withdrawal ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.FinanceWithdrawal'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/shared.financeErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Cancel an outstanding simulated withdrawal
+      tags:
+      - Job seeker finance
   /job-seekers/forgot-password:
     post:
       consumes:
@@ -8683,6 +12428,189 @@ paths:
       summary: Request a password reset code for the selected account type
       tags:
       - Password reset
+  /job-seekers/internships:
+    get:
+      description: Lists the signed-in intern's finalized contracts. Each contract
+        ID opens that intern's own agreement, delivery progress and activity history.
+      parameters:
+      - default: 20
+        description: Page size
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - default: 0
+        description: Offset
+        in: query
+        minimum: 0
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipEnrollmentPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List your internship enrollments
+      tags:
+      - Internship courses
+  /job-seekers/internships/{id}/learning:
+    get:
+      description: Once the course starts, an enrolled intern can access all course
+        material and their own read history.
+      parameters:
+      - description: Internship contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipLearning'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the course content for your internship
+      tags:
+      - Internship learning
+  /job-seekers/internships/{id}/learning/lessons/{lessonId}/read:
+    put:
+      parameters:
+      - description: Internship contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Lesson ID
+        in: path
+        name: lessonId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entities.InternshipLesson'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Mark a lesson read for your internship contract
+      tags:
+      - Internship learning
+  /job-seekers/internships/{id}/learning/resources/{resourceId}:
+    get:
+      description: The URL expires after five minutes. Request a new URL when it expires.
+      parameters:
+      - description: Internship contract ID
+        in: path
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      - description: Resource ID
+        in: path
+        minimum: 1
+        name: resourceId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/shared.internshipDownload'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/general.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a private download URL for an enrolled course resource
+      tags:
+      - Internship learning
   /job-seekers/login:
     post:
       consumes:
@@ -9545,6 +13473,7 @@ paths:
       summary: Submit an application for an opportunity
       tags:
       - Job seekers
+      - Job applications
   /job-seekers/opportunities/{id}/saved:
     delete:
       parameters:
@@ -11725,9 +15654,10 @@ paths:
     get:
       description: Lists published postings with an application deadline of today
         or later in Iran. Search matches only the title. Multiple selections within
-        a filter match any selected value. Different filters are combined. Work amounts
-        use the project budget and internship amounts use the monthly stipend. Unpaid
-        internships have zero amount.
+        a filter match any selected value. Different filters are combined. Amounts
+        use the work budget or the total internship stipend per intern. Older internship
+        ads show a monthly amount. Unpaid internships have zero amount. Full internships
+        are excluded from the list.
       operationId: listOpportunities
       parameters:
       - description: Literal title substring
@@ -11860,9 +15790,9 @@ paths:
     get:
       description: Returns the public posting including description, skills, work
         or internship terms, and signed attachment links valid for five minutes. Employer
-        verification reflects admin approval. An expired or filled posting remains
-        readable with accepting_applications=false and status expired or closed. Published_at
-        is included when recorded.
+        verification reflects admin approval. Expired or full postings remain readable
+        with accepting_applications=false. Internship details include capacity, occupied
+        seats and the delivery plan. Published_at is included when recorded.
       operationId: getOpportunity
       parameters:
       - description: Opportunity ID from the public listing
@@ -12747,46 +16677,6 @@ paths:
       summary: Approve or decline the final agreement for a linked child
       tags:
       - Parent work agreements
-  /payments/callback/gateway:
-    post:
-      consumes:
-      - application/json
-      description: The gateway verifies each attempt. A timely verified internship
-        payment is applied to the installment. Newly verified work checkouts are marked
-        for reconciliation.
-      parameters:
-      - description: Payment attempt identifier
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/shared.paymentCallbackRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/shared.paymentCallbackResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-        "503":
-          description: Service Unavailable
-          schema:
-            $ref: '#/definitions/general.ErrorResponse'
-      summary: Reconcile an internship payment or historical work checkout
-      tags:
-      - Internship agreements
   /provinces:
     get:
       produces:

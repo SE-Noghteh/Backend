@@ -7,6 +7,15 @@ import (
 )
 
 type WorkAgreementRepository interface {
+	InternshipCertificate(context.Context, entities.AgreementActor, uint64) (*entities.InternshipCertificate, error)
+	VerifyInternshipCertificate(context.Context, string) (*entities.InternshipCertificateVerification, error)
+	ReadInternshipLearning(context.Context, entities.AgreementActor, uint64) (*entities.InternshipLearning, error)
+	SaveInternshipLearning(context.Context, entities.AgreementActor, uint64, entities.InternshipLearningInput) (*entities.InternshipLearning, []string, error)
+	SaveInternshipResource(context.Context, entities.AgreementActor, uint64, string, entities.InternshipResource, string) (*entities.InternshipResource, error)
+	FindInternshipResource(context.Context, entities.AgreementActor, uint64, uint64) (string, error)
+	DeleteInternshipResource(context.Context, entities.AgreementActor, uint64, uint64) (string, error)
+	ReadInternshipLesson(context.Context, entities.AgreementActor, uint64, string) (*entities.InternshipLesson, error)
+	InternshipEnrollments(context.Context, entities.AgreementActor, uint64, int, int) (*entities.InternshipEnrollmentPage, error)
 	WorkChatMessages(context.Context, entities.AgreementActor, uint64, entities.WorkChatQuery) (*entities.WorkChatPage, error)
 	SaveWorkChatMessage(context.Context, entities.AgreementActor, uint64, string, string) (*entities.WorkChatMessage, error)
 

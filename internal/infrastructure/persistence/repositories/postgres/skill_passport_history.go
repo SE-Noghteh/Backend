@@ -27,11 +27,12 @@ func passportHistory(db *gorm.DB, seeker uint64) *gorm.DB {
 type passportCollaborationRow struct {
 	entities.PassportProject
 	entities.PassportEmployer
-	StartsAt  time.Time
-	EndsAt    *time.Time
-	Terms     json.RawMessage
-	State     entities.AgreementWorkflow `gorm:"serializer:json"`
-	WorkState entities.WorkCollaboration `gorm:"serializer:json"`
+	StartsAt          time.Time
+	EndsAt            *time.Time
+	Terms             json.RawMessage
+	State             entities.AgreementWorkflow `gorm:"serializer:json"`
+	CertificateIssued bool
+	WorkState         entities.WorkCollaboration `gorm:"serializer:json"`
 }
 
 func (r *SkillPassportRepository) Collaborations(ctx context.Context, seeker uint64, limit, offset int) (*entities.PassportCollaborationPage, error) {
@@ -42,7 +43,7 @@ func (r *SkillPassportRepository) Collaborations(ctx context.Context, seeker uin
 		if err := query.Session(&gorm.Session{}).Count(&page.Total).Error; err != nil {
 			return err
 		}
-		return query.Select(passportProjectColumns + ", " + passportEmployerColumns + ", a.starts_at, a.ends_at, a.terms, w.state, work.state AS work_state").
+		return query.Select(passportProjectColumns + ", " + passportEmployerColumns + ", a.starts_at, a.ends_at, a.terms, w.state, work.state AS work_state, EXISTS (SELECT 1 FROM internship_certificates WHERE contract_id = a.id) AS certificate_issued").
 			Order("a.starts_at DESC, a.id DESC").Limit(limit).Offset(offset).Scan(&rows).Error
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -73,6 +74,9 @@ func (row passportCollaborationRow) collaboration() (entities.PassportCollaborat
 	}
 	if details.Internship != nil {
 		item.CertificateIncluded = details.Internship.IssuesCertificate
+		if details.Internship.UsesDeliveryPlan() {
+			item.CertificateIncluded = row.CertificateIssued
+		}
 	}
 	if duration := calendarDaysBetween(item.StartsOn, item.EndsOn); duration != nil && *duration >= 0 {
 		item.DurationDays = duration
@@ -102,6 +106,11 @@ func (row passportCollaborationRow) collaboration() (entities.PassportCollaborat
 	for _, change := range row.State.Changes {
 		if change.Status == "approved" && change.PreviousTerms.DeliveryDeadline != "" &&
 			change.Terms.DeliveryDeadline > change.PreviousTerms.DeliveryDeadline {
+			item.ExtensionCount++
+		}
+	}
+	for _, extension := range row.State.InternshipDeadlineRequests {
+		if extension.Status == "approved" {
 			item.ExtensionCount++
 		}
 	}

@@ -100,6 +100,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Use destination wallet to credit the approved funds to the owners' finance balances. Use external to record a verified transfer already made outside the platform. Returns AgreementInstallment for installment_id, AgreementChangeRequest for change_request_id, or AgreementSettlement when neither ID is supplied.",
                 "consumes": [
                     "application/json"
                 ],
@@ -107,9 +108,9 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship completion"
                 ],
-                "summary": "Record an externally verified settlement, payout, or refund",
+                "summary": "Settle an approved contract to wallets or record an external payout",
                 "parameters": [
                     {
                         "minimum": 1,
@@ -131,9 +132,9 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Installment, change request, or settlement",
                         "schema": {
-                            "$ref": "#/definitions/entities.AgreementSettlement"
+                            "type": "object"
                         }
                     },
                     "400": {
@@ -171,6 +172,17 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
+                    }
+                },
+                "x-response-variants": {
+                    "change_request_id": {
+                        "$ref": "#/definitions/entities.AgreementChangeRequest"
+                    },
+                    "default": {
+                        "$ref": "#/definitions/entities.AgreementSettlement"
+                    },
+                    "installment_id": {
+                        "$ref": "#/definitions/entities.AgreementInstallment"
                     }
                 }
             }
@@ -518,6 +530,586 @@ const docTemplate = `{
                         "description": "Review saved with message and data, or final rejection with status only",
                         "schema": {
                             "$ref": "#/definitions/general.AdminEmployerReviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/contracts/{id}/partial-settlement": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Credits the signed shares of approved versions minus amounts already released. Returns the rest of the escrow to the employer. A submission still awaiting review blocks partial settlement. The reason is required and must be repeated on retries.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "Close and settle a funded work contract after the delivery deadline",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Work contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Recorded reason for partial settlement",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinancePartialSettlementInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceContractStatement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/destinations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "List bank destinations for administrative review",
+                "parameters": [
+                    {
+                        "enum": [
+                            "employer",
+                            "job_seeker"
+                        ],
+                        "type": "string",
+                        "description": "Owner role",
+                        "name": "side",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Owner ID",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "pending",
+                            "verified",
+                            "rejected"
+                        ],
+                        "type": "string",
+                        "description": "Verification status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceAdminDestination"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/destinations/{id}/review": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Supply an opaque verification_reference from the external identity and bank check when marking a destination verified.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "Record verification of a destination after checking its owner externally",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision and audit reason",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestinationDecision"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceAdminDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/ledger": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "List recorded wallet ledger events",
+                "parameters": [
+                    {
+                        "enum": [
+                            "employer",
+                            "job_seeker"
+                        ],
+                        "type": "string",
+                        "description": "Owner role",
+                        "name": "side",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Owner ID",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Event status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceAuditEvent"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/top-ups": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "List employer wallet top-ups",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Employer ID",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "completed",
+                            "pending",
+                            "paid",
+                            "failed",
+                            "requires_reconciliation",
+                            "refunded"
+                        ],
+                        "type": "string",
+                        "description": "Checkout status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceAdminTopUp"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeReconciliationError"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/withdrawals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "List withdrawal requests for payout operations",
+                "parameters": [
+                    {
+                        "enum": [
+                            "employer",
+                            "job_seeker"
+                        ],
+                        "type": "string",
+                        "description": "Owner role",
+                        "name": "side",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Owner ID",
+                        "name": "owner_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Withdrawal status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceAdminWithdrawal"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/finance/withdrawals/{id}/decision": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mark processing (در حال انجام) as completed (انجام شده). This records the administrator's decision in the wallet ledger.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin finance"
+                ],
+                "summary": "Complete a simulated withdrawal",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Completed status and optional note",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawalDecision"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceAdminWithdrawal"
                         }
                     },
                     "400": {
@@ -2040,7 +2632,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "List agreement delivery versions",
                 "parameters": [
@@ -2113,7 +2705,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Get a private internship or historical work attachment download URL",
                 "parameters": [
@@ -2193,7 +2785,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Get the current dispute",
                 "parameters": [
@@ -2264,7 +2856,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Open a dispute",
                 "parameters": [
@@ -2332,6 +2924,760 @@ const docTemplate = `{
                 }
             }
         },
+        "/contracts/{id}/internship-activities": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The intern or employer records an activity period against one active internship contract. The report is visible to the parties to this contract.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship execution"
+                ],
+                "summary": "Add a periodic internship activity report",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Period, activities, learning and feedback",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipActivityInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipActivity"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-agreement": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the signed revision with its original terms, delivery plan, approval history, and both signatures. Available to authorized parties, linked parents and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship agreements"
+                ],
+                "summary": "Download the signed internship agreement",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.AgreementVersion"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-certificate": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Available to the employer and intern when the contract promises a certificate and all stages and payments have completed. Returns a downloadable certificate record in JSON.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship completion"
+                ],
+                "summary": "Download the completed internship certificate",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipCertificate"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-comments": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The intern can comment on general terms or a specific stage before signing. Send a stable stage_id for stage fields. Comments remain open until the employer responds in a revised contract.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship agreements"
+                ],
+                "summary": "Request a change to an internship contract field",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Revision, field, proposed change and reason",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipCommentInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipComment"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-deadlines": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Either party can propose an extension. Omit stage_id to extend the course. A stage extension must end within the course and preserve the order of the stages.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship execution"
+                ],
+                "summary": "Request a deadline extension for a stage or the whole internship",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New deadline and reason",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipDeadlineInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipDeadlineRequest"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-deadlines/{requestId}/decision": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only the other party can decide a pending request. Rejecting requires a reason. The original signed dates remain visible in the contract.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship execution"
+                ],
+                "summary": "Approve or reject an internship deadline extension",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Extension request ID",
+                        "name": "requestId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decision and reason",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipDeadlineDecision"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipDeadlineRequest"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-partial-completion": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The employer can close after the course deadline if there are no pending reviews, extensions or disputes. Approved stages determine the earned stipend. The remaining balance stays held until the admin records its transfer.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship completion"
+                ],
+                "summary": "Close an incomplete internship after its deadline",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Reason for closing",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.AgreementReasonInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipPartialCompletion"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-revision": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The employer supplies the full revised snapshot and a separate resolution for every open comment on the current revision. An amended field must change. A rejected request requires a reason. The revision is reviewed and signed again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship agreements"
+                ],
+                "summary": "Return a revised internship contract to the intern",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Replacement terms and comment resolutions",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipRevisionInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkAgreement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-signature": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The employer and intern each sign the approved revision. Parent approval is required first for minors. The second signature finalizes the contract and opens funding for paid internships.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship agreements"
+                ],
+                "summary": "Sign the approved internship contract",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Approved revision",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipSignatureInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkAgreement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/contracts/{id}/internship-withdrawal": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Either party can withdraw before final signature with a reason. The place becomes available and the application closes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship agreements"
+                ],
+                "summary": "Withdraw from internship contract negotiations",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Withdrawal reason",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.AgreementReasonInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.WorkAgreement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/contracts/{id}/payment-schedule": {
             "get": {
                 "security": [
@@ -2343,7 +3689,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Get an internship payment schedule",
                 "parameters": [
@@ -2413,7 +3759,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship completion"
                 ],
                 "summary": "List agreement ratings",
                 "parameters": [
@@ -2487,7 +3833,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship completion"
                 ],
                 "summary": "Rate the other party after completion",
                 "parameters": [
@@ -2566,7 +3912,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "List reports for an agreement",
                 "parameters": [
@@ -2640,7 +3986,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Report an agreement problem",
                 "parameters": [
@@ -2719,7 +4065,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship completion"
                 ],
                 "summary": "Get the current settlement",
                 "parameters": [
@@ -3007,7 +4353,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Only the posting owner can decide a pending application. Approving an applicant reserves the posting and returns the pending agreement ID. A posting can have only one active agreement. Reject moves it to rejected. Repeating the same decision returns the saved state.",
+                "description": "Approve to create the contract snapshot. Internship approval reserves one seat, preserves the other applications, and returns the same contract when retried. A full internship returns 409. Work ads still allow one selection.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3353,7 +4699,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Create checkout for the difference on an approved internship agreement change",
                 "parameters": [
@@ -3442,7 +4788,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Approve, request revisions, or reject a delivery",
                 "parameters": [
@@ -3533,7 +4879,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
                 "summary": "Record an onsite or external delivery",
                 "parameters": [
@@ -3612,7 +4958,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Create checkout for an internship installment",
                 "parameters": [
@@ -3694,14 +5040,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Retry the same request with the same idempotency key. Internship payment simulation returns simulated and schedules the agreement.",
+                "description": "New internship plans require the full stipend before execution. Retry with the same idempotency key. Legacy installment plans retain their checkout behavior.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
-                "summary": "Create employer checkout for the first internship installment",
+                "summary": "Fund the internship stipend",
                 "parameters": [
                     {
                         "minimum": 1,
@@ -3766,6 +5112,1191 @@ const docTemplate = `{
                 }
             }
         },
+        "/employer/finance/contracts/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Read the finance statement for an employer's contract",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceContractStatement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/contracts/{id}/fund": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Safe to retry. An unfunded result includes the exact shortfall. If needed, add the shortfall to the wallet and retry this endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Reserve the full signed work contract amount from the employer wallet",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Work contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceFunding"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/destinations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "List saved masked bank destinations",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceDestination"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only the last four digits are retained. The Iranian Sheba starts with IR. New destinations require verification before withdrawal.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Save a bank card or Sheba destination for verification",
+                "parameters": [
+                    {
+                        "description": "Destination details",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestinationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/destinations/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Remove a saved withdrawal destination",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/destinations/{id}/default": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Set the default withdrawal destination",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/invoices": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "List printable publication and escrow invoices",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "contract_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransactionPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/invoices/{id}/print": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Print an employer invoice or save it as a PDF in the browser",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invoice ID from the invoice list",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/summary": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Get the employer wallet overview",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.EmployerFinanceSummary"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/top-ups": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Credits the exact positive amount in whole toman immediately. An optional idempotency key makes retries safe.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Add a simulated amount to the employer wallet",
+                "parameters": [
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Reuse the same key on retry",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Amount in whole toman",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUpInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUp"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/top-ups/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Get the status of an employer top-up",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTopUp"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/transactions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "List wallet transactions",
+                "parameters": [
+                    {
+                        "enum": [
+                            "wallet",
+                            "publication_fee",
+                            "escrow",
+                            "release",
+                            "refund",
+                            "top_up",
+                            "withdrawal"
+                        ],
+                        "type": "string",
+                        "description": "Transaction category",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by transaction status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "contract_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive UTC start day (YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive UTC end day (YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransactionPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/transactions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Read a transaction and its timeline",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transaction ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransaction"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/transactions/{id}/report": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Get the print-ready transaction report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transaction ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/withdrawals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "List withdrawal requests",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceWithdrawal"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Simulated withdrawals start as processing and reserve available wallet funds. A saved destination is optional. Only an administrator can mark the request completed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Reserve wallet balance and request a withdrawal",
+                "parameters": [
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Stable request key",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Amount and optional saved destination",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawalInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/withdrawals/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Read a withdrawal request",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/finance/withdrawals/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Employer finance"
+                ],
+                "summary": "Cancel an outstanding simulated withdrawal",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/employer/internship-postings": {
             "post": {
                 "security": [
@@ -3773,7 +6304,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Debits the publication fee in whole toman and creates a published internship posting in one transaction. Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities. For an unpaid internship, set has_monthly_stipend to false and omit monthly_stipend_toman or set it to zero.",
+                "description": "Steps 5 and 6. Review with POST /employer/internship-postings/preview, then pay the 150,000 toman ad fee and publish in one transaction. Supply an Idempotency-Key for safe retries. Dates are Gregorian YYYY-MM-DD. Capacity is the number of seats across independent contracts. The stipend is a total per intern and is funded separately after signing. For an unpaid internship, use payment_mode=unpaid and omit total_stipend_toman.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3800,7 +6331,8 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Reuse the same key to retry the same request",
                         "name": "Idempotency-Key",
-                        "in": "header"
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -3846,8 +6378,113 @@ const docTemplate = `{
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
                     },
+                    "422": {
+                        "description": "Invalid plan field or stage",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/general.ErrorResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/exceptions.InternshipFieldError"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
                     "500": {
                         "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/internship-postings/preview": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Steps 2–5. Validate internship details, timing, eligibility, capacity and delivery plan. Returns the normalized ad and wallet quote for the review screen.\nSelect Internship in step 1 and send the combined payload for review. Delivery plans use final_only or staged. Staged plans need at least two stable stage IDs. Use per_stage for installment release or end for release after final approval. If all shares are omitted in the end mode, the server divides them evenly. Explicit shares must total 100 percent.\nDuration months follow the Jalali calendar. API dates, including the computed end_date, are Gregorian YYYY-MM-DD. For age_range use 15_to_18, 18_plus, or all_eligible. The server derives the age limits and consent settings.\nUnpaid final-only example:\n` + "`" + `` + "`" + `` + "`" + `json\n{\"title\":\"کارآموزی تولید محتوا\",\"description\":\"تمرین تولید محتوا\",\"details\":{\"category\":\"تولید محتوا\",\"skills\":[\"نگارش\"],\"work_mode\":\"online\",\"apply_deadline\":\"2027-01-15\",\"internship\":{\"age_range\":\"all_eligible\",\"learning_outcomes\":\"برنامه‌ریزی تقویم محتوا\",\"start_date\":\"2027-02-01\",\"duration_months\":2,\"hours_per_week\":12,\"capacity\":3,\"payment_mode\":\"unpaid\",\"delivery_mode\":\"final_only\"}}}\n` + "`" + `` + "`" + `` + "`" + `",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship postings"
+                ],
+                "summary": "Review an internship ad and check the publication fee",
+                "parameters": [
+                    {
+                        "description": "Details, timing and delivery plan",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/general.saveInternshipPostingRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/usecase.InternshipPostingPreview"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid plan field or stage",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/general.ErrorResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/exceptions.InternshipFieldError"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -3862,7 +6499,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns your internship posting, including its scheduling and stipend terms. The attachments array is empty. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Returns your internship posting with details, capacity, learning objectives, attendance details, dates, stipend and delivery plan.",
                 "produces": [
                     "application/json"
                 ],
@@ -3950,7 +6587,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces the internship posting's title, description, and details. Dates are Gregorian YYYY-MM-DD. The description defaults to responsibilities. The example shows a paid internship. For an unpaid internship, set has_monthly_stipend to false and omit monthly_stipend_toman or set it to zero. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Replaces the posting for future applicants. Previously accepted contracts keep their own terms. Capacity cannot be reduced below reserved seats. Keep each existing stage ID when editing the same stage.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4013,6 +6650,30 @@ const docTemplate = `{
                         "description": "Posting not found for this employer and posting type",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Capacity lower than reserved seats",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid plan field or stage",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/general.ErrorResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/exceptions.InternshipFieldError"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "500": {
@@ -4084,6 +6745,440 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal server error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/internship-postings/{id}/enrollments": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The posting ID is the course ID. Each row represents an independent contract, with its own status, dates and delivery progress. The employer can list courses using GET /employer/postings?opportunity_type=internship.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship courses"
+                ],
+                "summary": "List finalized interns in one of your internship courses",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship posting ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipEnrollmentPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/internship-postings/{id}/learning": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The employer can view the chapters, lessons, media metadata and announcements immediately after posting.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship learning"
+                ],
+                "summary": "Read your internship course content",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship posting ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipLearning"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Send the whole curriculum with its latest revision. Array order controls display order. Move a lesson by changing chapter_id or clearing it for the general section. Removing a lesson deletes its attachments and retires its ID. To delete a chapter and keep its lessons, move those lessons in the same request. Existing lesson IDs keep their attachments. Send resource files separately.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship learning"
+                ],
+                "summary": "Save chapters, lessons and announcements for an internship course",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship posting ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Chapters, lessons and announcements in display order",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipLearningInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipLearning"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/internship-postings/{id}/learning/lessons/{lessonId}/resources": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Upload one file per request. A lesson can contain multiple MP4, MOV, WebM, PDF, DOCX, PPTX, XLSX, PNG, JPEG or VTT files. Limits are 100 MiB for video, 2 MiB for subtitles and 25 MiB for other files.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship learning"
+                ],
+                "summary": "Attach a learning resource to an internship lesson",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship posting ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Stable lesson ID",
+                        "name": "lessonId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Course resource",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional resource caption",
+                        "name": "caption",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipResource"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/employer/internship-postings/{id}/learning/resources/{resourceId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship learning"
+                ],
+                "summary": "Get a private download URL for your course resource",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship posting ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Resource ID",
+                        "name": "resourceId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.internshipDownload"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Internship learning"
+                ],
+                "summary": "Remove a learning resource from your course",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship posting ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Resource ID",
+                        "name": "resourceId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -4255,7 +7350,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Replaces the work posting's title, description, and details. For the posting-based agreement, edits send the updated plan back for review until the job seeker approves all versions. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
+                "description": "Replaces the work posting's title, description, and details. This edits the public posting independently of any existing contract and its delivery plan. Existing attachments are updated through the attachment endpoint. Requires a valid token for a phone-verified individual or legal employer with current admin approval.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4581,7 +7676,8 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Work postings"
+                    "Work postings",
+                    "Internship postings"
                 ],
                 "summary": "Preview the publication fee and employer wallet balance",
                 "responses": {
@@ -4672,49 +7768,6 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/employer/wallet/top-up": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Credits the shortfall for one work or internship posting. An adequate balance stays at its current amount. Requires an approved employer. This temporary endpoint credits the wallet directly without processing a payment.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Employer postings"
-                ],
-                "summary": "Temporarily top up the employer wallet to the posting fee",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/entities.JobPostingPublicationQuote"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -4972,7 +8025,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "This endpoint serves older agreements. Edit the work posting to revise a plan supplied by the posting. For an older agreement, send the last reviewed base_revision and versions with chronological dates and payment percentages totaling 100.",
+                "description": "Send the last reviewed base_revision and ordered versions with payment percentages totaling 100. For a posting-based agreement, submit requested changes here and optionally include posting_terms. The public posting receives the agreed changes only when collaboration funding succeeds.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5662,91 +8715,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/entities.WorkSubmissionReview"
                         }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/shared.WorkCollaborationResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/employer/work-collaborations/{id}/wallet/top-up": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Credits the requested amount while the wallet is short and attempts to reserve the full agreed price. Send amount_toman of 0 to retry with the existing balance. Reuse the same key and amount when retrying.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Employer work collaborations"
-                ],
-                "summary": "Add test credit to the employer wallet for an agreement awaiting funds",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "Contract ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Request",
-                        "name": "input",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/entities.WorkTopUpInput"
-                        }
-                    },
-                    {
-                        "maxLength": 128,
-                        "type": "string",
-                        "description": "Stable top-up attempt key",
-                        "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": true
                     }
                 ],
                 "responses": {
@@ -6861,6 +9829,47 @@ const docTemplate = `{
                 }
             }
         },
+        "/internship-certificates/{code}": {
+            "get": {
+                "description": "Returns verification status, course title and issue date for a known code.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship completion"
+                ],
+                "summary": "Verify an internship certificate code",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Certificate verification code",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipCertificateVerification"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/job-seekers/applications": {
             "get": {
                 "security": [
@@ -7164,7 +10173,7 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship funding"
                 ],
                 "summary": "Cancel the agreement as the job seeker after the payment deadline",
                 "parameters": [
@@ -7315,7 +10324,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Also accepts multipart/form-data with a delivery JSON text field and up to five attachments fields (PDF, PNG or JPEG).",
+                "description": "Internship submissions include the current stage_id and an activity report. For stages that require a platform file, use multipart/form-data with a delivery JSON text field and up to five attachments fields (PDF, PNG or JPEG).",
                 "consumes": [
                     "application/json"
                 ],
@@ -7323,9 +10332,9 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Internship agreements"
+                    "Internship execution"
                 ],
-                "summary": "Submit a delivery version as the job seeker",
+                "summary": "Submit the current internship deliverable",
                 "parameters": [
                     {
                         "minimum": 1,
@@ -7439,6 +10448,784 @@ const docTemplate = `{
                 }
             }
         },
+        "/job-seekers/finance/contracts/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Read the finance statement for a job seeker's contract",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceContractStatement"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/destinations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "List saved masked bank destinations",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceDestination"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only the last four digits are retained. The Iranian Sheba starts with IR. New destinations require verification before withdrawal.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Save a bank card or Sheba destination for verification",
+                "parameters": [
+                    {
+                        "description": "Destination details",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestinationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/destinations/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Remove a saved withdrawal destination",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/destinations/{id}/default": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Set the default withdrawal destination",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Destination ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceDestination"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/summary": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Get withdrawable earnings, escrow and pending payouts",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.SeekerFinanceSummary"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/transactions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "List wallet transactions",
+                "parameters": [
+                    {
+                        "enum": [
+                            "deposits",
+                            "withdrawals",
+                            "in_progress",
+                            "release",
+                            "withdrawal"
+                        ],
+                        "type": "string",
+                        "description": "Transaction category",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by transaction status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Contract ID",
+                        "name": "contract_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive UTC start day (YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive UTC end day (YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransactionPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/transactions/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Read a transaction and its timeline",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transaction ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceTransaction"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/transactions/{id}/report": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Get the print-ready transaction report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Transaction ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/withdrawals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "List withdrawal requests",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Page offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entities.FinanceWithdrawal"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Simulated withdrawals start as processing and reserve available wallet funds. A saved destination is optional. Only an administrator can mark the request completed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Reserve wallet balance and request a withdrawal",
+                "parameters": [
+                    {
+                        "maxLength": 128,
+                        "type": "string",
+                        "description": "Stable request key",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Amount and optional saved destination",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawalInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/withdrawals/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Read a withdrawal request",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/finance/withdrawals/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Job seeker finance"
+                ],
+                "summary": "Cancel an outstanding simulated withdrawal",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Withdrawal ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.FinanceWithdrawal"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/shared.financeErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/job-seekers/forgot-password": {
             "post": {
                 "description": "Returns the same 202 response for unknown numbers and requests during the 60-second cooldown. The six-digit OTP expires after five minutes.",
@@ -7472,6 +11259,283 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/internships": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lists the signed-in intern's finalized contracts. Each contract ID opens that intern's own agreement, delivery progress and activity history.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship courses"
+                ],
+                "summary": "List your internship enrollments",
+                "parameters": [
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 0,
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipEnrollmentPage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/internships/{id}/learning": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Once the course starts, an enrolled intern can access all course material and their own read history.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship learning"
+                ],
+                "summary": "Read the course content for your internship",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipLearning"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/internships/{id}/learning/lessons/{lessonId}/read": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship learning"
+                ],
+                "summary": "Mark a lesson read for your internship contract",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Lesson ID",
+                        "name": "lessonId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entities.InternshipLesson"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/job-seekers/internships/{id}/learning/resources/{resourceId}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The URL expires after five minutes. Request a new URL when it expires.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Internship learning"
+                ],
+                "summary": "Get a private download URL for an enrolled course resource",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Internship contract ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Resource ID",
+                        "name": "resourceId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/shared.internshipDownload"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/general.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/general.ErrorResponse"
                         }
@@ -8709,7 +12773,8 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Job seekers"
+                    "Job seekers",
+                    "Job applications"
                 ],
                 "summary": "Submit an application for an opportunity",
                 "operationId": "submitJobApplication",
@@ -11954,7 +16019,7 @@ const docTemplate = `{
         },
         "/opportunities": {
             "get": {
-                "description": "Lists published postings with an application deadline of today or later in Iran. Search matches only the title. Multiple selections within a filter match any selected value. Different filters are combined. Work amounts use the project budget and internship amounts use the monthly stipend. Unpaid internships have zero amount.",
+                "description": "Lists published postings with an application deadline of today or later in Iran. Search matches only the title. Multiple selections within a filter match any selected value. Different filters are combined. Amounts use the work budget or the total internship stipend per intern. Older internship ads show a monthly amount. Unpaid internships have zero amount. Full internships are excluded from the list.",
                 "produces": [
                     "application/json"
                 ],
@@ -12135,7 +16200,7 @@ const docTemplate = `{
         },
         "/opportunities/{id}": {
             "get": {
-                "description": "Returns the public posting including description, skills, work or internship terms, and signed attachment links valid for five minutes. Employer verification reflects admin approval. An expired or filled posting remains readable with accepting_applications=false and status expired or closed. Published_at is included when recorded.",
+                "description": "Returns the public posting including description, skills, work or internship terms, and signed attachment links valid for five minutes. Employer verification reflects admin approval. Expired or full postings remain readable with accepting_applications=false. Internship details include capacity, occupied seats and the delivery plan. Published_at is included when recorded.",
                 "produces": [
                     "application/json"
                 ],
@@ -13458,64 +17523,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/payments/callback/gateway": {
-            "post": {
-                "description": "The gateway verifies each attempt. A timely verified internship payment is applied to the installment. Newly verified work checkouts are marked for reconciliation.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Internship agreements"
-                ],
-                "summary": "Reconcile an internship payment or historical work checkout",
-                "parameters": [
-                    {
-                        "description": "Payment attempt identifier",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/shared.paymentCallbackRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/shared.paymentCallbackResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/general.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/provinces": {
             "get": {
                 "produces": [
@@ -14194,6 +18201,17 @@ const docTemplate = `{
                     "maximum": 100,
                     "minimum": 14
                 },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
                 "skills": {
                     "description": "Select distinct skill names exactly as returned by GET /v1/skills. Up to 30 selections.",
                     "type": "array",
@@ -14419,6 +18437,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/entities.AgreementAttachment"
                     }
                 },
+                "attempt": {
+                    "type": "integer"
+                },
                 "channel": {
                     "type": "string"
                 },
@@ -14458,6 +18479,9 @@ const docTemplate = `{
                 "revision_deadline": {
                     "type": "string"
                 },
+                "stage_id": {
+                    "type": "string"
+                },
                 "submitted_by": {
                     "$ref": "#/definitions/enums.AccountRole"
                 }
@@ -14494,6 +18518,10 @@ const docTemplate = `{
                 },
                 "received_on": {
                     "type": "string"
+                },
+                "stage_id": {
+                    "type": "string",
+                    "maxLength": 64
                 }
             }
         },
@@ -14565,6 +18593,10 @@ const docTemplate = `{
                 "paid_out_at": {
                     "type": "string"
                 },
+                "payable_toman": {
+                    "description": "Present when only part of the funded installment was earned.",
+                    "type": "integer"
+                },
                 "payout_due_at": {
                     "type": "string"
                 },
@@ -14572,6 +18604,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "payout_status": {
+                    "type": "string"
+                },
+                "stage_id": {
                     "type": "string"
                 }
             }
@@ -14727,6 +18762,13 @@ const docTemplate = `{
                 "change_request_id": {
                     "type": "integer"
                 },
+                "destination": {
+                    "type": "string",
+                    "enum": [
+                        "external",
+                        "wallet"
+                    ]
+                },
                 "employer_amount_toman": {
                     "type": "integer",
                     "minimum": 0
@@ -14820,8 +18862,17 @@ const docTemplate = `{
                 "id": {
                     "type": "integer"
                 },
+                "internship_snapshot": {
+                    "$ref": "#/definitions/entities.JobPostingDetails"
+                },
+                "signed_at": {
+                    "type": "string"
+                },
                 "terms": {
                     "$ref": "#/definitions/entities.AgreementTerms"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },
@@ -14848,6 +18899,36 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/entities.AgreementDispute"
                     }
+                },
+                "internship_activities": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipActivity"
+                    }
+                },
+                "internship_comments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipComment"
+                    }
+                },
+                "internship_deadline_requests": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipDeadlineRequest"
+                    }
+                },
+                "internship_lessons_read": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "internship_partial_completion": {
+                    "$ref": "#/definitions/entities.InternshipPartialCompletion"
+                },
+                "internship_progress": {
+                    "$ref": "#/definitions/entities.InternshipProgress"
                 },
                 "ratings": {
                     "type": "array",
@@ -14991,6 +19072,51 @@ const docTemplate = `{
                 }
             }
         },
+        "entities.EmployerFinanceSummary": {
+            "type": "object",
+            "properties": {
+                "available_toman": {
+                    "type": "integer"
+                },
+                "held_contract_count": {
+                    "type": "integer"
+                },
+                "held_toman": {
+                    "type": "integer"
+                },
+                "pending_topup_toman": {
+                    "type": "integer"
+                },
+                "pending_withdrawal_toman": {
+                    "type": "integer"
+                },
+                "publication_fee_toman": {
+                    "type": "integer",
+                    "example": 150000
+                },
+                "refund_count": {
+                    "type": "integer"
+                },
+                "refunded_toman": {
+                    "type": "integer"
+                },
+                "released_contract_count": {
+                    "type": "integer"
+                },
+                "released_toman": {
+                    "type": "integer"
+                },
+                "top_up_presets_toman": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "total_funded_toman": {
+                    "type": "integer"
+                }
+            }
+        },
         "entities.EmployerJobApplication": {
             "type": "object",
             "properties": {
@@ -15094,6 +19220,1305 @@ const docTemplate = `{
                 }
             }
         },
+        "entities.FinanceAdminDestination": {
+            "type": "object",
+            "properties": {
+                "bank_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "holder_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "is_default": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "iban"
+                    ]
+                },
+                "last_four": {
+                    "type": "string"
+                },
+                "masked_number": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "integer"
+                },
+                "side": {
+                    "type": "string"
+                },
+                "verification_reference": {
+                    "type": "string"
+                },
+                "verification_status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "verified",
+                        "rejected"
+                    ]
+                }
+            }
+        },
+        "entities.FinanceAdminTopUp": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "employer_id": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "purpose": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "simulated": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "completed",
+                        "pending",
+                        "paid",
+                        "failed",
+                        "requires_reconciliation",
+                        "refunded"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "verified_amount_toman": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinanceAdminWithdrawal": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "bank_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "destination_id": {
+                    "type": "integer"
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "masked_destination": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "integer"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "settled_at": {
+                    "type": "string"
+                },
+                "side": {
+                    "type": "string"
+                },
+                "simulated": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "processing",
+                        "completed",
+                        "cancelled",
+                        "requested",
+                        "paid",
+                        "rejected",
+                        "failed",
+                        "reversed"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceAuditEvent": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "recorded_by": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "side": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "transaction_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceContractStatement": {
+            "type": "object",
+            "properties": {
+                "agreed_total_toman": {
+                    "type": "integer"
+                },
+                "approved_amount_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "contract_status": {
+                    "$ref": "#/definitions/entities.WorkAgreementStatus"
+                },
+                "disputed_toman": {
+                    "type": "integer"
+                },
+                "funded_toman": {
+                    "type": "integer"
+                },
+                "funding_status": {
+                    "type": "string"
+                },
+                "held_toman": {
+                    "type": "integer"
+                },
+                "opportunity_type": {
+                    "$ref": "#/definitions/entities.JobPostingType"
+                },
+                "payment_mode": {
+                    "type": "string"
+                },
+                "refunded_toman": {
+                    "type": "integer"
+                },
+                "released_toman": {
+                    "type": "integer"
+                },
+                "remaining_to_fund_toman": {
+                    "type": "integer"
+                },
+                "settlement_status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "versions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.FinanceVersionShare"
+                    }
+                }
+            }
+        },
+        "entities.FinanceDestination": {
+            "type": "object",
+            "properties": {
+                "bank_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "holder_name": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "is_default": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "card",
+                        "iban"
+                    ]
+                },
+                "last_four": {
+                    "type": "string"
+                },
+                "masked_number": {
+                    "type": "string"
+                },
+                "verification_status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "verified",
+                        "rejected"
+                    ]
+                }
+            }
+        },
+        "entities.FinanceDestinationDecision": {
+            "type": "object",
+            "required": [
+                "reason",
+                "status"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "verified",
+                        "rejected"
+                    ]
+                },
+                "verification_reference": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "entities.FinanceDestinationInput": {
+            "type": "object",
+            "required": [
+                "holder_name",
+                "number"
+            ],
+            "properties": {
+                "bank_name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "holder_name": {
+                    "type": "string",
+                    "maxLength": 120
+                },
+                "is_default": {
+                    "type": "boolean"
+                },
+                "number": {
+                    "type": "string",
+                    "format": "password",
+                    "maxLength": 48,
+                    "x-writeonly": true
+                }
+            }
+        },
+        "entities.FinanceEvent": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceFunding": {
+            "type": "object",
+            "properties": {
+                "agreed_total_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "shortfall_toman": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "top_up_path": {
+                    "type": "string"
+                },
+                "wallet_balance_toman": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinancePartialSettlementInput": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                }
+            }
+        },
+        "entities.FinanceTopUp": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "purpose": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "simulated": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "completed",
+                        "pending",
+                        "paid",
+                        "failed",
+                        "requires_reconciliation",
+                        "refunded"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceTopUpInput": {
+            "type": "object",
+            "required": [
+                "amount_toman"
+            ],
+            "properties": {
+                "amount_toman": {
+                    "type": "integer",
+                    "example": 500000
+                }
+            }
+        },
+        "entities.FinanceTransaction": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "balance_after_toman": {
+                    "type": "integer"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "counterparty": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "direction": {
+                    "type": "string",
+                    "enum": [
+                        "credit",
+                        "debit"
+                    ]
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "masked_destination": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "settled_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "timeline": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.FinanceEvent"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "top_up",
+                        "withdrawal",
+                        "publication_fee",
+                        "escrow",
+                        "release",
+                        "refund"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinanceTransactionPage": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.FinanceTransaction"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinanceVersionShare": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "approved": {
+                    "type": "boolean"
+                },
+                "share_percent": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.FinanceWithdrawal": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "bank_name": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "destination_id": {
+                    "type": "integer"
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "masked_destination": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "settled_at": {
+                    "type": "string"
+                },
+                "simulated": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "processing",
+                        "completed",
+                        "cancelled",
+                        "requested",
+                        "paid",
+                        "rejected",
+                        "failed",
+                        "reversed"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.FinanceWithdrawalDecision": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "completed"
+                    ]
+                }
+            }
+        },
+        "entities.FinanceWithdrawalInput": {
+            "type": "object",
+            "required": [
+                "amount_toman"
+            ],
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "destination_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.InternshipActivity": {
+            "type": "object",
+            "required": [
+                "activities",
+                "period_end",
+                "period_start",
+                "progress_percent"
+            ],
+            "properties": {
+                "activities": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "author_id": {
+                    "type": "integer"
+                },
+                "author_role": {
+                    "$ref": "#/definitions/enums.AccountRole"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "feedback": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "learnings": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "period_end": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "period_start": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "progress_percent": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0
+                }
+            }
+        },
+        "entities.InternshipActivityInput": {
+            "type": "object",
+            "required": [
+                "activities",
+                "period_end",
+                "period_start",
+                "progress_percent"
+            ],
+            "properties": {
+                "activities": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "feedback": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "learnings": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "period_end": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "period_start": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "progress_percent": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0
+                }
+            }
+        },
+        "entities.InternshipAnnouncement": {
+            "type": "object",
+            "required": [
+                "body",
+                "id",
+                "title"
+            ],
+            "properties": {
+                "author_id": {
+                    "type": "integer"
+                },
+                "body": {
+                    "type": "string",
+                    "maxLength": 10000
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.InternshipAnnouncementInput": {
+            "type": "object",
+            "required": [
+                "body",
+                "id",
+                "title"
+            ],
+            "properties": {
+                "body": {
+                    "type": "string",
+                    "maxLength": 10000
+                },
+                "id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "entities.InternshipCertificate": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "C2JBQ75J37LIRNF6K3MQSU3L2Q"
+                },
+                "contract_id": {
+                    "type": "integer"
+                },
+                "course_title": {
+                    "type": "string"
+                },
+                "duration_months": {
+                    "type": "integer"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "intern_name": {
+                    "type": "string"
+                },
+                "issued_at": {
+                    "type": "string"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "supervisor_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.InternshipCertificateVerification": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "course_title": {
+                    "type": "string"
+                },
+                "issued_at": {
+                    "type": "string"
+                },
+                "valid": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "entities.InternshipChapter": {
+            "type": "object",
+            "required": [
+                "id",
+                "title"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "entities.InternshipComment": {
+            "type": "object",
+            "required": [
+                "field_key",
+                "reason",
+                "version_id"
+            ],
+            "properties": {
+                "author_id": {
+                    "type": "integer"
+                },
+                "author_role": {
+                    "$ref": "#/definitions/enums.AccountRole"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "field_key": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "total_stipend_toman"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "previous_value": {
+                    "type": "object"
+                },
+                "proposal": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                },
+                "resolution": {
+                    "$ref": "#/definitions/entities.InternshipCommentResolution"
+                },
+                "resolved_at": {
+                    "type": "string"
+                },
+                "stage_id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "version_id": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "entities.InternshipCommentInput": {
+            "type": "object",
+            "required": [
+                "field_key",
+                "reason",
+                "version_id"
+            ],
+            "properties": {
+                "field_key": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "example": "total_stipend_toman"
+                },
+                "proposal": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                },
+                "stage_id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "version_id": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "entities.InternshipCommentResolution": {
+            "type": "object",
+            "required": [
+                "decision",
+                "id"
+            ],
+            "properties": {
+                "decision": {
+                    "type": "string",
+                    "enum": [
+                        "amended",
+                        "rejected"
+                    ]
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                }
+            }
+        },
+        "entities.InternshipDeadlineDecision": {
+            "type": "object",
+            "required": [
+                "decision"
+            ],
+            "properties": {
+                "decision": {
+                    "type": "string",
+                    "enum": [
+                        "approve",
+                        "reject"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                }
+            }
+        },
+        "entities.InternshipDeadlineInput": {
+            "type": "object",
+            "required": [
+                "proposed_deadline",
+                "reason"
+            ],
+            "properties": {
+                "proposed_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                },
+                "stage_id": {
+                    "description": "Omit to extend the entire internship.",
+                    "type": "string",
+                    "maxLength": 64
+                }
+            }
+        },
+        "entities.InternshipDeadlineRequest": {
+            "type": "object",
+            "required": [
+                "proposed_deadline",
+                "reason"
+            ],
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "decided_at": {
+                    "type": "string"
+                },
+                "decision_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "old_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "proposed_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                },
+                "requested_by": {
+                    "$ref": "#/definitions/enums.AccountRole"
+                },
+                "stage_id": {
+                    "description": "Omit to extend the entire internship.",
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "approved",
+                        "rejected"
+                    ]
+                }
+            }
+        },
+        "entities.InternshipEnrollment": {
+            "type": "object",
+            "properties": {
+                "contract_id": {
+                    "type": "integer"
+                },
+                "ends_at": {
+                    "type": "string"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "job_seeker_id": {
+                    "type": "integer"
+                },
+                "last_name": {
+                    "type": "string"
+                },
+                "posting_id": {
+                    "type": "integer"
+                },
+                "progress_percent": {
+                    "type": "integer"
+                },
+                "starts_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/entities.WorkAgreementStatus"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.InternshipEnrollmentPage": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipEnrollment"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "offset": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.InternshipLearning": {
+            "type": "object",
+            "properties": {
+                "announcements": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipAnnouncement"
+                    }
+                },
+                "chapters": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipChapter"
+                    }
+                },
+                "lessons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipLesson"
+                    }
+                },
+                "posting_id": {
+                    "type": "integer"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.InternshipLearningInput": {
+            "type": "object",
+            "properties": {
+                "announcements": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipAnnouncementInput"
+                    }
+                },
+                "chapters": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipChapter"
+                    }
+                },
+                "lessons": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipLessonInput"
+                    }
+                },
+                "revision": {
+                    "description": "Use revision zero for a new course.",
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.InternshipLesson": {
+            "type": "object",
+            "required": [
+                "id",
+                "title"
+            ],
+            "properties": {
+                "body": {
+                    "type": "string",
+                    "maxLength": 30000
+                },
+                "caption": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "chapter_id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "links": {
+                    "type": "array",
+                    "maxItems": 30,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "read_at": {
+                    "description": "Set only for the requesting intern.",
+                    "type": "string"
+                },
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipResource"
+                    }
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "entities.InternshipLessonInput": {
+            "type": "object",
+            "required": [
+                "id",
+                "title"
+            ],
+            "properties": {
+                "body": {
+                    "type": "string",
+                    "maxLength": 30000
+                },
+                "caption": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "chapter_id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "id": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "links": {
+                    "type": "array",
+                    "maxItems": 30,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
+        "entities.InternshipOnsiteTerms": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "attendance_days": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "saturday",
+                        "monday"
+                    ]
+                },
+                "attendance_hours": {
+                    "type": "string",
+                    "example": "09:00–13:00"
+                },
+                "supervisor_name": {
+                    "type": "string"
+                },
+                "supervisor_work_phone": {
+                    "type": "string"
+                },
+                "training_plan": {
+                    "type": "string"
+                }
+            }
+        },
+        "entities.InternshipPartialCompletion": {
+            "type": "object",
+            "properties": {
+                "closed_at": {
+                    "type": "string"
+                },
+                "earned_toman": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "remaining_held_toman": {
+                    "type": "integer"
+                }
+            }
+        },
         "entities.InternshipPaymentMode": {
             "type": "string",
             "enum": [
@@ -15101,42 +20526,245 @@ const docTemplate = `{
                 "monthly",
                 "funded_monthly",
                 "upfront",
-                "end"
+                "end",
+                "per_stage"
             ],
             "x-enum-varnames": [
                 "InternshipUnpaid",
                 "InternshipMonthly",
                 "InternshipFundedMonthly",
                 "InternshipUpfront",
-                "InternshipEnd"
+                "InternshipEnd",
+                "InternshipPerStage"
             ]
+        },
+        "entities.InternshipProgress": {
+            "type": "object",
+            "properties": {
+                "approved_stages": {
+                    "type": "integer"
+                },
+                "current_stage_id": {
+                    "type": "string"
+                },
+                "effective_end_date": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "original_end_date": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "percent": {
+                    "type": "integer"
+                },
+                "stages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipStageProgress"
+                    }
+                },
+                "total_stages": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.InternshipResource": {
+            "type": "object",
+            "properties": {
+                "caption": {
+                    "type": "string"
+                },
+                "content_type": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "video",
+                        "pdf",
+                        "document",
+                        "image",
+                        "subtitle"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "size": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.InternshipRevisionInput": {
+            "type": "object",
+            "required": [
+                "description",
+                "details",
+                "resolutions",
+                "title",
+                "version_id"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "details": {
+                    "$ref": "#/definitions/entities.JobPostingDetails"
+                },
+                "resolutions": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipCommentResolution"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "entities.InternshipSignatureInput": {
+            "type": "object",
+            "required": [
+                "version_id"
+            ],
+            "properties": {
+                "version_id": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "entities.InternshipStage": {
+            "type": "object",
+            "properties": {
+                "acceptance_criteria": {
+                    "type": "string",
+                    "example": "پوشش دو هفته"
+                },
+                "deadline": {
+                    "type": "string",
+                    "format": "date",
+                    "example": "2027-02-15"
+                },
+                "expected_output": {
+                    "type": "string",
+                    "example": "طرح اولیه تقویم محتوا"
+                },
+                "id": {
+                    "description": "Stable identifier supplied by the client when creating a stage.",
+                    "type": "string",
+                    "example": "first-draft"
+                },
+                "payment_percent": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0,
+                    "example": 57
+                },
+                "requires_file": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "title": {
+                    "type": "string",
+                    "example": "تقویم محتوا"
+                }
+            }
+        },
+        "entities.InternshipStageProgress": {
+            "type": "object",
+            "properties": {
+                "deadline_delta_days": {
+                    "type": "integer"
+                },
+                "delay_attributed_to": {
+                    "type": "string",
+                    "enum": [
+                        "intern",
+                        "employer"
+                    ]
+                },
+                "due_soon": {
+                    "type": "boolean"
+                },
+                "effective_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "original_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "stage_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "locked",
+                        "ready",
+                        "awaiting_review",
+                        "revision_requested",
+                        "approved"
+                    ]
+                }
+            }
         },
         "entities.InternshipTerms": {
             "type": "object",
-            "required": [
-                "duration_months",
-                "hours_per_week",
-                "learning_outcomes",
-                "responsibilities",
-                "start_date"
-            ],
             "properties": {
+                "age_range": {
+                    "type": "string",
+                    "enum": [
+                        "15_to_18",
+                        "18_plus",
+                        "all_eligible"
+                    ],
+                    "example": "18_plus"
+                },
+                "capacity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 3
+                },
+                "delivery_format": {
+                    "type": "string",
+                    "example": "گزارش متنی و لینک نمونه‌کار"
+                },
+                "delivery_mode": {
+                    "type": "string",
+                    "enum": [
+                        "final_only",
+                        "staged"
+                    ],
+                    "example": "staged"
+                },
                 "duration_months": {
                     "type": "integer",
                     "maximum": 24,
                     "minimum": 1,
-                    "example": 3
+                    "example": 2
                 },
-                "has_monthly_stipend": {
-                    "description": "False for an unpaid internship.",
-                    "type": "boolean",
-                    "example": true
+                "end_date": {
+                    "description": "Gregorian date calculated by adding duration_months in the Jalali calendar.",
+                    "type": "string",
+                    "format": "date",
+                    "readOnly": true
                 },
                 "hours_per_week": {
                     "type": "integer",
                     "maximum": 168,
                     "minimum": 1,
-                    "example": 6
+                    "example": 12
                 },
                 "issues_certificate": {
                     "type": "boolean",
@@ -15144,42 +20772,49 @@ const docTemplate = `{
                 },
                 "learning_outcomes": {
                     "type": "string",
-                    "example": "برنامه‌ریزی تقویم محتوا، نوشتن کپشن و کار با ابزارهای طراحی."
+                    "example": "برنامه‌ریزی تقویم محتوا و نوشتن کپشن"
                 },
-                "monthly_stipend_toman": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "example": 500000
+                "onsite": {
+                    "$ref": "#/definitions/entities.InternshipOnsiteTerms"
                 },
                 "payment_mode": {
-                    "description": "Whole toman. Positive when has_monthly_stipend is true. Omit or use zero when false.",
                     "enum": [
                         "unpaid",
-                        "monthly",
-                        "funded_monthly",
-                        "upfront",
-                        "end"
+                        "end",
+                        "per_stage"
                     ],
                     "allOf": [
                         {
                             "$ref": "#/definitions/entities.InternshipPaymentMode"
                         }
-                    ]
+                    ],
+                    "example": "end"
                 },
                 "prerequisites": {
                     "type": "string",
                     "example": "آشنایی مقدماتی با کانوا"
                 },
                 "responsibilities": {
-                    "description": "Intern duties. Maximum 50,000 bytes.",
                     "type": "string",
-                    "example": "همکاری در تولید ۱۰ پست در ماه زیر نظر مربی."
+                    "example": "همکاری در تولید محتوا زیر نظر مربی"
+                },
+                "stages": {
+                    "description": "In order. Use at least two for staged delivery. A final_only plan may omit stages.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entities.InternshipStage"
+                    }
                 },
                 "start_date": {
-                    "description": "Gregorian start date. Must be on or after apply_deadline.",
                     "type": "string",
                     "format": "date",
                     "example": "2027-02-01"
+                },
+                "total_stipend_toman": {
+                    "description": "Total stipend per intern, in whole toman. Omit or send zero for an unpaid internship.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 12000000
                 }
             }
         },
@@ -15333,6 +20968,17 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
                 "requires_parent_approval": {
                     "type": "boolean"
                 },
@@ -15403,6 +21049,14 @@ const docTemplate = `{
                 "fee_toman": {
                     "type": "integer",
                     "example": 150000
+                },
+                "shortfall_toman": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "top_up_path": {
+                    "type": "string",
+                    "example": "/v1/employer/finance/top-ups"
                 },
                 "wallet_balance_toman": {
                     "type": "integer",
@@ -15539,7 +21193,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "amount_toman": {
-                    "description": "Project budget or monthly internship stipend, in whole toman.",
+                    "description": "Project budget or total internship stipend, in whole toman. Legacy internships expose the monthly stipend.",
                     "type": "integer"
                 },
                 "apply_deadline": {
@@ -15970,6 +21624,29 @@ const docTemplate = `{
                 "PostingSkillAdvanced"
             ]
         },
+        "entities.SeekerFinanceSummary": {
+            "type": "object",
+            "properties": {
+                "available_to_withdraw_toman": {
+                    "type": "integer"
+                },
+                "earned_total_toman": {
+                    "type": "integer"
+                },
+                "held_for_active_contracts_toman": {
+                    "type": "integer"
+                },
+                "pending_settlement_toman": {
+                    "type": "integer"
+                },
+                "pending_withdrawal_toman": {
+                    "type": "integer"
+                },
+                "withdrawn_total_toman": {
+                    "type": "integer"
+                }
+            }
+        },
         "entities.Ticket": {
             "type": "object",
             "properties": {
@@ -16159,11 +21836,10 @@ const docTemplate = `{
                 "approve_terms",
                 "cancel_terms",
                 "submit_delivery_plan",
-                "edit_posting",
                 "review_delivery_plan",
                 "approve_final",
                 "decide_parent_approval",
-                "top_up_wallet",
+                "fund_contract",
                 "submit_version",
                 "review_version",
                 "rate_work"
@@ -16173,11 +21849,10 @@ const docTemplate = `{
                 "ApproveWorkTerms",
                 "CancelWorkTerms",
                 "SubmitWorkPlan",
-                "EditWorkPosting",
                 "ReviewWorkPlan",
                 "ApproveWorkFinal",
                 "DecideWorkParent",
-                "TopUpWorkWallet",
+                "FundWorkContract",
                 "SubmitWorkVersion",
                 "ReviewWorkVersion",
                 "RateWork"
@@ -16291,6 +21966,8 @@ const docTemplate = `{
                         "awaiting_work_funding",
                         "awaiting_job_seeker_approval",
                         "awaiting_parent_approval",
+                        "awaiting_revisions",
+                        "awaiting_signatures",
                         "awaiting_employer_payment",
                         "scheduled",
                         "in_progress",
@@ -16333,6 +22010,8 @@ const docTemplate = `{
             "enum": [
                 "awaiting_job_seeker_approval",
                 "awaiting_parent_approval",
+                "awaiting_revisions",
+                "awaiting_signatures",
                 "awaiting_employer_payment",
                 "scheduled",
                 "in_progress",
@@ -16353,6 +22032,8 @@ const docTemplate = `{
             "x-enum-varnames": [
                 "AwaitingSeekerApproval",
                 "AwaitingParentApproval",
+                "AwaitingInternshipRevisions",
+                "AwaitingInternshipSignatures",
                 "AwaitingEmployerPayment",
                 "AgreementScheduled",
                 "AgreementInProgress",
@@ -16643,12 +22324,50 @@ const docTemplate = `{
                     "type": "integer",
                     "minimum": 0
                 },
+                "posting_terms": {
+                    "$ref": "#/definitions/entities.WorkPlanPostingTerms"
+                },
                 "versions": {
                     "type": "array",
                     "minItems": 1,
                     "items": {
                         "$ref": "#/definitions/entities.WorkVersionInput"
                     }
+                }
+            }
+        },
+        "entities.WorkPlanPostingTerms": {
+            "type": "object",
+            "properties": {
+                "amount_toman": {
+                    "type": "integer"
+                },
+                "delivery_deadline": {
+                    "type": "string",
+                    "format": "date"
+                },
+                "delivery_format": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "expected_output": {
+                    "type": "string",
+                    "maxLength": 5000
+                },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
+                "start_date": {
+                    "type": "string",
+                    "format": "date"
                 }
             }
         },
@@ -16702,10 +22421,12 @@ const docTemplate = `{
         "entities.WorkReleaseMode": {
             "type": "string",
             "enum": [
-                "per_version"
+                "per_version",
+                "end"
             ],
             "x-enum-varnames": [
-                "WorkReleasePerVersion"
+                "WorkReleasePerVersion",
+                "WorkReleaseAtEnd"
             ]
         },
         "entities.WorkSubmission": {
@@ -16770,7 +22491,8 @@ const docTemplate = `{
                 },
                 "release_mode": {
                     "enum": [
-                        "per_version"
+                        "per_version",
+                        "end"
                     ],
                     "allOf": [
                         {
@@ -16784,18 +22506,6 @@ const docTemplate = `{
                 "start_date": {
                     "type": "string",
                     "format": "date"
-                }
-            }
-        },
-        "entities.WorkTopUpInput": {
-            "type": "object",
-            "required": [
-                "amount_toman"
-            ],
-            "properties": {
-                "amount_toman": {
-                    "type": "integer",
-                    "minimum": 0
                 }
             }
         },
@@ -16990,6 +22700,23 @@ const docTemplate = `{
                 "RepresentativeAuthorizedSignatory",
                 "RepresentativeAttorney"
             ]
+        },
+        "exceptions.InternshipFieldError": {
+            "type": "object",
+            "properties": {
+                "field_key": {
+                    "type": "string",
+                    "example": "payment_percent"
+                },
+                "reason": {
+                    "type": "string",
+                    "example": "stage percentages must sum to 100"
+                },
+                "stage_id": {
+                    "type": "string",
+                    "example": "first-draft"
+                }
+            }
         },
         "general.AdminEmployerResponse": {
             "type": "object",
@@ -18498,6 +24225,17 @@ const docTemplate = `{
                     "maximum": 100,
                     "minimum": 14
                 },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
                 "skills": {
                     "description": "Select distinct skill names exactly as returned by GET /v1/skills. Up to 30 selections.",
                     "type": "array",
@@ -18779,6 +24517,9 @@ const docTemplate = `{
                 "shortfall_toman": {
                     "type": "integer"
                 },
+                "top_up_path": {
+                    "type": "string"
+                },
                 "wallet_balance_toman": {
                     "type": "integer"
                 }
@@ -18857,6 +24598,17 @@ const docTemplate = `{
                     "type": "string",
                     "format": "date"
                 },
+                "release_mode": {
+                    "enum": [
+                        "per_version",
+                        "end"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entities.WorkReleaseMode"
+                        }
+                    ]
+                },
                 "requires_parent_approval": {
                     "type": "boolean"
                 },
@@ -18884,6 +24636,7 @@ const docTemplate = `{
                     "maxLength": 1000
                 },
                 "version_id": {
+                    "description": "Required for the current revision of a staged or final-only internship contract.",
                     "type": "integer"
                 }
             }
@@ -18899,22 +24652,51 @@ const docTemplate = `{
                 }
             }
         },
-        "shared.paymentCallbackRequest": {
+        "shared.financeErrorResponse": {
             "type": "object",
-            "required": [
-                "payment_id"
-            ],
             "properties": {
-                "payment_id": {
-                    "type": "string"
+                "data": {},
+                "message": {
+                    "type": "string",
+                    "example": "فرمت ورودی نادرست است."
+                },
+                "messages": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "statusCode": {
+                    "type": "integer",
+                    "example": 400
                 }
             }
         },
-        "shared.paymentCallbackResponse": {
+        "shared.financeReconciliationError": {
             "type": "object",
             "properties": {
-                "status": {
-                    "$ref": "#/definitions/entities.WorkPaymentStatus"
+                "data": {},
+                "message": {
+                    "type": "string",
+                    "example": "فرمت ورودی نادرست است."
+                },
+                "messages": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "statusCode": {
+                    "type": "integer",
+                    "example": 400
+                }
+            }
+        },
+        "shared.internshipDownload": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string"
                 }
             }
         },
@@ -18960,6 +24742,23 @@ const docTemplate = `{
                             "$ref": "#/definitions/entities.TicketStatus"
                         }
                     ]
+                }
+            }
+        },
+        "usecase.InternshipPostingPreview": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "details": {
+                    "$ref": "#/definitions/entities.JobPostingDetails"
+                },
+                "publication": {
+                    "$ref": "#/definitions/entities.JobPostingPublicationQuote"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },
@@ -19026,7 +24825,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "amount_toman": {
-                    "description": "Project budget or monthly internship stipend, in whole toman.",
+                    "description": "Project budget or total internship stipend, in whole toman. Legacy internships expose the monthly stipend.",
                     "type": "integer"
                 },
                 "apply_deadline": {
@@ -19038,6 +24837,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/usecase.JobPostingAttachmentDownload"
                     }
+                },
+                "capacity": {
+                    "type": "integer"
                 },
                 "category": {
                     "type": "string"
@@ -19088,8 +24890,14 @@ const docTemplate = `{
                 "published_at": {
                     "type": "string"
                 },
+                "remaining_capacity": {
+                    "type": "integer"
+                },
                 "requires_parent_approval": {
                     "type": "boolean"
+                },
+                "reserved_count": {
+                    "type": "integer"
                 },
                 "saved": {
                     "type": "boolean"

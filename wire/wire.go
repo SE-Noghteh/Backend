@@ -29,6 +29,8 @@ var RepositoryProviderSet = wire.NewSet(
 	persistence.NewRepositoryFactory,
 	postgres.NewSkillPassportRepository,
 	postgres.NewTicketRepository,
+	postgres.NewFinanceRepository,
+	wire.Bind(new(ports.FinanceRepository), new(*postgres.FinanceRepository)),
 	wire.Bind(new(ports.TicketRepository), new(*postgres.TicketRepository)),
 	wire.Bind(new(ports.SkillPassportRepository), new(*postgres.SkillPassportRepository)),
 	persistence.NewUnitOfWork,
@@ -76,6 +78,7 @@ var ServiceProviderSet = wire.NewSet(
 	service.NewUserService,
 	service.NewEmployerJobPostingService,
 	service.NewWorkAgreementService,
+	service.NewFinanceService,
 	service.NewTicketService,
 	service.NewSkillPassportService,
 	payment.NewWorkGateway,
@@ -83,6 +86,7 @@ var ServiceProviderSet = wire.NewSet(
 	wire.Bind(new(usecase.WorkAgreementService), new(*service.WorkAgreementService)),
 	wire.Bind(new(usecase.JobApplicationService), new(*service.EmployerJobPostingService)),
 	wire.Bind(new(ports.JobPostingAttachmentValidator), new(*media.Validator)),
+	wire.Bind(new(ports.AgreementMediaValidator), new(*media.Validator)),
 	wire.Bind(new(usecase.UserService), new(*service.UserService)),
 	wire.Bind(new(usecase.EmployerJobPostingService), new(*service.EmployerJobPostingService)),
 )
@@ -106,6 +110,7 @@ var GeneralControllersProviderSet = wire.NewSet(
 	employer.NewEmployerJobPostingController,
 	shared.NewJobApplicationController,
 	shared.NewWorkAgreementController,
+	shared.NewFinanceController,
 	shared.NewTicketController,
 	wire.Struct(new(GeneralControllers), "*"),
 )
@@ -122,6 +127,7 @@ var ProviderSet = wire.NewSet(
 )
 
 type GeneralControllers struct {
+	FinanceController              *shared.FinanceController
 	SkillPassportController        *jobseeker.SkillPassportController
 	AdminController                *admin.AdminController
 	SignupReviewController         *shared.SignupReviewController

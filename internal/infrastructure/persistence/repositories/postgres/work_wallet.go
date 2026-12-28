@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"errors"
-	"math"
+	"fmt"
 
 	"gorm.io/gorm"
 
@@ -11,10 +11,12 @@ import (
 	"zedlancer/backend/internal/infrastructure/persistence/models"
 )
 
-func fundWork(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.WorkCollaboration) error {
+func fundWork(tx *gorm.DB, row *models.WorkAgreementRow, flow *models.WorkCollaborationRow) error {
+	state := &flow.State
 	now := tx.NowFunc()
 	row.Status = entities.AwaitingWorkFunding
-	_, err := NewJobPostingRepository(tx).DebitWallet(tx.Statement.Context, row.EmployerID, row.AmountToman)
+	owner := entities.FinanceOwner{Side: entities.FinanceEmployer, ID: row.EmployerID}
+	balance, err := financeDebit(tx, owner, row.AmountToman)
 	if errors.Is(err, domainerrors.ErrInsufficientWalletBalance) {
 		return nil
 	}
@@ -32,62 +34,48 @@ func fundWork(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.WorkCol
 			Version: i + 1, Submissions: []entities.WorkSubmission{},
 		})
 	}
-	return selectAgreementApplicant(tx, row, now)
-}
-
-func topUpWorkWallet(tx *gorm.DB, row *models.WorkAgreementRow, flow *models.WorkCollaborationRow, amount int64, key string) error {
-	if amount < 0 || key == "" {
-		return domainerrors.ErrInvalidJobApplication
-	}
-	if amount > 0 {
-		// The upsert tests the current wallet balance while holding its write lock.
-		result := tx.Exec(`
-			INSERT INTO employer_wallets (employer_id, balance_toman) VALUES (?, ?)
-			ON CONFLICT (employer_id) DO UPDATE SET balance_toman = employer_wallets.balance_toman + EXCLUDED.balance_toman
-			WHERE employer_wallets.balance_toman < ?
-			AND employer_wallets.balance_toman <= ?`, row.EmployerID, amount, row.AmountToman, math.MaxInt64-amount)
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected == 0 {
-			return domainerrors.ErrAgreementConflict
-		}
-	}
-	if err := fundWork(tx, row, &flow.State); err != nil {
+	if err := publishAgreedWorkPlan(tx, row, flow.PostingPlanBase); err != nil {
 		return err
 	}
-	if amount == 0 && row.Status == entities.AwaitingWorkFunding {
-		return nil
+	if err := selectAgreementApplicant(tx, row, now); err != nil {
+		return err
 	}
-	if flow.TopUps == nil {
-		flow.TopUps = make(map[string]int64)
-	}
-	flow.TopUps[key] = amount
-	return nil
+	return financeEvent(tx, owner, contractFinanceID("escrow", row.ID), models.FinanceLedgerRow{
+		Kind: "escrow_reserve", Status: "held", AmountToman: row.AmountToman, BalanceAfterToman: &balance,
+	})
 }
 
 func releaseWorkVersion(tx *gorm.DB, row *models.WorkAgreementRow, state *entities.WorkCollaboration, delivery *entities.WorkVersionDelivery) error {
 	plan := state.DeliveryPlans[len(state.DeliveryPlans)-1]
+	if state.Terms != nil && state.Terms.ReleaseMode == entities.WorkReleaseAtEnd && delivery.Version < len(plan.Versions) {
+		return nil
+	}
 	cumulativePercent := 0
 	for _, version := range plan.Versions[:delivery.Version] {
 		cumulativePercent += version.PaymentPercent
 	}
-	// Calculate the cumulative whole-toman target without overflowing the agreement amount.
-	cumulativeToman := (row.AmountToman/100)*int64(cumulativePercent) + (row.AmountToman%100)*int64(cumulativePercent)/100
+	cumulativeToman := percentageOfToman(row.AmountToman, cumulativePercent)
 	amount := cumulativeToman - state.ReleasedToman
 	if amount < 0 || amount > row.HeldAmountToman {
 		return domainerrors.ErrAgreementConflict
 	}
 	if amount > 0 {
-		result := tx.Exec(`
-			INSERT INTO job_seeker_wallets (job_seeker_id, balance_toman) VALUES (?, ?)
-			ON CONFLICT (job_seeker_id) DO UPDATE SET balance_toman = job_seeker_wallets.balance_toman + EXCLUDED.balance_toman
-			WHERE job_seeker_wallets.balance_toman <= ?`, row.JobSeekerID, amount, math.MaxInt64-amount)
-		if result.Error != nil {
-			return result.Error
+		owner := entities.FinanceOwner{Side: entities.FinanceSeeker, ID: row.JobSeekerID}
+		balance, err := financeCredit(tx, owner, amount)
+		if err != nil {
+			return err
 		}
-		if result.RowsAffected == 0 {
-			return domainerrors.ErrAgreementConflict
+		id := fmt.Sprintf("release:%d:%d", row.ID, delivery.Version)
+		if err := financeEvent(tx, owner, id, models.FinanceLedgerRow{
+			Kind: "escrow_release", Status: "completed", AmountToman: amount, BalanceAfterToman: &balance,
+		}); err != nil {
+			return err
+		}
+		employer := entities.FinanceOwner{Side: entities.FinanceEmployer, ID: row.EmployerID}
+		if err := financeEvent(tx, employer, id, models.FinanceLedgerRow{
+			Kind: "escrow_release", Status: "completed", AmountToman: amount,
+		}); err != nil {
+			return err
 		}
 	}
 	delivery.ReleasedToman = amount

@@ -32,9 +32,6 @@ func (s *WorkAgreementService) ApplyWorkAction(ctx context.Context, token string
 	if err != nil {
 		return nil, err
 	}
-	if action == entities.TopUpWorkWallet && !workPaymentKey.MatchString(input.IdempotencyKey) {
-		return nil, domainerrors.ErrInvalidJobApplication
-	}
 	return s.repository().ApplyWorkAction(ctx, actor, id, action, input)
 }
 

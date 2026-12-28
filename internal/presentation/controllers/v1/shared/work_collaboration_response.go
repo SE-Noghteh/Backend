@@ -3,6 +3,7 @@ package shared
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -55,10 +56,11 @@ type WorkActionResponse struct {
 }
 
 type WorkTermsResponse struct {
-	AmountToman            int64  `json:"amount_toman"`
-	StartDate              string `json:"start_date" format:"date"`
-	DeliveryDeadline       string `json:"delivery_deadline" format:"date"`
-	RequiresParentApproval bool   `json:"requires_parent_approval"`
+	ReleaseMode            entities.WorkReleaseMode `json:"release_mode" enums:"per_version,end"`
+	AmountToman            int64                    `json:"amount_toman"`
+	StartDate              string                   `json:"start_date" format:"date"`
+	DeliveryDeadline       string                   `json:"delivery_deadline" format:"date"`
+	RequiresParentApproval bool                     `json:"requires_parent_approval"`
 }
 
 type WorkPlanResponse struct {
@@ -75,8 +77,9 @@ type WorkApprovalsResponse struct {
 }
 
 type WorkFundingResponse struct {
-	WalletBalanceToman int64 `json:"wallet_balance_toman"`
-	ShortfallToman     int64 `json:"shortfall_toman"`
+	TopUpPath          string `json:"top_up_path"`
+	WalletBalanceToman int64  `json:"wallet_balance_toman"`
+	ShortfallToman     int64  `json:"shortfall_toman"`
 }
 
 type WorkDeliveryResponse struct {
@@ -147,8 +150,9 @@ func workActionResponse(name entities.WorkAction, base string, work *entities.Wo
 		action.Path = base + "/final-approval"
 	case entities.DecideWorkParent:
 		action.Path = base + "/parent-decision"
-	case entities.TopUpWorkWallet:
-		action.Method, action.Path = http.MethodPost, base+"/wallet/top-up"
+	case entities.FundWorkContract:
+		id := base[strings.LastIndex(base, "/")+1:]
+		action.Method, action.Path = http.MethodPost, "/v1/employer/finance/contracts/"+id+"/fund"
 	case entities.SubmitWorkVersion:
 		action.Path = workSubmissionPath(base, work.CurrentVersion, work.NextAttempt)
 	case entities.ReviewWorkVersion:
@@ -177,7 +181,7 @@ func workDetails(agreement *entities.WorkAgreement, role enums.AccountRole) Work
 	if terms := work.Terms; terms != nil {
 		response.Terms = &WorkTermsResponse{
 			AmountToman: terms.AmountToman, StartDate: terms.StartDate, DeliveryDeadline: terms.DeliveryDeadline,
-			RequiresParentApproval: terms.RequiresParentApproval,
+			RequiresParentApproval: terms.RequiresParentApproval, ReleaseMode: terms.ReleaseMode.OrDefault(),
 		}
 	}
 	if count := len(work.DeliveryPlans); count > 0 {
@@ -192,11 +196,6 @@ func workDetails(agreement *entities.WorkAgreement, role enums.AccountRole) Work
 func workActions(agreement *entities.WorkAgreement, base string) []WorkActionResponse {
 	actions := make([]WorkActionResponse, 0, len(agreement.AllowedActions))
 	for _, name := range agreement.AllowedActions {
-		if name == string(entities.EditWorkPosting) {
-			actions = append(actions, WorkActionResponse{Name: entities.EditWorkPosting, Method: http.MethodPut,
-				Path: fmt.Sprintf("/v1/employer/job-postings/%d", agreement.JobPostingID)})
-			continue
-		}
 		if action, ok := workActionResponse(entities.WorkAction(name), base, agreement.Work); ok {
 			actions = append(actions, action)
 		}
@@ -246,7 +245,7 @@ func respondWorkCollaboration(ctx *gin.Context, status int, agreement *entities.
 	}
 	if work.FundingShortfallToman != nil {
 		response.Funding = &WorkFundingResponse{
-			WalletBalanceToman: *work.WalletBalanceToman, ShortfallToman: *work.FundingShortfallToman,
+			WalletBalanceToman: *work.WalletBalanceToman, ShortfallToman: *work.FundingShortfallToman, TopUpPath: entities.FinanceTopUpPath,
 		}
 	}
 

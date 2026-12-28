@@ -40,8 +40,12 @@ function setup(storage = new Map()) {
 
 test("API groups follow the requested order", () => {
   const { config } = setup();
-  const groups = ["Admin", "Legal employers", "Parents", "Individual employers", "Job seekers"];
-  assert.deepEqual(groups.sort(config.tagsSorter), ["Job seekers", "Parents", "Individual employers", "Legal employers", "Admin"]);
+  const groups = [
+    "Job seekers", "Parents", "Individual employers", "Legal employers", "Admin",
+    "Signup review", "Password reset", "Skills", "Opportunities",
+    "Employer finance", "Job seeker finance", "Admin finance", "Work postings", "Employer postings",
+  ];
+  assert.deepEqual([...groups].reverse().sort(config.tagsSorter), groups);
 });
 
 test("job applications come before employer work agreements", () => {
@@ -226,4 +230,38 @@ test("signup tracking retains its own credential when account authentication exp
   assert.equal(request.headers["X-Signup-Tracking-Code"], "sample-tracking-code");
   config.responseInterceptor({ url: "/v1/job-seekers/signup", status: 401 });
   assert.deepEqual(logouts, [["BearerAuth"]]);
+});
+
+test("internship documentation follows the lifecycle", () => {
+  const { config } = setup();
+  const groups = [
+    "Internship postings", "Job applications", "Internship agreements", "Internship funding",
+    "Internship courses", "Internship learning", "Internship execution", "Internship completion",
+  ];
+  assert.deepEqual([...groups].reverse().sort(config.tagsSorter), groups);
+
+  const steps = [
+    "post /employer/internship-postings/preview",
+    "post /employer/internship-postings",
+    "post /job-seekers/opportunities/{id}/applications",
+    "put /employer/applications/{id}/decision",
+    "post /contracts/{id}/internship-comments",
+    "put /contracts/{id}/internship-revision",
+    "put /job-seekers/contracts/{id}/decision",
+    "put /parents/contract-approvals/{id}/decision",
+    "put /contracts/{id}/internship-signature",
+    "post /employer/contracts/{id}/payments",
+    "get /employer/internship-postings/{id}/enrollments",
+    "get /job-seekers/internships/{id}/learning",
+    "post /job-seekers/contracts/{id}/deliveries",
+    "put /employer/contracts/{id}/deliveries/{deliveryId}/decision",
+    "get /contracts/{id}/settlement",
+    "post /contracts/{id}/ratings",
+    "get /contracts/{id}/internship-certificate",
+  ];
+  const operations = steps.map(step => {
+    const [method, path] = step.split(" ");
+    return { get: field => field === "method" ? method : path };
+  });
+  assert.deepEqual([...operations].reverse().sort(config.operationsSorter), operations);
 });

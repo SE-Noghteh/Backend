@@ -9,6 +9,15 @@ import (
 )
 
 type WorkAgreementService interface {
+	InternshipCertificate(context.Context, string, uint64) (*entities.InternshipCertificate, error)
+	VerifyInternshipCertificate(context.Context, string) (*entities.InternshipCertificateVerification, error)
+	ReadInternshipLearning(context.Context, string, enums.AccountRole, uint64) (*entities.InternshipLearning, error)
+	SaveInternshipLearning(context.Context, string, uint64, entities.InternshipLearningInput) (*entities.InternshipLearning, error)
+	UploadInternshipResource(context.Context, string, uint64, string, string, ports.UploadFile) (*entities.InternshipResource, error)
+	InternshipResourceURL(context.Context, string, enums.AccountRole, uint64, uint64) (string, error)
+	DeleteInternshipResource(context.Context, string, uint64, uint64) error
+	ReadInternshipLesson(context.Context, string, uint64, string) (*entities.InternshipLesson, error)
+	InternshipEnrollments(context.Context, string, enums.AccountRole, uint64, int, int) (*entities.InternshipEnrollmentPage, error)
 	WorkChatActor(context.Context, string, enums.AccountRole) (entities.AgreementActor, error)
 	WorkChatMessages(context.Context, entities.AgreementActor, uint64, entities.WorkChatQuery) (*entities.WorkChatPage, error)
 	SendWorkChatMessage(context.Context, entities.AgreementActor, uint64, string, string) (*entities.WorkChatMessage, error)
